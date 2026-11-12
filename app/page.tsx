@@ -80,9 +80,48 @@ export default function UmreYonetimApp() {
   const uzaktanGuncelleniyorRef = useRef<boolean>(false);
   const sonKayitZamaniRef = useRef<number>(0);
 
-  // Buluttan ortak verileri çek
+  const bulutaYaz = async (
+    gTurlar: TurPaketi[],
+    gSilinen: TurPaketi[],
+    gUmreciler: Umreci[],
+    gKasa?: unknown[]
+  ) => {
+    sonKayitZamaniRef.current = Date.now();
+    setBulutDurumu("Kaydediliyor...");
+    const kasaVerisi =
+      gKasa || JSON.parse(localStorage.getItem("nurusiyah_kasa_v2") || "[]");
+
+    try {
+      const res = await fetch(`${SUPABASE_URL}/rest/v1/app_state`, {
+        method: "POST",
+        headers: {
+          apikey: SUPABASE_KEY,
+          Authorization: `Bearer ${SUPABASE_KEY}`,
+          "Content-Type": "application/json",
+          Prefer: "resolution=merge-duplicates",
+        },
+        body: JSON.stringify({
+          id: "ortak_veri",
+          data: {
+            turlar: gTurlar,
+            silinenTurlar: gSilinen,
+            umreciler: gUmreciler,
+            kasa: kasaVerisi,
+          },
+          updated_at: new Date().toISOString(),
+        }),
+      });
+      if (res.ok) {
+        setBulutDurumu("Senkron (Canlı)");
+      } else {
+        setBulutDurumu("Tablo Bekleniyor");
+      }
+    } catch {
+      setBulutDurumu("Çevrimdışı (Yerel)");
+    }
+  };
+
   const buluttanCek = useCallback(async (ilkAcilis = false) => {
-    // Kullanıcı son 4 saniye içinde işlem yaptıysa üzerine yazma
     if (!ilkAcilis && Date.now() - sonKayitZamaniRef.current < 4000) return;
 
     try {
@@ -136,7 +175,6 @@ export default function UmreYonetimApp() {
           uzaktanGuncelleniyorRef.current = false;
         }, 300);
       } else if (ilkAcilis) {
-        // Bulutta henüz hiç kayıt yoksa mevcut cihaz verisini ilk kayıt olarak gönder
         const kTurlar = JSON.parse(
           localStorage.getItem("nurusiyah_turlar_v3") ||
             JSON.stringify(VARSAYILAN_TURLAR)
@@ -157,49 +195,6 @@ export default function UmreYonetimApp() {
     }
   }, []);
 
-  // Buluta ortak verileri kaydet
-  const bulutaYaz = async (
-    gTurlar: TurPaketi[],
-    gSilinen: TurPaketi[],
-    gUmreciler: Umreci[],
-    gKasa?: unknown[]
-  ) => {
-    sonKayitZamaniRef.current = Date.now();
-    setBulutDurumu("Kaydediliyor...");
-    const kasaVerisi =
-      gKasa || JSON.parse(localStorage.getItem("nurusiyah_kasa_v2") || "[]");
-
-    try {
-      const res = await fetch(`${SUPABASE_URL}/rest/v1/app_state`, {
-        method: "POST",
-        headers: {
-          apikey: SUPABASE_KEY,
-          Authorization: `Bearer ${SUPABASE_KEY}`,
-          "Content-Type": "application/json",
-          Prefer: "resolution=merge-duplicates",
-        },
-        body: JSON.stringify({
-          id: "ortak_veri",
-          data: {
-            turlar: gTurlar,
-            silinenTurlar: gSilinen,
-            umreciler: gUmreciler,
-            kasa: kasaVerisi,
-          },
-          updated_at: new Date().toISOString(),
-        }),
-      });
-      if (res.ok) {
-        setBulutDurumu("Senkron (Canlı)");
-      } else {
-        setBulutDurumu("Tablo Bekleniyor");
-      }
-    } catch {
-      setBulutDurumu("Çevrimdışı (Yerel)");
-    }
-  };
-
-  // İlk açılışta yerel veriyi yükle ve hemen buluttan güncel veriyi çek
   useEffect(() => {
     const kayitliTurlar = localStorage.getItem("nurusiyah_turlar_v3");
     const kayitliSilinenler = localStorage.getItem("nurusiyah_silinen_turlar_v3");
@@ -214,7 +209,6 @@ export default function UmreYonetimApp() {
     return () => clearInterval(senkronZamanlayici);
   }, [buluttanCek]);
 
-  // Turlar veya umreciler değiştiğinde hem yerele hem buluta yaz
   useEffect(() => {
     if (yuklendi) {
       localStorage.setItem("nurusiyah_turlar_v3", JSON.stringify(turlar));
@@ -230,7 +224,6 @@ export default function UmreYonetimApp() {
     }
   }, [turlar, silinenTurlar, umreciler, yuklendi]);
 
-  // KasaYonetimi bileşeni içinden yapılan doğrudan kasa ekleme/silmelerini de yakalayıp buluta gönder
   useEffect(() => {
     if (!yuklendi) return;
     let sonKasa = localStorage.getItem("nurusiyah_kasa_v2") || "[]";
@@ -434,14 +427,13 @@ export default function UmreYonetimApp() {
               setAktifSekme("genel-bakis");
               setSeciliTurDetayId(null);
             }}
-            className="mb-8 border-b border-zinc-800 pb-4 cursor-pointer"
+            className="mb-6 border-b border-zinc-800 pb-4 cursor-pointer flex items-center justify-center overflow-hidden"
           >
-            <h1 className="text-xl font-bold tracking-wider text-[#DFB468] whitespace-nowrap">
-              NURUSİYAH
-            </h1>
-            <p className="text-xs tracking-widest text-[#C59B52] uppercase mt-0.5">
-              turizm
-            </p>
+            <img
+              src="/logo.png"
+              alt="Nurusiyah Turizm"
+              className="w-full max-h-32 object-contain scale-150"
+            />
           </div>
 
           <nav className="space-y-2">
