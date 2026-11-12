@@ -25,7 +25,6 @@ import ListeYazdirmaAraci from "./components/ListeYazdirmaAraci";
 const SUPABASE_URL = "https://qujpptzycjoiesrmuhmw.supabase.co";
 const SUPABASE_KEY = "sb_publishable_vHKonYCTIWcLekgvLi-RaA_0QvVtmJw";
 
-// Her yeni guncellemede hem buradaki numarayi hem de public/version.json icindeki numarayi 1 artir
 const MEVCUT_SURUM = "1.0.1";
 const SURUM_KONTROL_URL =
   "https://raw.githubusercontent.com/EYMEN_KULLANICI_ADIN/REPO_ADIN/main/public/version.json";
@@ -89,10 +88,11 @@ export default function UmreYonetimApp() {
     notes?: string;
   } | null>(null);
 
+  // KRİTİK KİLİT: Buluttan ilk okuma tamamlanmadan buluta ASLA boş veri yazılmasını engeller
+  const bulutIlkOkumaTamamRef = useRef<boolean>(false);
   const uzaktanGuncelleniyorRef = useRef<boolean>(false);
   const sonKayitZamaniRef = useRef<number>(0);
 
-  // Otomatik surum kontrolu (Sadece mobil APK icinde veya yeni surum ciktiginda uyari verir)
   useEffect(() => {
     const surumKontrolEt = async () => {
       try {
@@ -105,7 +105,7 @@ export default function UmreYonetimApp() {
           setGuncellemeBilgisi(veri);
         }
       } catch {
-        // Cevrimdisiyken sessizce gec
+        // Sessiz gec
       }
     };
     surumKontrolEt();
@@ -117,6 +117,9 @@ export default function UmreYonetimApp() {
     gUmreciler: Umreci[],
     gKasa?: unknown[]
   ) => {
+    // Bulut senkronizasyonu henüz ilk okumasını bitirmediyse üstüne yazma!
+    if (!bulutIlkOkumaTamamRef.current) return;
+
     sonKayitZamaniRef.current = Date.now();
     setBulutDurumu("Kaydediliyor...");
     const kasaVerisi =
@@ -145,7 +148,7 @@ export default function UmreYonetimApp() {
       if (res.ok) {
         setBulutDurumu("Senkron (Canlı)");
       } else {
-        setBulutDurumu("Tablo Bekleniyor");
+        setBulutDurumu("Tablo Hatası!");
       }
     } catch {
       setBulutDurumu("Çevrimdışı (Yerel)");
@@ -167,7 +170,11 @@ export default function UmreYonetimApp() {
         }
       );
 
-      if (!res.ok) throw new Error("API Hatasi");
+      if (!res.ok) {
+        setBulutDurumu("Tablo Yok (SQL Çalıştır)");
+        return;
+      }
+
       const rows = await res.json();
 
       if (rows && rows.length > 0 && rows[0].data) {
@@ -201,11 +208,14 @@ export default function UmreYonetimApp() {
           }
         }
 
+        bulutIlkOkumaTamamRef.current = true;
         setBulutDurumu("Senkron (Canlı)");
         setTimeout(() => {
           uzaktanGuncelleniyorRef.current = false;
-        }, 300);
+        }, 400);
       } else if (ilkAcilis) {
+        // Bulut tamamen boşsa kilidi aç ve mevcut yerel veriyi ilk kayıt olarak gönder
+        bulutIlkOkumaTamamRef.current = true;
         const kTurlar = JSON.parse(
           localStorage.getItem("nurusiyah_turlar_v3") ||
             JSON.stringify(VARSAYILAN_TURLAR)
@@ -241,7 +251,7 @@ export default function UmreYonetimApp() {
   }, [buluttanCek]);
 
   useEffect(() => {
-    if (yuklendi) {
+    if (yuklendi && bulutIlkOkumaTamamRef.current) {
       localStorage.setItem("nurusiyah_turlar_v3", JSON.stringify(turlar));
       localStorage.setItem(
         "nurusiyah_silinen_turlar_v3",
@@ -260,7 +270,11 @@ export default function UmreYonetimApp() {
     let sonKasa = localStorage.getItem("nurusiyah_kasa_v2") || "[]";
     const kasaKontrol = setInterval(() => {
       const guncelKasa = localStorage.getItem("nurusiyah_kasa_v2") || "[]";
-      if (guncelKasa !== sonKasa && !uzaktanGuncelleniyorRef.current) {
+      if (
+        guncelKasa !== sonKasa &&
+        !uzaktanGuncelleniyorRef.current &&
+        bulutIlkOkumaTamamRef.current
+      ) {
         sonKasa = guncelKasa;
         bulutaYaz(turlar, silinenTurlar, umreciler, JSON.parse(guncelKasa));
       }
