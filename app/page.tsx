@@ -14,6 +14,7 @@ import {
   Menu,
   ArrowUpRight,
   Printer,
+  Download,
 } from "lucide-react";
 import TurHesaplayici, { TurPaketi, Umreci } from "./components/TurHesaplayici";
 import TurDetay from "./components/TurDetay";
@@ -23,6 +24,11 @@ import ListeYazdirmaAraci from "./components/ListeYazdirmaAraci";
 
 const SUPABASE_URL = "https://qujpptzycjoiesrmuhmw.supabase.co";
 const SUPABASE_KEY = "sb_publishable_vHKonYCTIWcLekgvLi-RaA_0QvVtmJw";
+
+// Her yeni guncellemede hem buradaki numarayi hem de public/version.json icindeki numarayi 1 artir
+const MEVCUT_SURUM = "1.0.1";
+const SURUM_KONTROL_URL =
+  "https://raw.githubusercontent.com/EYMEN_KULLANICI_ADIN/REPO_ADIN/main/public/version.json";
 
 const VARSAYILAN_TURLAR: TurPaketi[] = [
   {
@@ -77,8 +83,33 @@ export default function UmreYonetimApp() {
 
   const [bulutDurumu, setBulutDurumu] = useState<string>("Bağlanıyor...");
   const [kasaYenileKey, setKasaYenileKey] = useState<number>(0);
+  const [guncellemeBilgisi, setGuncellemeBilgisi] = useState<{
+    version: string;
+    apkUrl: string;
+    notes?: string;
+  } | null>(null);
+
   const uzaktanGuncelleniyorRef = useRef<boolean>(false);
   const sonKayitZamaniRef = useRef<number>(0);
+
+  // Otomatik surum kontrolu (Sadece mobil APK icinde veya yeni surum ciktiginda uyari verir)
+  useEffect(() => {
+    const surumKontrolEt = async () => {
+      try {
+        const res = await fetch(`${SURUM_KONTROL_URL}?t=${Date.now()}`, {
+          cache: "no-store",
+        });
+        if (!res.ok) return;
+        const veri = await res.json();
+        if (veri && veri.version && veri.version !== MEVCUT_SURUM && veri.apkUrl) {
+          setGuncellemeBilgisi(veri);
+        }
+      } catch {
+        // Cevrimdisiyken sessizce gec
+      }
+    };
+    surumKontrolEt();
+  }, []);
 
   const bulutaYaz = async (
     gTurlar: TurPaketi[],
@@ -497,13 +528,35 @@ export default function UmreYonetimApp() {
             <span className="font-bold text-sm text-white">{sarKur.toFixed(2)} ₺</span>
           </div>
           <div className="text-[10px] text-stone-500 pt-1 border-t border-zinc-800 flex justify-between">
-            <span>Oto: 30 dk</span>
-            <span>Son: {sonKurSaati}</span>
+            <span>Sürüm: v{MEVCUT_SURUM}</span>
+            <span>Kur: {sonKurSaati}</span>
           </div>
         </div>
       </aside>
 
       <main className="flex-1 min-w-0 p-4 md:p-6 lg:p-8 max-w-7xl mx-auto w-full transition-all duration-300">
+        {guncellemeBilgisi && (
+          <div className="mb-5 bg-gradient-to-r from-[#141416] to-zinc-800 text-white p-4 rounded-2xl border border-[#DFB468] shadow-md flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <p className="text-sm font-bold text-[#DFB468]">
+                Yeni Uygulama Güncellemesi Mevcut (v{guncellemeBilgisi.version})
+              </p>
+              {guncellemeBilgisi.notes && (
+                <p className="text-xs text-stone-300 mt-0.5">{guncellemeBilgisi.notes}</p>
+              )}
+            </div>
+            <a
+              href={guncellemeBilgisi.apkUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="flex items-center gap-2 bg-[#DFB468] hover:bg-[#C59B52] text-[#111113] px-4 py-2 rounded-xl text-xs md:text-sm font-bold transition shadow-sm"
+            >
+              <Download className="w-4 h-4" />
+              İndir ve Güncelle
+            </a>
+          </div>
+        )}
+
         <header className="flex flex-wrap items-center justify-between gap-4 mb-6">
           <div className="flex items-center gap-3">
             <button

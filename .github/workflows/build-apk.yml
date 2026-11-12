@@ -5,6 +5,9 @@ on:
     branches: [ main ]
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -52,15 +55,27 @@ jobs:
             npx @capacitor/assets generate --android --iconBackgroundColor '#000000' --iconBackgroundColorDark '#000000'
           fi
 
-      - name: Android APK Derle (Windows CRLF Korumali)
+      - name: Sabit Imza Anahtari Olustur ve APK Derle
         working-directory: android
         run: |
           sed -i 's/\r$//' gradlew
           chmod +x gradlew
-          ./gradlew assembleDebug --no-daemon
+          keytool -genkey -v -keystore nurusiyah-release.keystore -alias nurusiyah -keyalg RSA -keysize 2048 -validity 10000 -storepass nurusiyah2026 -keypass nurusiyah2026 -dname "CN=Nurusiyah Turizm, OU=Operasyon, O=Nurusiyah, L=Istanbul, S=Istanbul, C=TR"
+          ./gradlew assembleRelease --no-daemon -Pandroid.injected.signing.store.file=$(pwd)/nurusiyah-release.keystore -Pandroid.injected.signing.store.password=nurusiyah2026 -Pandroid.injected.signing.key.alias=nurusiyah -Pandroid.injected.signing.key.password=nurusiyah2026
+          cp app/build/outputs/apk/release/app-release.apk ../NurusiyahTurizm.apk
 
-      - name: APK Dosyasini Yayinla
+      - name: APK Dosyasini Artifact Olarak Yukle
         uses: actions/upload-artifact@v4
         with:
           name: Nurusiyah-Turizm-APK
-          path: android/app/build/outputs/apk/debug/app-debug.apk
+          path: NurusiyahTurizm.apk
+
+      - name: Otomatik Guncelleme Icin GitHub Release Yayinla
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: latest-apk
+          name: Nurusiyah Turizm Guncel Surum
+          files: NurusiyahTurizm.apk
+          prerelease: false
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
