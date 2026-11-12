@@ -27,7 +27,7 @@ const SUPABASE_KEY = "sb_publishable_vHKonYCTIWcLekgvLi-RaA_0QvVtmJw";
 
 const MEVCUT_SURUM = "1.0.1";
 const SURUM_KONTROL_URL =
-  "https://raw.githubusercontent.com/EYMEN_KULLANICI_ADIN/REPO_ADIN/main/public/version.json";
+  "https://raw.githubusercontent.com/eymenkuru/umre-yonetim/main/public/version.json";
 
 const VARSAYILAN_TURLAR: TurPaketi[] = [
   {
