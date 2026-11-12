@@ -1,0 +1,43 @@
+name: Build Android APK
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Kodu Cek
+        uses: actions/checkout@v4
+
+      - name: Node.js Kur
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Java 21 Kur
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '21'
+
+      - name: Bagimliliklari Yukle ve Next.js Derle
+        run: |
+          npm ci
+          npm run build
+          npx cap sync android
+
+      - name: Android APK Derle
+        working-directory: android
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug
+
+      - name: APK Dosyasini Yayinla
+        uses: actions/upload-artifact@v4
+        with:
+          name: Nurusiyah-Turizm-APK
+          path: android/app/build/outputs/apk/debug/app-debug.apk
