@@ -13,10 +13,10 @@ jobs:
       - name: Kodu Cek
         uses: actions/checkout@v4
 
-      - name: Node.js Kur
+      - name: Node.js 22 Kur
         uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 22
 
       - name: Java 21 Kur
         uses: actions/setup-java@v4
