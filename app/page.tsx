@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect, useCallback } from "react";
+import React, { useState, useEffect, useCallback, useRef } from "react";
 import {
   LayoutDashboard,
   Plane,
@@ -20,6 +20,9 @@ import TurDetay from "./components/TurDetay";
 import UmreciTakip from "./components/UmreciTakip";
 import KasaYonetimi from "./components/KasaYonetimi";
 import ListeYazdirmaAraci from "./components/ListeYazdirmaAraci";
+
+const SUPABASE_URL = "https://qujpptzycjoiesrmuhmw.supabase.co";
+const SUPABASE_KEY = "sb_publishable_vHKonYCTIWcLekgvLi-RaA_0QvVtmJw";
 
 const VARSAYILAN_TURLAR: TurPaketi[] = [
   {
@@ -72,6 +75,131 @@ export default function UmreYonetimApp() {
   const [silinenTurlar, setSilinenTurlar] = useState<TurPaketi[]>([]);
   const [umreciler, setUmreciler] = useState<Umreci[]>([]);
 
+  const [bulutDurumu, setBulutDurumu] = useState<string>("Bağlanıyor...");
+  const [kasaYenileKey, setKasaYenileKey] = useState<number>(0);
+  const uzaktanGuncelleniyorRef = useRef<boolean>(false);
+  const sonKayitZamaniRef = useRef<number>(0);
+
+  // Buluttan ortak verileri çek
+  const buluttanCek = useCallback(async (ilkAcilis = false) => {
+    // Kullanıcı son 4 saniye içinde işlem yaptıysa üzerine yazma
+    if (!ilkAcilis && Date.now() - sonKayitZamaniRef.current < 4000) return;
+
+    try {
+      const res = await fetch(
+        `${SUPABASE_URL}/rest/v1/app_state?id=eq.ortak_veri&select=data,updated_at`,
+        {
+          headers: {
+            apikey: SUPABASE_KEY,
+            Authorization: `Bearer ${SUPABASE_KEY}`,
+          },
+          cache: "no-store",
+        }
+      );
+
+      if (!res.ok) throw new Error("API Hatasi");
+      const rows = await res.json();
+
+      if (rows && rows.length > 0 && rows[0].data) {
+        const d = rows[0].data;
+        uzaktanGuncelleniyorRef.current = true;
+
+        if (Array.isArray(d.turlar)) {
+          setTurlar(d.turlar);
+          localStorage.setItem("nurusiyah_turlar_v3", JSON.stringify(d.turlar));
+        }
+        if (Array.isArray(d.silinenTurlar)) {
+          setSilinenTurlar(d.silinenTurlar);
+          localStorage.setItem(
+            "nurusiyah_silinen_turlar_v3",
+            JSON.stringify(d.silinenTurlar)
+          );
+        }
+        if (Array.isArray(d.umreciler)) {
+          setUmreciler(d.umreciler);
+          localStorage.setItem(
+            "nurusiyah_umreciler_v3",
+            JSON.stringify(d.umreciler)
+          );
+        }
+        if (Array.isArray(d.kasa)) {
+          const mevcutKasaStr = localStorage.getItem("nurusiyah_kasa_v2") || "[]";
+          const yeniKasaStr = JSON.stringify(d.kasa);
+          if (mevcutKasaStr !== yeniKasaStr) {
+            localStorage.setItem("nurusiyah_kasa_v2", yeniKasaStr);
+            setKasaYenileKey((prev) => prev + 1);
+          }
+        }
+
+        setBulutDurumu("Senkron (Canlı)");
+        setTimeout(() => {
+          uzaktanGuncelleniyorRef.current = false;
+        }, 300);
+      } else if (ilkAcilis) {
+        // Bulutta henüz hiç kayıt yoksa mevcut cihaz verisini ilk kayıt olarak gönder
+        const kTurlar = JSON.parse(
+          localStorage.getItem("nurusiyah_turlar_v3") ||
+            JSON.stringify(VARSAYILAN_TURLAR)
+        );
+        const kSilinen = JSON.parse(
+          localStorage.getItem("nurusiyah_silinen_turlar_v3") || "[]"
+        );
+        const kUmreciler = JSON.parse(
+          localStorage.getItem("nurusiyah_umreciler_v3") || "[]"
+        );
+        const kKasa = JSON.parse(
+          localStorage.getItem("nurusiyah_kasa_v2") || "[]"
+        );
+        await bulutaYaz(kTurlar, kSilinen, kUmreciler, kKasa);
+      }
+    } catch {
+      setBulutDurumu("Çevrimdışı (Yerel)");
+    }
+  }, []);
+
+  // Buluta ortak verileri kaydet
+  const bulutaYaz = async (
+    gTurlar: TurPaketi[],
+    gSilinen: TurPaketi[],
+    gUmreciler: Umreci[],
+    gKasa?: unknown[]
+  ) => {
+    sonKayitZamaniRef.current = Date.now();
+    setBulutDurumu("Kaydediliyor...");
+    const kasaVerisi =
+      gKasa || JSON.parse(localStorage.getItem("nurusiyah_kasa_v2") || "[]");
+
+    try {
+      const res = await fetch(`${SUPABASE_URL}/rest/v1/app_state`, {
+        method: "POST",
+        headers: {
+          apikey: SUPABASE_KEY,
+          Authorization: `Bearer ${SUPABASE_KEY}`,
+          "Content-Type": "application/json",
+          Prefer: "resolution=merge-duplicates",
+        },
+        body: JSON.stringify({
+          id: "ortak_veri",
+          data: {
+            turlar: gTurlar,
+            silinenTurlar: gSilinen,
+            umreciler: gUmreciler,
+            kasa: kasaVerisi,
+          },
+          updated_at: new Date().toISOString(),
+        }),
+      });
+      if (res.ok) {
+        setBulutDurumu("Senkron (Canlı)");
+      } else {
+        setBulutDurumu("Tablo Bekleniyor");
+      }
+    } catch {
+      setBulutDurumu("Çevrimdışı (Yerel)");
+    }
+  };
+
+  // İlk açılışta yerel veriyi yükle ve hemen buluttan güncel veriyi çek
   useEffect(() => {
     const kayitliTurlar = localStorage.getItem("nurusiyah_turlar_v3");
     const kayitliSilinenler = localStorage.getItem("nurusiyah_silinen_turlar_v3");
@@ -80,15 +208,41 @@ export default function UmreYonetimApp() {
     if (kayitliSilinenler) setSilinenTurlar(JSON.parse(kayitliSilinenler));
     if (kayitliUmreciler) setUmreciler(JSON.parse(kayitliUmreciler));
     setYuklendi(true);
-  }, []);
 
+    buluttanCek(true);
+    const senkronZamanlayici = setInterval(() => buluttanCek(false), 10000);
+    return () => clearInterval(senkronZamanlayici);
+  }, [buluttanCek]);
+
+  // Turlar veya umreciler değiştiğinde hem yerele hem buluta yaz
   useEffect(() => {
     if (yuklendi) {
       localStorage.setItem("nurusiyah_turlar_v3", JSON.stringify(turlar));
-      localStorage.setItem("nurusiyah_silinen_turlar_v3", JSON.stringify(silinenTurlar));
+      localStorage.setItem(
+        "nurusiyah_silinen_turlar_v3",
+        JSON.stringify(silinenTurlar)
+      );
       localStorage.setItem("nurusiyah_umreciler_v3", JSON.stringify(umreciler));
+
+      if (!uzaktanGuncelleniyorRef.current) {
+        bulutaYaz(turlar, silinenTurlar, umreciler);
+      }
     }
   }, [turlar, silinenTurlar, umreciler, yuklendi]);
+
+  // KasaYonetimi bileşeni içinden yapılan doğrudan kasa ekleme/silmelerini de yakalayıp buluta gönder
+  useEffect(() => {
+    if (!yuklendi) return;
+    let sonKasa = localStorage.getItem("nurusiyah_kasa_v2") || "[]";
+    const kasaKontrol = setInterval(() => {
+      const guncelKasa = localStorage.getItem("nurusiyah_kasa_v2") || "[]";
+      if (guncelKasa !== sonKasa && !uzaktanGuncelleniyorRef.current) {
+        sonKasa = guncelKasa;
+        bulutaYaz(turlar, silinenTurlar, umreciler, JSON.parse(guncelKasa));
+      }
+    }, 2000);
+    return () => clearInterval(kasaKontrol);
+  }, [yuklendi, turlar, silinenTurlar, umreciler]);
 
   const kurlariCek = useCallback(async () => {
     setKurGuncelleniyor(true);
@@ -184,7 +338,9 @@ export default function UmreYonetimApp() {
 
   const handleTopluPnrAta = (turId: number, pnrKodu: string) => {
     setUmreciler(
-      umreciler.map((u) => (u.turId === turId ? { ...u, pnrKodu: pnrKodu.toUpperCase() } : u))
+      umreciler.map((u) =>
+        u.turId === turId ? { ...u, pnrKodu: pnrKodu.toUpperCase() } : u
+      )
     );
   };
 
@@ -200,10 +356,8 @@ export default function UmreYonetimApp() {
 
     if (gercekFark === 0) return;
 
-    setUmreciler(
-      umreciler.map((u) =>
-        u.id === umreciId ? { ...u, odenenTutar: yeniOdenen } : u
-      )
+    const guncelUmreciler = umreciler.map((u) =>
+      u.id === umreciId ? { ...u, odenenTutar: yeniOdenen } : u
     );
 
     const turBilgisi = turlar.find((t) => t.id === yolcu.turId);
@@ -221,10 +375,10 @@ export default function UmreYonetimApp() {
       doviz: "USD",
       yontem: "Tahsilat",
     };
-    localStorage.setItem(
-      "nurusiyah_kasa_v2",
-      JSON.stringify([yeniKasaHareketi, ...mevcutKasa])
-    );
+    const yeniKasaListesi = [yeniKasaHareketi, ...mevcutKasa];
+    localStorage.setItem("nurusiyah_kasa_v2", JSON.stringify(yeniKasaListesi));
+    setUmreciler(guncelUmreciler);
+    bulutaYaz(turlar, silinenTurlar, guncelUmreciler, yeniKasaListesi);
   };
 
   const handleUmreciSil = (id: number) => {
@@ -301,6 +455,7 @@ export default function UmreYonetimApp() {
                     setAktifSekme(item.id);
                     setSeciliTurDetayId(null);
                     setUmreciEksikFiltresi(false);
+                    buluttanCek(false);
                   }}
                   className={`w-full flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-medium whitespace-nowrap transition ${
                     secili
@@ -317,6 +472,17 @@ export default function UmreYonetimApp() {
         </div>
 
         <div className="w-50 bg-[#1C1C20] p-4 rounded-xl text-xs space-y-2 border border-zinc-800">
+          <div className="flex items-center justify-between pb-1.5 mb-1 border-b border-zinc-800 text-[11px]">
+            <span className="text-stone-400">Bulut Veri:</span>
+            <button
+              onClick={() => buluttanCek(false)}
+              title="Şimdi Eşitle"
+              className="font-semibold text-emerald-400 hover:underline"
+            >
+              {bulutDurumu}
+            </button>
+          </div>
+
           <div className="flex items-center justify-between text-[#DFB468] font-semibold">
             <span className="flex items-center gap-1 whitespace-nowrap">
               <TrendingUp className="w-3.5 h-3.5 shrink-0" /> Canlı Kurlar
@@ -571,7 +737,7 @@ export default function UmreYonetimApp() {
           <ListeYazdirmaAraci turlar={turlar} umreciler={umreciler} />
         )}
 
-        {aktifSekme === "kasa" && <KasaYonetimi />}
+        {aktifSekme === "kasa" && <KasaYonetimi key={kasaYenileKey} />}
       </main>
     </div>
   );
