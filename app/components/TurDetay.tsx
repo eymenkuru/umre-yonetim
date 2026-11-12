@@ -1,0 +1,1067 @@
+"use client";
+
+import React, { useState, useEffect, useCallback } from "react";
+import {
+  ArrowLeft,
+  Users,
+  Plane,
+  BedDouble,
+  CheckCircle2,
+  FileWarning,
+  Clock,
+  UserPlus,
+  Edit3,
+  Trash2,
+  Check,
+  X,
+  DollarSign,
+  Lock,
+  Unlock,
+  GripVertical,
+  Plus,
+  Sparkles,
+} from "lucide-react";
+import { TurPaketi, Umreci } from "./TurHesaplayici";
+import PasaportTarayici from "./PasaportTarayici";
+
+interface OdaGrubu {
+  id: string;
+  turId: number;
+  odaAdi: string;
+  kapasite: 2 | 3 | 4;
+  uyelerIds: number[];
+  kilitli: boolean;
+}
+
+interface Props {
+  tur: TurPaketi;
+  turlar: TurPaketi[];
+  umreciler: Umreci[];
+  onGeriDon: () => void;
+  onUmreciEkle: (yeni: Umreci) => void;
+  onTopluUmreciEkle: (
+    yeniler: Umreci[],
+    guncellenecekler: { id: number; pasaportNo: string; tcNo: string }[]
+  ) => void;
+  onUmreciGuncelle: (guncel: Umreci) => void;
+  onTopluPnrAta: (turId: number, pnrKodu: string) => void;
+  onOdemeEkle: (umreciId: number, tutarUsd: number) => void;
+  onUmreciSil: (id: number) => void;
+  onPasaportToggle: (id: number) => void;
+  onVizeDegistir: (id: number) => void;
+}
+
+export default function TurDetay({
+  tur,
+  turlar,
+  umreciler,
+  onGeriDon,
+  onUmreciEkle,
+  onTopluUmreciEkle,
+  onUmreciGuncelle,
+  onTopluPnrAta,
+  onOdemeEkle,
+  onUmreciSil,
+  onPasaportToggle,
+  onVizeDegistir,
+}: Props) {
+  const [altSekme, setAltSekme] = useState<"kayit" | "oda" | "ucak" | "ekle">("kayit");
+
+  const [adSoyad, setAdSoyad] = useState("");
+  const [tcNo, setTcNo] = useState("");
+  const [telefon, setTelefon] = useState("");
+  const [odaTipi, setOdaTipi] = useState<"2 Kişilik" | "3 Kişilik" | "4 Kişilik">("2 Kişilik");
+  const [pasaportNo, setPasaportNo] = useState("");
+  const [pnrKodu, setPnrKodu] = useState("");
+
+  // Uçak & PNR sekmesinde tüm kafileye tek tıkla PNR girmek için state
+  const [topluPnr, setTopluPnr] = useState("");
+
+  const [duzenlenenId, setDuzenlenenId] = useState<number | null>(null);
+  const [editForm, setEditForm] = useState<Umreci | null>(null);
+
+  const [odemeGirilenId, setOdemeGirilenId] = useState<number | null>(null);
+  const [girilenOdemeTutari, setGirilenOdemeTutari] = useState<string>("");
+
+  const [odalar, setOdalar] = useState<OdaGrubu[]>([]);
+  const [odalarYuklendi, setOdalarYuklendi] = useState(false);
+  const [suruklenenKisiId, setSuruklenenKisiId] = useState<number | null>(null);
+  const [hedefOdaId, setHedefOdaId] = useState<string | null>(null);
+
+  const turUmrecileri = umreciler.filter((u) => u.turId === tur.id);
+  const odaTipiImzasi = turUmrecileri.map((u) => `${u.id}:${u.odaTipi}`).join("|");
+
+  useEffect(() => {
+    const kayitliOdalar = localStorage.getItem("nurusiyah_odalar_dnd_v2");
+    if (kayitliOdalar) setOdalar(JSON.parse(kayitliOdalar));
+    setOdalarYuklendi(true);
+  }, []);
+
+  const odalariKaydet = useCallback((yeniListe: OdaGrubu[]) => {
+    setOdalar(yeniListe);
+    localStorage.setItem("nurusiyah_odalar_dnd_v2", JSON.stringify(yeniListe));
+  }, []);
+
+  const odalariYenidenOlusturVeYerlestir = useCallback(
+    (guncelYolcular: Umreci[]) => {
+      setOdalar((mevcutOdalar) => {
+        const digerTurOdalari = mevcutOdalar.filter((o) => o.turId !== tur.id);
+        const kilitliOdalar = mevcutOdalar.filter((o) => o.turId === tur.id && o.kilitli);
+
+        const gecerliIdSet = new Set(guncelYolcular.map((u) => u.id));
+        const temizKilitliOdalar = kilitliOdalar.map((o) => ({
+          ...o,
+          uyelerIds: o.uyelerIds.filter((id) => gecerliIdSet.has(id)),
+        }));
+
+        const kilitliKisiIdleri = new Set(temizKilitliOdalar.flatMap((o) => o.uyelerIds));
+        const yerlesecekYolcular = guncelYolcular.filter((u) => !kilitliKisiIdleri.has(u.id));
+
+        const yeniAcilanOdalar: OdaGrubu[] = [...temizKilitliOdalar];
+        const kapasiteler: (2 | 3 | 4)[] = [2, 3, 4];
+
+        kapasiteler.forEach((kap) => {
+          const tipAdi = `${kap} Kişilik`;
+          const buTiptekiYolcular = yerlesecekYolcular.filter((u) => u.odaTipi === tipAdi);
+          const kilitliBuTipOdaSayisi = temizKilitliOdalar.filter((o) => o.kapasite === kap).length;
+          const gerekenYeniOdaSayisi = Math.ceil(buTiptekiYolcular.length / kap);
+
+          const olusanTipOdalari: OdaGrubu[] = [];
+          for (let i = 0; i < gerekenYeniOdaSayisi; i++) {
+            olusanTipOdalari.push({
+              id: `oda-${tur.id}-${kap}-${Date.now()}-${i}-${Math.random().toString(36).slice(2, 6)}`,
+              turId: tur.id,
+              odaAdi: `${kap} Kişilik Oda #${kilitliBuTipOdaSayisi + i + 1}`,
+              kapasite: kap,
+              uyelerIds: [],
+              kilitli: false,
+            });
+          }
+
+          const soyadGruplari: Record<string, Umreci[]> = {};
+          buTiptekiYolcular.forEach((yolcu) => {
+            const parcalar = yolcu.adSoyad.trim().toUpperCase().split(/\s+/);
+            const soyad = parcalar.length > 1 ? parcalar[parcalar.length - 1] : parcalar[0];
+            if (!soyad) return;
+            if (!soyadGruplari[soyad]) soyadGruplari[soyad] = [];
+            soyadGruplari[soyad].push(yolcu);
+          });
+
+          Object.values(soyadGruplari).forEach((grup) => {
+            if (grup.length < 2) return;
+
+            let kalan = [...grup];
+            while (kalan.length > 0) {
+              let alinacakAdet = Math.min(kalan.length, kap);
+              if (kalan.length > kap && kalan.length < kap * 2) {
+                alinacakAdet = Math.ceil(kalan.length / 2);
+              }
+
+              const parca = kalan.slice(0, alinacakAdet);
+              kalan = kalan.slice(alinacakAdet);
+
+              const uygunOda = olusanTipOdalari.find(
+                (o) => o.kapasite - o.uyelerIds.length >= parca.length
+              );
+              if (uygunOda) {
+                uygunOda.uyelerIds.push(...parca.map((p) => p.id));
+              }
+            }
+          });
+
+          yeniAcilanOdalar.push(...olusanTipOdalari);
+        });
+
+        const sonuc = [...digerTurOdalari, ...yeniAcilanOdalar];
+        localStorage.setItem("nurusiyah_odalar_dnd_v2", JSON.stringify(sonuc));
+        return sonuc;
+      });
+    },
+    [tur.id]
+  );
+
+  useEffect(() => {
+    if (!odalarYuklendi) return;
+    odalariYenidenOlusturVeYerlestir(turUmrecileri);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [odaTipiImzasi, odalarYuklendi]);
+
+  const turOdalari = odalar.filter((o) => o.turId === tur.id);
+  const atanmisKisiIdleri = new Set(turOdalari.flatMap((o) => o.uyelerIds));
+  const odasizKalanlar = turUmrecileri.filter((u) => !atanmisKisiIdleri.has(u.id));
+
+  const handleDragStart = (kisiId: number, kaynakOda?: OdaGrubu) => {
+    if (kaynakOda?.kilitli) return;
+    setSuruklenenKisiId(kisiId);
+  };
+
+  const handleDropToOda = (hedefOda: OdaGrubu) => {
+    setHedefOdaId(null);
+    if (suruklenenKisiId === null) return;
+    if (hedefOda.kilitli) return;
+    if (hedefOda.uyelerIds.includes(suruklenenKisiId)) return;
+    if (hedefOda.uyelerIds.length >= hedefOda.kapasite) return;
+
+    const kaynakOda = turOdalari.find((o) => o.uyelerIds.includes(suruklenenKisiId));
+    if (kaynakOda?.kilitli) return;
+
+    const guncelOdalar = odalar.map((oda) => {
+      if (oda.turId !== tur.id) return oda;
+      const temizUyeler = oda.uyelerIds.filter((id) => id !== suruklenenKisiId);
+      if (oda.id === hedefOda.id) {
+        return { ...oda, uyelerIds: [...temizUyeler, suruklenenKisiId] };
+      }
+      return { ...oda, uyelerIds: temizUyeler };
+    });
+
+    odalariKaydet(guncelOdalar);
+    setSuruklenenKisiId(null);
+  };
+
+  const handleDropToHavuz = () => {
+    if (suruklenenKisiId === null) return;
+    const kaynakOda = turOdalari.find((o) => o.uyelerIds.includes(suruklenenKisiId));
+    if (kaynakOda?.kilitli) return;
+
+    const guncelOdalar = odalar.map((oda) =>
+      oda.turId === tur.id
+        ? { ...oda, uyelerIds: oda.uyelerIds.filter((id) => id !== suruklenenKisiId) }
+        : oda
+    );
+    odalariKaydet(guncelOdalar);
+    setSuruklenenKisiId(null);
+  };
+
+  const odadanCikarButonu = (oda: OdaGrubu, kisiId: number) => {
+    if (oda.kilitli) return;
+    const guncelOdalar = odalar.map((o) =>
+      o.id === oda.id ? { ...o, uyelerIds: o.uyelerIds.filter((id) => id !== kisiId) } : o
+    );
+    odalariKaydet(guncelOdalar);
+  };
+
+  const odaKilitDegistir = (odaId: string) => {
+    const guncelOdalar = odalar.map((o) =>
+      o.id === odaId ? { ...o, kilitli: !o.kilitli } : o
+    );
+    odalariKaydet(guncelOdalar);
+  };
+
+  const ekstraOdaEkle = (kapasite: 2 | 3 | 4) => {
+    const mevcutSayi = turOdalari.filter((o) => o.kapasite === kapasite).length;
+    const yeni: OdaGrubu = {
+      id: `oda-${tur.id}-${kapasite}-${Date.now()}`,
+      turId: tur.id,
+      odaAdi: `${kapasite} Kişilik Oda #${mevcutSayi + 1}`,
+      kapasite,
+      uyelerIds: [],
+      kilitli: false,
+    };
+    odalariKaydet([...odalar, yeni]);
+  };
+
+  const bosOdayiSil = (oda: OdaGrubu) => {
+    if (oda.kilitli || oda.uyelerIds.length > 0) return;
+    odalariKaydet(odalar.filter((o) => o.id !== oda.id));
+  };
+
+  const seciliOdaFiyati =
+    odaTipi === "2 Kişilik"
+      ? tur.fiyat2Li
+      : odaTipi === "3 Kişilik"
+      ? tur.fiyat3Lu
+      : tur.fiyat4Lu;
+
+  const hizliEkle = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!adSoyad.trim()) return;
+
+    onUmreciEkle({
+      id: Date.now(),
+      adSoyad: adSoyad.toUpperCase(),
+      tcNo,
+      telefon,
+      turId: tur.id,
+      odaTipi,
+      pasaportNo: pasaportNo.toUpperCase(),
+      pasaportTeslim: pasaportNo.trim().length > 0,
+      vizeDurumu: "Başvurulmadı",
+      pnrKodu: pnrKodu.toUpperCase(),
+      toplamTutar: seciliOdaFiyati,
+      odenenTutar: 0,
+    });
+
+    setAdSoyad("");
+    setTcNo("");
+    setTelefon("");
+    setPasaportNo("");
+    setPnrKodu("");
+    setAltSekme("kayit");
+  };
+
+  const duzenlemeKaydet = () => {
+    if (!editForm || !editForm.adSoyad.trim()) return;
+    const guncelFiyat =
+      editForm.odaTipi === "2 Kişilik"
+        ? tur.fiyat2Li
+        : editForm.odaTipi === "3 Kişilik"
+        ? tur.fiyat3Lu
+        : tur.fiyat4Lu;
+
+    onUmreciGuncelle({
+      ...editForm,
+      adSoyad: editForm.adSoyad.toUpperCase(),
+      pasaportNo: editForm.pasaportNo.toUpperCase(),
+      pnrKodu: editForm.pnrKodu.toUpperCase(),
+      toplamTutar: guncelFiyat,
+      odenenTutar: Math.min(guncelFiyat, Math.max(0, Number(editForm.odenenTutar))),
+    });
+    setDuzenlenenId(null);
+    setEditForm(null);
+  };
+
+  const odemeOnayla = (id: number) => {
+    const miktar = Number(girilenOdemeTutari);
+    if (!isNaN(miktar) && miktar !== 0) {
+      onOdemeEkle(id, miktar);
+    }
+    setOdemeGirilenId(null);
+    setGirilenOdemeTutari("");
+  };
+
+  return (
+    <div className="space-y-6">
+      <div className="bg-[#141416] text-white p-6 rounded-2xl border border-zinc-800 shadow-sm space-y-4">
+        <button
+          onClick={onGeriDon}
+          className="inline-flex items-center gap-1.5 text-xs text-[#DFB468] hover:text-white transition"
+        >
+          <ArrowLeft className="w-4 h-4" /> Tüm Turlara Dön
+        </button>
+
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <div>
+            <h2 className="text-2xl font-bold text-white">{tur.ad}</h2>
+            <p className="text-sm text-stone-400 mt-1">
+              Gidiş: {tur.baslangicTarihi} • {tur.mekkeGece}G Mekke{" "}
+              {tur.mekkeOtel ? `(${tur.mekkeOtel})` : ""} + {tur.medineGece}G Medine{" "}
+              {tur.medineOtel ? `(${tur.medineOtel})` : ""}
+            </p>
+          </div>
+
+          <div className="flex gap-3">
+            <div className="bg-[#1D1D20] px-4 py-2.5 rounded-xl border border-zinc-800 text-center">
+              <div className="text-[11px] text-stone-400">Kayıtlı / Kontenjan</div>
+              <div className="text-lg font-bold text-white">
+                {turUmrecileri.length} / {tur.kontenjan}
+              </div>
+            </div>
+            <div className="bg-[#1D1D20] px-4 py-2.5 rounded-xl border border-zinc-800 text-center">
+              <div className="text-[11px] text-stone-400">Boş Koltuk</div>
+              <div className="text-lg font-bold text-[#DFB468]">
+                {Math.max(0, tur.kontenjan - turUmrecileri.length)} Kişi
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-stone-200 pb-3">
+        <div className="flex flex-wrap gap-2">
+          <button
+            onClick={() => setAltSekme("kayit")}
+            className={`flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-medium transition ${
+              altSekme === "kayit"
+                ? "bg-[#141416] text-[#DFB468] shadow-xs"
+                : "bg-white text-stone-600 border border-stone-200 hover:bg-stone-50"
+            }`}
+          >
+            <Users className="w-4 h-4" /> Kayıt & Evrak Listesi ({turUmrecileri.length})
+          </button>
+          <button
+            onClick={() => setAltSekme("oda")}
+            className={`flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-medium transition ${
+              altSekme === "oda"
+                ? "bg-[#141416] text-[#DFB468] shadow-xs"
+                : "bg-white text-stone-600 border border-stone-200 hover:bg-stone-50"
+            }`}
+          >
+            <BedDouble className="w-4 h-4" /> Oda Yerleşimi ({turOdalari.length} Oda)
+          </button>
+          <button
+            onClick={() => setAltSekme("ucak")}
+            className={`flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-medium transition ${
+              altSekme === "ucak"
+                ? "bg-[#141416] text-[#DFB468] shadow-xs"
+                : "bg-white text-stone-600 border border-stone-200 hover:bg-stone-50"
+            }`}
+          >
+            <Plane className="w-4 h-4" /> Uçak & PNR Listesi
+          </button>
+        </div>
+
+        <button
+          onClick={() => setAltSekme("ekle")}
+          className={`flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-bold transition ${
+            altSekme === "ekle"
+              ? "bg-gradient-to-r from-[#DFB468] to-[#C59B52] text-[#111113] shadow-sm"
+              : "bg-[#FBF6EC] text-[#8C662E] border border-[#DFB468] hover:bg-[#DFB468] hover:text-[#111113]"
+          }`}
+        >
+          <UserPlus className="w-4 h-4" /> + Pasaport / Yolcu Ekle
+        </button>
+      </div>
+
+      {altSekme === "ekle" && (
+        <div className="space-y-6">
+          <PasaportTarayici
+            turlar={turlar}
+            umreciler={umreciler}
+            varsayilanTurId={tur.id}
+            onTopluKaydet={(yeniler, guncellenenler) => {
+              onTopluUmreciEkle(yeniler, guncellenenler);
+              setAltSekme("kayit");
+            }}
+          />
+
+          <form
+            onSubmit={hizliEkle}
+            className="bg-white p-5 rounded-2xl border border-stone-200 shadow-sm space-y-3"
+          >
+            <div className="flex justify-between items-center">
+              <h3 className="text-sm font-semibold text-stone-800 flex items-center gap-2">
+                <UserPlus className="w-4 h-4 text-[#B88B4A]" /> Bu Tura Tekli Manuel Yolcu Kaydet
+              </h3>
+              <span className="text-xs font-semibold text-[#8C662E] bg-[#FBF6EC] border border-[#E6C78A] px-2.5 py-1 rounded-lg">
+                Seçili Oda Paket Fiyatı: {seciliOdaFiyati} $
+              </span>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+              <input
+                type="text"
+                placeholder="Ad Soyad *"
+                value={adSoyad}
+                onChange={(e) => setAdSoyad(e.target.value)}
+                className="border border-stone-300 rounded-xl px-3 py-2 text-sm uppercase"
+                required
+              />
+              <input
+                type="text"
+                placeholder="TC Kimlik No"
+                maxLength={11}
+                value={tcNo}
+                onChange={(e) => setTcNo(e.target.value)}
+                className="border border-stone-300 rounded-xl px-3 py-2 text-sm font-mono"
+              />
+              <input
+                type="text"
+                placeholder="Telefon (İsteğe bağlı)"
+                value={telefon}
+                onChange={(e) => setTelefon(e.target.value)}
+                className="border border-stone-300 rounded-xl px-3 py-2 text-sm"
+              />
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 items-center">
+              <select
+                value={odaTipi}
+                onChange={(e) =>
+                  setOdaTipi(e.target.value as "2 Kişilik" | "3 Kişilik" | "4 Kişilik")
+                }
+                className="border border-stone-300 rounded-xl px-3 py-2 text-sm bg-white font-medium"
+              >
+                <option value="2 Kişilik">2 Kişilik Oda ({tur.fiyat2Li} $)</option>
+                <option value="3 Kişilik">3 Kişilik Oda ({tur.fiyat3Lu} $)</option>
+                <option value="4 Kişilik">4 Kişilik Oda ({tur.fiyat4Lu} $)</option>
+              </select>
+              <input
+                type="text"
+                placeholder="Pasaport No"
+                value={pasaportNo}
+                onChange={(e) => setPasaportNo(e.target.value)}
+                className="border border-stone-300 rounded-xl px-3 py-2 text-sm font-mono uppercase"
+              />
+              <input
+                type="text"
+                placeholder="Uçuş PNR Kodu (Örn: TK892A)"
+                value={pnrKodu}
+                onChange={(e) => setPnrKodu(e.target.value)}
+                className="border border-stone-300 rounded-xl px-3 py-2 text-sm uppercase"
+              />
+              <button
+                type="submit"
+                className="bg-[#141416] hover:bg-zinc-800 text-[#DFB468] font-semibold py-2 px-4 rounded-xl text-sm transition"
+              >
+                + Kafileye Ekle
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {altSekme === "kayit" && (
+        <div className="bg-white rounded-2xl border border-stone-200 shadow-sm overflow-hidden">
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-sm">
+              <thead className="bg-stone-50 border-b border-stone-200 text-stone-500 text-xs">
+                <tr>
+                  <th className="p-4">#</th>
+                  <th className="p-4">Ad Soyad & Telefon</th>
+                  <th className="p-4">Oda Tipi</th>
+                  <th className="p-4">Pasaport</th>
+                  <th className="p-4">Vize</th>
+                  <th className="p-4">Ödeme & Kalan Bakiye</th>
+                  <th className="p-4 text-right">İşlemler</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-stone-100">
+                {turUmrecileri.length === 0 ? (
+                  <tr>
+                    <td colSpan={7} className="p-8 text-center text-stone-400">
+                      Bu tura henüz kayıtlı yolcu bulunmuyor. Sağ üstteki &quot;+ Pasaport / Yolcu Ekle&quot; butonunu kullanabilirsiniz.
+                    </td>
+                  </tr>
+                ) : (
+                  turUmrecileri.map((u, idx) => {
+                    const kalan = Math.max(0, u.toplamTutar - u.odenenTutar);
+
+                    if (duzenlenenId === u.id && editForm) {
+                      return (
+                        <tr key={u.id} className="bg-[#FBF6EC]/70">
+                          <td className="p-3 text-stone-400">{idx + 1}</td>
+                          <td className="p-3 space-y-1">
+                            <input
+                              type="text"
+                              value={editForm.adSoyad}
+                              onChange={(e) =>
+                                setEditForm({ ...editForm, adSoyad: e.target.value })
+                              }
+                              className="w-full border border-stone-300 rounded px-2 py-1 text-xs font-bold uppercase bg-white"
+                            />
+                            <input
+                              type="text"
+                              placeholder="Telefon"
+                              value={editForm.telefon}
+                              onChange={(e) =>
+                                setEditForm({ ...editForm, telefon: e.target.value })
+                              }
+                              className="w-full border border-stone-300 rounded px-2 py-1 text-xs bg-white"
+                            />
+                          </td>
+                          <td className="p-3">
+                            <select
+                              value={editForm.odaTipi}
+                              onChange={(e) =>
+                                setEditForm({
+                                  ...editForm,
+                                  odaTipi: e.target.value as
+                                    | "2 Kişilik"
+                                    | "3 Kişilik"
+                                    | "4 Kişilik",
+                                })
+                              }
+                              className="border border-stone-300 rounded px-2 py-1 text-xs bg-white font-semibold"
+                            >
+                              <option value="2 Kişilik">2 Kişilik</option>
+                              <option value="3 Kişilik">3 Kişilik</option>
+                              <option value="4 Kişilik">4 Kişilik</option>
+                            </select>
+                          </td>
+                          <td className="p-3">
+                            <input
+                              type="text"
+                              value={editForm.pasaportNo}
+                              onChange={(e) =>
+                                setEditForm({ ...editForm, pasaportNo: e.target.value })
+                              }
+                              className="w-28 border border-stone-300 rounded px-2 py-1 text-xs font-mono uppercase bg-white"
+                            />
+                          </td>
+                          <td className="p-3 text-xs">{editForm.vizeDurumu}</td>
+                          <td className="p-3">
+                            <label className="block text-[10px] text-stone-500">
+                              Max {editForm.toplamTutar}$
+                            </label>
+                            <input
+                              type="number"
+                              min={0}
+                              max={editForm.toplamTutar}
+                              value={editForm.odenenTutar}
+                              onChange={(e) => {
+                                const val = Math.min(
+                                  editForm.toplamTutar,
+                                  Math.max(0, Number(e.target.value))
+                                );
+                                setEditForm({ ...editForm, odenenTutar: val });
+                              }}
+                              className="w-24 border border-stone-300 rounded px-2 py-1 text-xs font-bold bg-white"
+                            />
+                          </td>
+                          <td className="p-3 text-right space-x-1 whitespace-nowrap">
+                            <button
+                              onClick={duzenlemeKaydet}
+                              className="inline-flex items-center gap-1 bg-emerald-600 text-white px-2.5 py-1 rounded text-xs font-semibold"
+                            >
+                              <Check className="w-3.5 h-3.5" /> Kaydet
+                            </button>
+                            <button
+                              onClick={() => {
+                                setDuzenlenenId(null);
+                                setEditForm(null);
+                              }}
+                              className="inline-flex items-center bg-stone-200 text-stone-700 p-1 rounded text-xs"
+                            >
+                              <X className="w-3.5 h-3.5" />
+                            </button>
+                          </td>
+                        </tr>
+                      );
+                    }
+
+                    return (
+                      <tr key={u.id} className="hover:bg-stone-50">
+                        <td className="p-4 text-stone-400 font-medium">{idx + 1}</td>
+                        <td className="p-4">
+                          <div className="font-semibold text-stone-800">{u.adSoyad}</div>
+                          <div className="text-xs text-stone-500">{u.telefon || "Tel yok"}</div>
+                        </td>
+                        <td className="p-4 text-stone-700 font-medium">{u.odaTipi}</td>
+                        <td className="p-4">
+                          <button
+                            onClick={() => onPasaportToggle(u.id)}
+                            className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-medium ${
+                              u.pasaportTeslim
+                                ? "bg-[#FBF6EC] text-[#8C662E] border border-[#E6C78A]"
+                                : "bg-red-50 text-red-700 border border-red-200"
+                            }`}
+                          >
+                            {u.pasaportTeslim ? (
+                              <>
+                                <CheckCircle2 className="w-3.5 h-3.5" /> Teslim ({u.pasaportNo || "Var"})
+                              </>
+                            ) : (
+                              <>
+                                <FileWarning className="w-3.5 h-3.5" /> Eksik
+                              </>
+                            )}
+                          </button>
+                        </td>
+                        <td className="p-4">
+                          <button
+                            onClick={() => onVizeDegistir(u.id)}
+                            className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-medium border ${
+                              u.vizeDurumu === "Onaylandı"
+                                ? "bg-[#141416] text-[#DFB468] border-[#141416]"
+                                : u.vizeDurumu === "Bekliyor"
+                                ? "bg-[#FBF6EC] text-[#8C662E] border-[#DFB468]"
+                                : "bg-stone-100 text-stone-600 border-stone-200"
+                            }`}
+                          >
+                            <Clock className="w-3 h-3" /> {u.vizeDurumu}
+                          </button>
+                        </td>
+
+                        <td className="p-4">
+                          {odemeGirilenId === u.id ? (
+                            <div className="flex items-center gap-1">
+                              <input
+                                type="number"
+                                placeholder="+/- Tutar"
+                                autoFocus
+                                max={kalan}
+                                min={-u.odenenTutar}
+                                value={girilenOdemeTutari}
+                                onChange={(e) => {
+                                  const raw = e.target.value;
+                                  if (raw === "" || raw === "-") {
+                                    setGirilenOdemeTutari(raw);
+                                    return;
+                                  }
+                                  const val = Number(raw);
+                                  if (val > kalan) {
+                                    setGirilenOdemeTutari(String(kalan));
+                                  } else if (val < -u.odenenTutar) {
+                                    setGirilenOdemeTutari(String(-u.odenenTutar));
+                                  } else {
+                                    setGirilenOdemeTutari(raw);
+                                  }
+                                }}
+                                className="w-24 border border-[#DFB468] rounded-lg px-2 py-1 text-xs font-bold"
+                              />
+                              <button
+                                onClick={() => odemeOnayla(u.id)}
+                                className="bg-[#141416] text-[#DFB468] px-2.5 py-1 rounded-lg text-xs font-bold"
+                              >
+                                Uygula
+                              </button>
+                              <button
+                                onClick={() => setOdemeGirilenId(null)}
+                                className="text-stone-400 p-1"
+                              >
+                                <X className="w-3.5 h-3.5" />
+                              </button>
+                            </div>
+                          ) : (
+                            <div className="space-y-1">
+                              <div className="flex items-center gap-2">
+                                <span className="font-bold text-stone-800 text-xs">
+                                  {u.odenenTutar} / {u.toplamTutar} $
+                                </span>
+                                <button
+                                  onClick={() => {
+                                    setOdemeGirilenId(u.id);
+                                    setGirilenOdemeTutari(kalan > 0 ? String(kalan) : "");
+                                  }}
+                                  title="Ödeme eklemek için pozitif, düşürmek için eksi (-) değer girin"
+                                  className="inline-flex items-center gap-0.5 bg-[#FBF6EC] hover:bg-[#DFB468] text-[#8C662E] hover:text-[#111113] border border-[#E6C78A] px-2 py-0.5 rounded text-[11px] font-semibold transition"
+                                >
+                                  <DollarSign className="w-3 h-3" /> Ödeme / Düzelt
+                                </button>
+                              </div>
+                              <div className="text-[11px]">
+                                {kalan > 0 ? (
+                                  <span className="text-red-600 font-medium">Kalan: {kalan} $</span>
+                                ) : (
+                                  <span className="text-emerald-600 font-semibold">✓ Tamamı Ödendi</span>
+                                )}
+                              </div>
+                            </div>
+                          )}
+                        </td>
+
+                        <td className="p-4 text-right space-x-1.5 whitespace-nowrap">
+                          <button
+                            onClick={() => {
+                              setDuzenlenenId(u.id);
+                              setEditForm({ ...u });
+                            }}
+                            className="inline-flex items-center gap-1 bg-white border border-stone-300 hover:bg-stone-100 text-stone-700 px-2.5 py-1 rounded-lg text-xs font-medium"
+                          >
+                            <Edit3 className="w-3.5 h-3.5" /> Düzenle
+                          </button>
+                          <button
+                            onClick={() => onUmreciSil(u.id)}
+                            className="inline-flex items-center bg-white border border-red-200 hover:bg-red-50 text-red-600 p-1.5 rounded-lg text-xs"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </td>
+                      </tr>
+                    );
+                  })
+                )}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
+      {/* 2. UÇAK & PNR LİSTESİ (DOĞRUDAN KUTUDAN DÜZENLENEBİLİR VE TOPLU PNR ATANABİLİR) */}
+      {altSekme === "ucak" && (
+        <div className="bg-white rounded-2xl border border-stone-200 shadow-sm overflow-hidden">
+          <div className="p-4 bg-stone-50 border-b border-stone-200 flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <span className="text-xs text-stone-700 font-bold block">
+                Havayolu Bildirim ve Bilet Kontrol Listesi
+              </span>
+              <span className="text-[11px] text-stone-500">
+                Bilet kesildikten sonra gelen 6 haneli PNR kodunu toplu veya tek tek yazabilirsiniz (Otomatik kaydedilir).
+              </span>
+            </div>
+
+            <div className="flex items-center gap-2">
+              <input
+                type="text"
+                placeholder="Grup PNR (Örn: TK892A)"
+                maxLength={8}
+                value={topluPnr}
+                onChange={(e) => setTopluPnr(e.target.value.toUpperCase())}
+                className="border border-stone-300 rounded-lg px-3 py-1.5 text-xs font-mono uppercase bg-white w-44"
+              />
+              <button
+                type="button"
+                onClick={() => {
+                  if (!topluPnr.trim()) return;
+                  onTopluPnrAta(tur.id, topluPnr.trim());
+                  setTopluPnr("");
+                }}
+                className="bg-[#141416] hover:bg-zinc-800 text-[#DFB468] px-3 py-1.5 rounded-lg text-xs font-semibold transition"
+              >
+                Tüm Kafileye Uygula
+              </button>
+            </div>
+          </div>
+
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-sm">
+              <thead className="border-b border-stone-200 text-stone-500 text-xs">
+                <tr>
+                  <th className="p-4">Sıra</th>
+                  <th className="p-4">Yolcu Adı Soyadı</th>
+                  <th className="p-4">TC Kimlik No</th>
+                  <th className="p-4">Pasaport No</th>
+                  <th className="p-4">Bilet / PNR Kodu (Yazılabilir)</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-stone-100">
+                {turUmrecileri.map((u, idx) => (
+                  <tr key={u.id} className="hover:bg-stone-50">
+                    <td className="p-4 text-stone-400">{idx + 1}</td>
+                    <td className="p-4 font-semibold text-stone-800">{u.adSoyad}</td>
+                    <td className="p-4 font-mono text-xs">{u.tcNo || "Girilmedi"}</td>
+                    <td className="p-4 font-mono text-xs">{u.pasaportNo || "Eksik"}</td>
+                    <td className="p-4">
+                      <input
+                        type="text"
+                        placeholder="PNR Girin..."
+                        maxLength={8}
+                        value={u.pnrKodu}
+                        onChange={(e) =>
+                          onUmreciGuncelle({
+                            ...u,
+                            pnrKodu: e.target.value.toUpperCase(),
+                          })
+                        }
+                        className="w-32 border border-stone-300 focus:border-[#DFB468] rounded-lg px-2.5 py-1 font-mono text-xs font-bold uppercase bg-stone-50 focus:bg-white focus:outline-none"
+                      />
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
+      {altSekme === "oda" && (
+        <div className="space-y-6">
+          <div
+            onDragOver={(e) => e.preventDefault()}
+            onDrop={handleDropToHavuz}
+            className="bg-white p-5 rounded-2xl border-2 border-dashed border-[#DFB468] shadow-sm space-y-3"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h3 className="text-sm font-bold text-stone-800">
+                  Odaya Yerleşmeyi Bekleyen Yolcular ({odasizKalanlar.length} Kişi)
+                </h3>
+                <p className="text-xs text-stone-500">
+                  Aynı soyadlı kişiler otomatik odalara yerleştirildi. Kalanları veya yer değiştirmek istediklerinizi sürükleyip bırakın.
+                </p>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => odalariYenidenOlusturVeYerlestir(turUmrecileri)}
+                  className="inline-flex items-center gap-1.5 text-xs bg-[#141416] hover:bg-zinc-800 text-[#DFB468] px-3 py-1.5 rounded-lg font-semibold transition shadow-xs"
+                >
+                  <Sparkles className="w-3.5 h-3.5" /> Odaları Yenile & Soyadına Göre Yerleştir
+                </button>
+                <button
+                  type="button"
+                  onClick={() => ekstraOdaEkle(2)}
+                  className="inline-flex items-center gap-1 text-xs bg-stone-100 hover:bg-stone-200 text-stone-800 px-2.5 py-1.5 rounded-lg font-medium transition"
+                >
+                  <Plus className="w-3.5 h-3.5" /> +2'li
+                </button>
+                <button
+                  type="button"
+                  onClick={() => ekstraOdaEkle(3)}
+                  className="inline-flex items-center gap-1 text-xs bg-stone-100 hover:bg-stone-200 text-stone-800 px-2.5 py-1.5 rounded-lg font-medium transition"
+                >
+                  <Plus className="w-3.5 h-3.5" /> +3'lü
+                </button>
+                <button
+                  type="button"
+                  onClick={() => ekstraOdaEkle(4)}
+                  className="inline-flex items-center gap-1 text-xs bg-stone-100 hover:bg-stone-200 text-stone-800 px-2.5 py-1.5 rounded-lg font-medium transition"
+                >
+                  <Plus className="w-3.5 h-3.5" /> +4'lü
+                </button>
+              </div>
+            </div>
+
+            {odasizKalanlar.length === 0 ? (
+              <div className="py-3 text-center text-xs text-emerald-700 bg-emerald-50/70 rounded-xl font-medium">
+                ✓ Tüm yolcular odalara yerleştirildi! (Birini çıkarmak için odadan bu alana sürükleyebilirsiniz.)
+              </div>
+            ) : (
+              <div className="flex flex-wrap gap-2.5 pt-1">
+                {odasizKalanlar.map((kisi) => (
+                  <div
+                    key={kisi.id}
+                    draggable
+                    onDragStart={() => handleDragStart(kisi.id)}
+                    className="cursor-grab active:cursor-grabbing select-none bg-[#141416] hover:bg-zinc-800 text-white border border-zinc-700 hover:border-[#DFB468] px-3.5 py-2.5 rounded-xl shadow-xs flex items-center gap-2 transition"
+                  >
+                    <GripVertical className="w-4 h-4 text-[#DFB468] shrink-0" />
+                    <div>
+                      <div className="text-xs font-bold tracking-wide text-white">
+                        {kisi.adSoyad}
+                      </div>
+                      <div className="text-[10px] text-[#DFB468]">{kisi.odaTipi} Tercihli</div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+
+          {turOdalari.length === 0 ? (
+            <div className="bg-white p-10 rounded-2xl border border-stone-200 text-center text-sm text-stone-400">
+              Bu tura henüz yolcu kaydedilmediği için oda açılmadı.
+            </div>
+          ) : (
+            <div className="space-y-6">
+              {([2, 3, 4] as const).map((kapasite) => {
+                const grupOdalari = turOdalari.filter((o) => o.kapasite === kapasite);
+                if (grupOdalari.length === 0) return null;
+
+                return (
+                  <div key={kapasite} className="space-y-3">
+                    <h4 className="text-sm font-bold text-stone-700 flex items-center gap-2">
+                      <BedDouble className="w-4 h-4 text-[#B88B4A]" /> {kapasite} Kişilik Odalar (
+                      {grupOdalari.length} Oda)
+                    </h4>
+
+                    <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+                      {grupOdalari.map((oda, odaIndex) => {
+                        const odaUyeleri = oda.uyelerIds
+                          .map((id) => turUmrecileri.find((u) => u.id === id))
+                          .filter(Boolean) as Umreci[];
+                        const doluMu = odaUyeleri.length >= oda.kapasite;
+                        const bosYatakSayisi = oda.kapasite - odaUyeleri.length;
+                        const uzerineSurukleniyor = hedefOdaId === oda.id && !oda.kilitli && !doluMu;
+
+                        return (
+                          <div
+                            key={oda.id}
+                            onDragOver={(e) => {
+                              e.preventDefault();
+                              if (!oda.kilitli && !doluMu) setHedefOdaId(oda.id);
+                            }}
+                            onDragLeave={() => setHedefOdaId(null)}
+                            onDrop={() => handleDropToOda(oda)}
+                            className={`p-4 rounded-2xl border-2 transition flex flex-col justify-between min-h-[210px] ${
+                              oda.kilitli
+                                ? "bg-stone-100/90 border-stone-400"
+                                : uzerineSurukleniyor
+                                ? "bg-[#FBF6EC] border-[#DFB468] scale-[1.01] shadow-md"
+                                : doluMu
+                                ? "bg-white border-emerald-300 shadow-xs"
+                                : "bg-white border-stone-200 shadow-xs"
+                            }`}
+                          >
+                            <div>
+                              <div className="flex justify-between items-center border-b border-stone-200/80 pb-2.5 mb-3">
+                                <div className="flex items-center gap-2">
+                                  <span className="font-bold text-stone-800 text-sm">
+                                    Oda #{odaIndex + 1}
+                                  </span>
+                                  <span className="text-[11px] text-stone-400">
+                                    ({oda.kapasite} Kişilik)
+                                  </span>
+                                </div>
+
+                                <div className="flex items-center gap-1.5">
+                                  <span
+                                    className={`text-xs px-2 py-0.5 rounded-md font-bold ${
+                                      doluMu
+                                        ? "bg-emerald-100 text-emerald-800"
+                                        : "bg-[#FBF6EC] text-[#8C662E] border border-[#E6C78A]"
+                                    }`}
+                                  >
+                                    {odaUyeleri.length} / {oda.kapasite}
+                                  </span>
+                                  {!oda.kilitli && odaUyeleri.length === 0 && (
+                                    <button
+                                      onClick={() => bosOdayiSil(oda)}
+                                      title="Boş Odayı Sil"
+                                      className="text-stone-400 hover:text-red-600 p-1"
+                                    >
+                                      <Trash2 className="w-3.5 h-3.5" />
+                                    </button>
+                                  )}
+                                </div>
+                              </div>
+
+                              <div className="space-y-2">
+                                {odaUyeleri.map((uye) => (
+                                  <div
+                                    key={uye.id}
+                                    draggable={!oda.kilitli}
+                                    onDragStart={() => handleDragStart(uye.id, oda)}
+                                    className={`px-3 py-2 rounded-xl border flex items-center justify-between text-xs transition ${
+                                      oda.kilitli
+                                        ? "bg-stone-200/70 border-stone-300 text-stone-700 cursor-not-allowed"
+                                        : "bg-[#141416] text-white border-zinc-700 cursor-grab active:cursor-grabbing"
+                                    }`}
+                                  >
+                                    <div className="flex items-center gap-2 truncate">
+                                      {!oda.kilitli && (
+                                        <GripVertical className="w-3.5 h-3.5 text-[#DFB468] shrink-0" />
+                                      )}
+                                      <span className="font-semibold truncate">{uye.adSoyad}</span>
+                                    </div>
+                                    {!oda.kilitli && (
+                                      <button
+                                        onClick={() => odadanCikarButonu(oda, uye.id)}
+                                        title="Odadan Çıkar"
+                                        className="text-stone-400 hover:text-red-400 p-0.5 shrink-0"
+                                      >
+                                        <X className="w-3.5 h-3.5" />
+                                      </button>
+                                    )}
+                                  </div>
+                                ))}
+
+                                {Array.from({ length: bosYatakSayisi }).map((_, bIdx) => (
+                                  <div
+                                    key={bIdx}
+                                    className="border border-dashed border-stone-300 rounded-xl px-3 py-2 text-[11px] text-stone-400 text-center bg-stone-50/50"
+                                  >
+                                    {oda.kilitli
+                                      ? "Boş Yatak (Kilitli)"
+                                      : "+ Buraya Yolcu Sürükleyin"}
+                                  </div>
+                                ))}
+                              </div>
+                            </div>
+
+                            <div className="pt-3 mt-3 border-t border-stone-200/70 flex justify-end">
+                              <button
+                                type="button"
+                                onClick={() => odaKilitDegistir(oda.id)}
+                                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition ${
+                                  oda.kilitli
+                                    ? "bg-stone-800 text-[#DFB468]"
+                                    : "bg-stone-100 hover:bg-stone-200 text-stone-600"
+                                }`}
+                              >
+                                {oda.kilitli ? (
+                                  <>
+                                    <Lock className="w-3.5 h-3.5" /> Kilitli (Kilidi Aç)
+                                  </>
+                                ) : (
+                                  <>
+                                    <Unlock className="w-3.5 h-3.5" /> Odayı Kilitle
+                                  </>
+                                )}
+                              </button>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
