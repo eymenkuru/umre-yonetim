@@ -1,5 +1,5 @@
 {
-  "version": "1.0.1",
+  "version": "1.0.3",
   "apkUrl": "https://github.com/eymenkuru/umre-yonetim/releases/download/latest-apk/NurusiyahTurizm.apk",
-  "notes": "Ortak bulut veritabanı, siyah arka planlı logo ve otomatik güncelleme sistemi eklendi."
+  "notes": "Windows masaustu EXE uygulamasi ve gelismis bulut veri korumasi eklendi."
 }
