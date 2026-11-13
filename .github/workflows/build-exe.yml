@@ -28,7 +28,7 @@ jobs:
           npm run build
 
       - name: Windows Otomatik Guncellemeli EXE Olustur
-        run: npx electron-builder --win nsis
+        run: npx electron-builder --win nsis --publish never
 
       - name: EXE Dosyasini Artifact Olarak Yukle
         uses: actions/upload-artifact@v4
