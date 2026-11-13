@@ -27,21 +27,24 @@ jobs:
           npm install --save-dev electron electron-builder
           npm run build
 
-      - name: Windows Tek Tiklamalik EXE Olustur
-        run: npx electron-builder --win portable
+      - name: Windows Otomatik Guncellemeli EXE Olustur
+        run: npx electron-builder --win nsis
 
       - name: EXE Dosyasini Artifact Olarak Yukle
         uses: actions/upload-artifact@v4
         with:
-          name: Nurusiyah-Turizm-Windows-EXE
+          name: NS-Panel-Windows-Kurulum
           path: dist-exe/*.exe
 
-      - name: GitHub Release Altina EXE Ekle
+      - name: GitHub Release Altina EXE ve Guncelleme Bilgisini Ekle
         uses: softprops/action-gh-release@v2
         with:
           tag_name: latest-apk
-          name: Nurusiyah Turizm Guncel Surum
-          files: dist-exe/*.exe
+          name: NS Panel Guncel Surum
+          files: |
+            dist-exe/*.exe
+            dist-exe/latest.yml
+            dist-exe/*.blockmap
           prerelease: false
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

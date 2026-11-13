@@ -40,41 +40,47 @@ jobs:
       - name: Capacitor, Android Klasoru ve App Ikonunu Hazirla
         run: |
           if [ ! -f "capacitor.config.ts" ] && [ ! -f "capacitor.config.json" ]; then
-            npx cap init "Nurusiyah Turizm" "com.nurusiyah.turizm" --web-dir=out
+            npx cap init "NS Panel" "com.nurusiyah.turizm" --web-dir=out
           fi
           if [ ! -d "android" ]; then
             npx cap add android
           else
             npx cap sync android
           fi
+          if [ -f "android/app/src/main/res/values/strings.xml" ]; then
+            sed -i 's/<string name="app_name">.*<\/string>/<string name="app_name">NS Panel<\/string>/g' android/app/src/main/res/values/strings.xml
+            sed -i 's/<string name="title_activity_main">.*<\/string>/<string name="title_activity_main">NS Panel<\/string>/g' android/app/src/main/res/values/strings.xml
+          fi
           if [ -f "public/icon.png" ]; then
             mkdir -p assets
             cp public/icon.png assets/icon-only.png
             cp public/icon.png assets/icon-foreground.png
             cp public/icon.png assets/icon-background.png
-            npx @capacitor/assets generate --android --iconBackgroundColor '#000000' --iconBackgroundColorDark '#000000'
+            npx @capacitor/assets generate --android --iconBackgroundColor '#141416' --iconBackgroundColorDark '#141416'
           fi
 
-      - name: Sabit Imza Anahtari Olustur ve APK Derle
+      - name: Sabit Imza Anahtari Ile APK Derle
         working-directory: android
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
         run: |
           sed -i 's/\r$//' gradlew
           chmod +x gradlew
-          keytool -genkey -v -keystore nurusiyah-release.keystore -alias nurusiyah -keyalg RSA -keysize 2048 -validity 10000 -storepass nurusiyah2026 -keypass nurusiyah2026 -dname "CN=Nurusiyah Turizm, OU=Operasyon, O=Nurusiyah, L=Istanbul, S=Istanbul, C=TR"
+          echo "$ANDROID_KEYSTORE_BASE64" | base64 --decode > nurusiyah-release.keystore
           ./gradlew assembleRelease --no-daemon -Pandroid.injected.signing.store.file=$(pwd)/nurusiyah-release.keystore -Pandroid.injected.signing.store.password=nurusiyah2026 -Pandroid.injected.signing.key.alias=nurusiyah -Pandroid.injected.signing.key.password=nurusiyah2026
           cp app/build/outputs/apk/release/app-release.apk ../NurusiyahTurizm.apk
 
       - name: APK Dosyasini Artifact Olarak Yukle
         uses: actions/upload-artifact@v4
         with:
-          name: Nurusiyah-Turizm-APK
+          name: NS-Panel-APK
           path: NurusiyahTurizm.apk
 
       - name: Otomatik Guncelleme Icin GitHub Release Yayinla
         uses: softprops/action-gh-release@v2
         with:
           tag_name: latest-apk
-          name: Nurusiyah Turizm Guncel Surum
+          name: NS Panel Guncel Surum
           files: NurusiyahTurizm.apk
           prerelease: false
         env:

@@ -17,6 +17,7 @@ import {
   X,
   Trash2,
   RotateCcw,
+  Plus,
 } from "lucide-react";
 
 export interface TurPaketi {
@@ -76,8 +77,8 @@ export default function TurHesaplayici({
   onTurKaliciSil,
   onTurDetayAc,
 }: Props) {
+  const [altSekme, setAltSekme] = useState<"liste" | "hesaplayici" | "cop">("liste");
   const [duzenlenenId, setDuzenlenenId] = useState<number | null>(null);
-  const [copKutusuAcik, setCopKutusuAcik] = useState<boolean>(false);
 
   const [turAdi, setTurAdi] = useState("");
   const [baslangicTarihi, setBaslangicTarihi] = useState("2026-12-15");
@@ -134,7 +135,8 @@ export default function TurHesaplayici({
     setSatis2Li(tur.fiyat2Li);
     setSatis3Lu(tur.fiyat3Lu);
     setSatis4Lu(tur.fiyat4Lu);
-    window.scrollTo({ top: 350, behavior: "smooth" });
+    setAltSekme("hesaplayici");
+    window.scrollTo({ top: 0, behavior: "smooth" });
   };
 
   const formuSifirla = () => {
@@ -170,6 +172,7 @@ export default function TurHesaplayici({
 
     onTurKaydet(paketVerisi, duzenlenenId !== null);
     formuSifirla();
+    setAltSekme("liste");
   };
 
   const odaKartlari = [
@@ -180,445 +183,545 @@ export default function TurHesaplayici({
 
   return (
     <div className="space-y-6">
-      {/* AKTİF TURLAR LİSTESİ */}
-      <div className="bg-white p-6 rounded-2xl border border-stone-200 shadow-sm">
-        <div className="flex flex-wrap justify-between items-center gap-2 mb-4">
-          <h3 className="font-semibold text-stone-800 flex items-center gap-2">
-            <Plane className="w-4 h-4 text-[#B88B4A]" /> Sistemdeki Turlar
-          </h3>
+      {/* ÜST ALT-SEKME ÇUBUĞU (Odaklı Görünüm: Sadece seçilen işlem ekranda görünür) */}
+      <div className="bg-white p-2 rounded-2xl border border-stone-200 shadow-xs flex flex-wrap items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center gap-1.5">
+          <button
+            type="button"
+            onClick={() => setAltSekme("liste")}
+            className={`flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs md:text-sm font-semibold transition ${
+              altSekme === "liste"
+                ? "bg-[#141416] text-[#DFB468] shadow-xs"
+                : "text-stone-600 hover:bg-stone-100"
+            }`}
+          >
+            <Plane className="w-4 h-4" />
+            Sistemdeki Turlar ({turlar.length})
+          </button>
 
-          {/* GİZLİ / AÇILIR-KAPANIR ÇÖP KUTUSU BUTONU */}
-          {silinenTurlar.length > 0 && (
-            <button
-              type="button"
-              onClick={() => setCopKutusuAcik(!copKutusuAcik)}
-              className={`inline-flex items-center gap-1.5 text-xs font-semibold px-3 py-1.5 rounded-xl border transition ${
-                copKutusuAcik
-                  ? "bg-red-50 text-red-700 border-red-300"
-                  : "bg-stone-100 text-stone-600 border-stone-200 hover:bg-stone-200"
-              }`}
-            >
-              <Trash2 className="w-3.5 h-3.5 text-red-500" />
-              Çöp Kutusu ({silinenTurlar.length})
-            </button>
-          )}
+          <button
+            type="button"
+            onClick={() => {
+              formuSifirla();
+              setAltSekme("hesaplayici");
+            }}
+            className={`flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs md:text-sm font-semibold transition ${
+              altSekme === "hesaplayici"
+                ? "bg-gradient-to-r from-[#DFB468] to-[#C59B52] text-[#111113] shadow-xs"
+                : "text-stone-600 hover:bg-stone-100"
+            }`}
+          >
+            {duzenlenenId ? (
+              <>
+                <Edit3 className="w-4 h-4" />
+                Turu Düzenle
+              </>
+            ) : (
+              <>
+                <Plus className="w-4 h-4" />
+                Yeni Tur Oluştur & Maliyet Hesapla
+              </>
+            )}
+          </button>
         </div>
 
-        {/* SADECE TIKLANDIĞINDA AÇILAN ÇÖP KUTUSU PANELİ */}
-        {copKutusuAcik && silinenTurlar.length > 0 && (
-          <div className="mb-5 p-4 rounded-xl bg-stone-50 border border-stone-200 space-y-2">
-            <div className="flex justify-between items-center">
-              <span className="text-xs font-bold text-stone-600">
-                Silinen Turlar (Geri yükleyebilir veya kalıcı silebilirsiniz)
-              </span>
+        {silinenTurlar.length > 0 && (
+          <button
+            type="button"
+            onClick={() => setAltSekme(altSekme === "cop" ? "liste" : "cop")}
+            className={`inline-flex items-center gap-1.5 text-xs font-semibold px-3.5 py-2 rounded-xl border transition ${
+              altSekme === "cop"
+                ? "bg-red-50 text-red-700 border-red-300"
+                : "bg-stone-50 text-stone-600 border-stone-200 hover:bg-stone-100"
+            }`}
+          >
+            <Trash2 className="w-3.5 h-3.5 text-red-500" />
+            Çöp Kutusu ({silinenTurlar.length})
+          </button>
+        )}
+      </div>
+
+      {/* 1. SEKME: SİSTEMDEKİ TURLAR (Sıkışık tablo yerine ferah, düzenli kartlar) */}
+      {altSekme === "liste" && (
+        <div className="space-y-4">
+          {turlar.length === 0 ? (
+            <div className="bg-white p-10 rounded-2xl border border-stone-200 text-center space-y-3">
+              <p className="text-stone-500 text-sm">
+                Sistemde henüz aktif bir tur bulunmuyor.
+              </p>
               <button
-                onClick={() => setCopKutusuAcik(false)}
-                className="text-stone-400 hover:text-stone-700"
+                onClick={() => setAltSekme("hesaplayici")}
+                className="inline-flex items-center gap-2 bg-[#141416] text-[#DFB468] px-4 py-2.5 rounded-xl text-xs font-bold"
               >
-                <X className="w-4 h-4" />
+                <Plus className="w-4 h-4" /> İlk Turu Oluştur
               </button>
             </div>
-            {silinenTurlar.map((st) => (
-              <div
-                key={st.id}
-                className="flex flex-wrap items-center justify-between gap-2 bg-white border border-stone-200 px-3.5 py-2 rounded-lg text-xs"
-              >
-                <div>
-                  <span className="font-semibold text-stone-700 line-through">{st.ad}</span>
-                  <span className="text-stone-400 ml-2">({st.baslangicTarihi})</span>
-                </div>
-                <div className="flex items-center gap-2">
-                  <button
-                    onClick={() => {
-                      onTurGeriYukle(st.id);
-                      if (silinenTurlar.length === 1) setCopKutusuAcik(false);
-                    }}
-                    className="inline-flex items-center gap-1 bg-[#FBF6EC] border border-[#DFB468] text-[#8C662E] hover:bg-[#DFB468] hover:text-[#111113] px-2.5 py-1 rounded-md font-semibold transition"
-                  >
-                    <RotateCcw className="w-3 h-3" /> Geri Yükle
-                  </button>
-                  <button
-                    onClick={() => {
-                      onTurKaliciSil(st.id);
-                      if (silinenTurlar.length === 1) setCopKutusuAcik(false);
-                    }}
-                    className="text-red-600 hover:underline px-1.5 py-1"
-                  >
-                    Kalıcı Sil
-                  </button>
-                </div>
-              </div>
-            ))}
-          </div>
-        )}
+          ) : (
+            <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
+              {turlar.map((t) => {
+                const turdakiKisiSayisi = umreciler.filter((u) => u.turId === t.id).length;
+                const dolulukYuzde = Math.min(
+                  100,
+                  Math.round((turdakiKisiSayisi / t.kontenjan) * 100)
+                );
 
-        <div className="overflow-x-auto">
-          <table className="w-full text-left text-sm">
-            <thead>
-              <tr className="border-b border-stone-200 text-stone-500 text-xs">
-                <th className="pb-3 font-medium">Tur Adı & Tarih</th>
-                <th className="pb-3 font-medium">Konaklama</th>
-                <th className="pb-3 font-medium">Gerçek Doluluk</th>
-                <th className="pb-3 font-medium">Fiyatlar (2'li / 3'lü / 4'lü)</th>
-                <th className="pb-3 font-medium text-right">İşlemler</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-stone-100">
-              {turlar.length === 0 ? (
-                <tr>
-                  <td colSpan={5} className="py-6 text-center text-stone-400 text-xs">
-                    Aktif tur bulunmuyor. Aşağıdan yeni bir tur oluşturabilirsiniz.
-                  </td>
-                </tr>
-              ) : (
-                turlar.map((t) => {
-                  const turdakiKisiSayisi = umreciler.filter((u) => u.turId === t.id).length;
-                  return (
-                    <tr
-                      key={t.id}
-                      className={`hover:bg-stone-50 transition ${
-                        duzenlenenId === t.id ? "bg-[#FBF6EC]" : ""
-                      }`}
-                    >
-                      <td className="py-3.5">
+                return (
+                  <div
+                    key={t.id}
+                    className="bg-white rounded-2xl border border-stone-200 hover:border-[#DFB468] shadow-xs p-5 flex flex-col justify-between gap-4 transition"
+                  >
+                    {/* Kart Üst Başlık ve Tarih */}
+                    <div className="flex items-start justify-between gap-3">
+                      <div>
                         <button
                           onClick={() => onTurDetayAc(t.id)}
-                          className="font-bold text-stone-800 hover:text-[#9E7538] text-left transition"
+                          className="text-base md:text-lg font-bold text-stone-800 hover:text-[#9E7538] text-left transition"
                         >
                           {t.ad}
                         </button>
-                        <div className="text-xs text-stone-500">{t.baslangicTarihi}</div>
-                      </td>
-                      <td className="py-3.5 text-xs text-stone-600">
-                        <div>
-                          <strong>{t.mekkeGece}G</strong> Mekke {t.mekkeOtel ? `(${t.mekkeOtel})` : ""}
+                        <div className="flex items-center gap-2 text-xs text-stone-500 mt-1">
+                          <span className="inline-flex items-center gap-1 bg-stone-100 text-stone-700 px-2.5 py-0.5 rounded-md font-medium">
+                            <Calendar className="w-3.5 h-3.5 text-[#B88B4A]" />
+                            {t.baslangicTarihi}
+                          </span>
+                          <span>•</span>
+                          <span>Toplam {t.mekkeGece + t.medineGece} Gece</span>
                         </div>
-                        <div>
-                          <strong>{t.medineGece}G</strong> Medine {t.medineOtel ? `(${t.medineOtel})` : ""}
-                        </div>
-                      </td>
-                      <td className="py-3.5">
-                        <span className="inline-flex items-center px-2.5 py-1 rounded-lg text-xs font-semibold bg-[#FBF6EC] text-[#8C662E] border border-[#E6C78A]">
-                          {turdakiKisiSayisi} / {t.kontenjan} Kişi
+                      </div>
+
+                      <span className="shrink-0 inline-flex items-center px-3 py-1 rounded-xl text-xs font-bold bg-[#FBF6EC] text-[#8C662E] border border-[#E6C78A]">
+                        {turdakiKisiSayisi} / {t.kontenjan} Kişi
+                      </span>
+                    </div>
+
+                    {/* Konaklama ve Doluluk Özeti */}
+                    <div className="grid grid-cols-2 gap-2.5 bg-stone-50 p-3 rounded-xl border border-stone-200/70 text-xs">
+                      <div>
+                        <span className="text-stone-400 block text-[11px]">
+                          Mekke Konaklama
                         </span>
-                      </td>
-                      <td className="py-3.5 text-xs font-semibold text-stone-700">
-                        {t.fiyat2Li}$ • {t.fiyat3Lu}$ • {t.fiyat4Lu}$
-                      </td>
-                      <td className="py-3.5 text-right space-x-1.5 whitespace-nowrap">
+                        <span className="font-semibold text-stone-800">
+                          {t.mekkeGece} Gece{" "}
+                          {t.mekkeOtel ? `• ${t.mekkeOtel}` : "• Otel Belirtilmedi"}
+                        </span>
+                      </div>
+                      <div>
+                        <span className="text-stone-400 block text-[11px]">
+                          Medine Konaklama
+                        </span>
+                        <span className="font-semibold text-stone-800">
+                          {t.medineGece} Gece{" "}
+                          {t.medineOtel ? `• ${t.medineOtel}` : "• Otel Belirtilmedi"}
+                        </span>
+                      </div>
+                    </div>
+
+                    {/* Oda Fiyat Rozetleri */}
+                    <div className="grid grid-cols-3 gap-2 text-center">
+                      <div className="bg-stone-50 border border-stone-200/80 rounded-xl py-2 px-2">
+                        <span className="block text-[10px] text-stone-500">2 Kişilik Oda</span>
+                        <span className="text-sm font-bold text-stone-800">
+                          {t.fiyat2Li} $
+                        </span>
+                      </div>
+                      <div className="bg-stone-50 border border-stone-200/80 rounded-xl py-2 px-2">
+                        <span className="block text-[10px] text-stone-500">3 Kişilik Oda</span>
+                        <span className="text-sm font-bold text-stone-800">
+                          {t.fiyat3Lu} $
+                        </span>
+                      </div>
+                      <div className="bg-stone-50 border border-stone-200/80 rounded-xl py-2 px-2">
+                        <span className="block text-[10px] text-stone-500">4 Kişilik Oda</span>
+                        <span className="text-sm font-bold text-stone-800">
+                          {t.fiyat4Lu} $
+                        </span>
+                      </div>
+                    </div>
+
+                    {/* Doluluk Çubuğu ve Aksiyon Butonları */}
+                    <div className="space-y-3 pt-1">
+                      <div className="w-full bg-stone-200 h-2 rounded-full overflow-hidden">
+                        <div
+                          className="bg-gradient-to-r from-[#DFB468] to-[#C59B52] h-full rounded-full transition-all"
+                          style={{ width: `${dolulukYuzde}%` }}
+                        />
+                      </div>
+
+                      <div className="flex items-center justify-between gap-2 pt-1">
                         <button
                           onClick={() => onTurDetayAc(t.id)}
-                          className="inline-flex items-center gap-1 bg-[#141416] hover:bg-zinc-800 text-[#E5BE76] px-3 py-1.5 rounded-lg text-xs font-medium transition"
+                          className="flex-1 inline-flex items-center justify-center gap-1.5 bg-[#141416] hover:bg-zinc-800 text-[#E5BE76] px-3.5 py-2 rounded-xl text-xs font-semibold transition"
                         >
-                          <Eye className="w-3.5 h-3.5" /> Listeler & Detay
+                          <Eye className="w-3.5 h-3.5" /> Kafile Detayı & Odalar
                         </button>
+
                         <button
                           onClick={() => duzenlemeyiBaslat(t)}
-                          className="inline-flex items-center gap-1 bg-white border border-stone-300 hover:bg-stone-100 text-stone-700 px-3 py-1.5 rounded-lg text-xs font-medium transition"
+                          className="inline-flex items-center gap-1 bg-stone-100 hover:bg-stone-200 text-stone-700 px-3.5 py-2 rounded-xl text-xs font-medium transition"
                         >
                           <Edit3 className="w-3.5 h-3.5" /> Düzenle
                         </button>
+
                         <button
                           onClick={() => onTurSil(t.id)}
                           title="Turu Çöp Kutusuna Taşı"
-                          className="inline-flex items-center bg-white border border-red-200 hover:bg-red-50 text-red-600 p-1.5 rounded-lg text-xs transition"
+                          className="inline-flex items-center bg-red-50 hover:bg-red-100 text-red-600 p-2 rounded-xl text-xs transition"
                         >
-                          <Trash2 className="w-3.5 h-3.5" />
+                          <Trash2 className="w-4 h-4" />
                         </button>
-                      </td>
-                    </tr>
-                  );
-                })
-              )}
-            </tbody>
-          </table>
-        </div>
-      </div>
-
-      {/* TUR OLUŞTURMA / DÜZENLEME VE MALİYET HESAPLAYICI */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        <div className="lg:col-span-2 space-y-5">
-          <div
-            className={`p-5 rounded-2xl border shadow-sm space-y-4 ${
-              duzenlenenId
-                ? "bg-[#FBF6EC]/60 border-[#DFB468]"
-                : "bg-white border-stone-200"
-            }`}
-          >
-            <div className="flex justify-between items-center">
-              <h3 className="font-semibold text-stone-800 flex items-center gap-2 text-sm">
-                <MapPin className="w-4 h-4 text-[#B88B4A]" />
-                {duzenlenenId
-                  ? "Mevcut Turu Düzenliyorsunuz"
-                  : "Yeni Tur Oluştur & Konaklama Planı"}
-              </h3>
-              {duzenlenenId && (
-                <button
-                  onClick={formuSifirla}
-                  className="text-xs flex items-center gap-1 text-red-600 hover:underline font-medium"
-                >
-                  <X className="w-3.5 h-3.5" /> Düzenlemeyi İptal Et
-                </button>
-              )}
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-              <div className="sm:col-span-2">
-                <label className="block text-xs font-medium text-stone-500 mb-1">
-                  Tur / Kafile Adı
-                </label>
-                <input
-                  type="text"
-                  placeholder="Örn: Ocak 14 Günlük Ekonomik Kafile"
-                  value={turAdi}
-                  onChange={(e) => setTurAdi(e.target.value)}
-                  className="w-full border border-stone-300 rounded-xl px-3 py-2 text-sm bg-white focus:outline-none focus:border-[#C59B52]"
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-medium text-stone-500 mb-1 flex items-center gap-1">
-                  <Calendar className="w-3.5 h-3.5" /> Gidiş Tarihi
-                </label>
-                <input
-                  type="date"
-                  value={baslangicTarihi}
-                  onChange={(e) => setBaslangicTarihi(e.target.value)}
-                  className="w-full border border-stone-300 rounded-xl px-3 py-2 text-sm bg-white"
-                />
-              </div>
-            </div>
-
-            <div className="grid grid-cols-2 sm:grid-cols-5 gap-3 pt-2 border-t border-stone-200/70">
-              <div className="col-span-2">
-                <label className="block text-xs text-stone-500 mb-1">Mekke Oteli</label>
-                <input
-                  type="text"
-                  placeholder="-"
-                  value={mekkeOtel}
-                  onChange={(e) => setMekkeOtel(e.target.value)}
-                  className="w-full border border-stone-300 rounded-xl px-3 py-2 text-sm bg-white"
-                />
-              </div>
-              <div>
-                <label className="block text-xs text-stone-500 mb-1">Mekke (Gece)</label>
-                <input
-                  type="number"
-                  value={mekkeGece}
-                  onChange={(e) => setMekkeGece(Number(e.target.value))}
-                  className="w-full border border-stone-300 rounded-xl px-3 py-2 text-sm font-semibold bg-white"
-                />
-              </div>
-              <div>
-                <label className="block text-xs text-stone-500 mb-1">Medine (Gece)</label>
-                <input
-                  type="number"
-                  value={medineGece}
-                  onChange={(e) => setMedineGece(Number(e.target.value))}
-                  className="w-full border border-stone-300 rounded-xl px-3 py-2 text-sm font-semibold bg-white"
-                />
-              </div>
-              <div>
-                <label className="block text-xs text-stone-500 mb-1">Kontenjan</label>
-                <input
-                  type="number"
-                  value={kontenjan}
-                  onChange={(e) => setKontenjan(Number(e.target.value))}
-                  className="w-full border border-stone-300 rounded-xl px-3 py-2 text-sm bg-white"
-                />
-              </div>
-            </div>
-
-            <div>
-              <label className="block text-xs text-stone-500 mb-1">Medine Oteli</label>
-              <input
-                type="text"
-                placeholder="-"
-                value={medineOtel}
-                onChange={(e) => setMedineOtel(e.target.value)}
-                className="w-full sm:w-1/2 border border-stone-300 rounded-xl px-3 py-2 text-sm bg-white"
-              />
-            </div>
-          </div>
-
-          <div className="bg-white p-5 rounded-2xl border border-stone-200 shadow-sm space-y-4">
-            <h3 className="font-semibold text-stone-800 flex items-center gap-2 text-sm">
-              <Building2 className="w-4 h-4 text-[#B88B4A]" /> Değişken Tur Maliyetleri
-            </h3>
-
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-              <div>
-                <label className="block text-xs text-stone-500 mb-1">
-                  Uçak Bileti (Kişi / USD)
-                </label>
-                <input
-                  type="number"
-                  value={ucakBiletiUsd}
-                  onChange={(e) => setUcakBiletiUsd(Number(e.target.value))}
-                  className="w-full border border-stone-300 rounded-xl px-3 py-2 text-sm font-semibold"
-                />
-              </div>
-              <div>
-                <label className="block text-xs text-stone-500 mb-1">
-                  Mekke Oda/Gece (SAR)
-                </label>
-                <input
-                  type="number"
-                  value={mekkeOdaGecelikSar}
-                  onChange={(e) => setMekkeOdaGecelikSar(Number(e.target.value))}
-                  className="w-full border border-stone-300 rounded-xl px-3 py-2 text-sm font-semibold"
-                />
-              </div>
-              <div>
-                <label className="block text-xs text-stone-500 mb-1">
-                  Medine Oda/Gece (SAR)
-                </label>
-                <input
-                  type="number"
-                  value={medineOdaGecelikSar}
-                  onChange={(e) => setMedineOdaGecelikSar(Number(e.target.value))}
-                  className="w-full border border-stone-300 rounded-xl px-3 py-2 text-sm font-semibold"
-                />
-              </div>
-            </div>
-          </div>
-
-          <div className="bg-stone-100 p-5 rounded-2xl border border-stone-200 space-y-3">
-            <div className="flex justify-between items-center">
-              <div className="flex items-center gap-2">
-                <Coins className="w-4 h-4 text-stone-600" />
-                <span className="text-sm font-semibold text-stone-700">
-                  Sabit Operasyon Giderleri (Varsayılan Değerler)
-                </span>
-              </div>
-              <button
-                type="button"
-                onClick={() => setSabitlerKilitli(!sabitlerKilitli)}
-                className={`flex items-center gap-1.5 text-xs font-medium px-3 py-1.5 rounded-lg border transition ${
-                  sabitlerKilitli
-                    ? "bg-white text-stone-600 border-stone-300"
-                    : "bg-[#FBF6EC] text-[#8C662E] border-[#DFB468]"
-                }`}
-              >
-                {sabitlerKilitli ? (
-                  <>
-                    <Lock className="w-3.5 h-3.5" /> Kilidi Aç / Düzenle
-                  </>
-                ) : (
-                  <>
-                    <Unlock className="w-3.5 h-3.5" /> Düzenleme Açık
-                  </>
-                )}
-              </button>
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-              <div>
-                <label className="block text-xs text-stone-500 mb-1">Vize & Sigorta (SAR)</label>
-                <input
-                  type="number"
-                  disabled={sabitlerKilitli}
-                  value={vizeSar}
-                  onChange={(e) => setVizeSar(Number(e.target.value))}
-                  className="w-full border border-stone-300 rounded-xl px-3 py-2 text-sm disabled:bg-stone-200/70"
-                />
-              </div>
-              <div>
-                <label className="block text-xs text-stone-500 mb-1">
-                  Transfer & Rehber (SAR)
-                </label>
-                <input
-                  type="number"
-                  disabled={sabitlerKilitli}
-                  value={transferRehberSar}
-                  onChange={(e) => setTransferRehberSar(Number(e.target.value))}
-                  className="w-full border border-stone-300 rounded-xl px-3 py-2 text-sm disabled:bg-stone-200/70"
-                />
-              </div>
-              <div>
-                <label className="block text-xs text-stone-500 mb-1">
-                  Çanta & Zemzem Seti (TL)
-                </label>
-                <input
-                  type="number"
-                  disabled={sabitlerKilitli}
-                  value={cantaZemzemTl}
-                  onChange={(e) => setCantaZemzemTl(Number(e.target.value))}
-                  className="w-full border border-stone-300 rounded-xl px-3 py-2 text-sm disabled:bg-stone-200/70"
-                />
-              </div>
-            </div>
-          </div>
-        </div>
-
-        {/* SAĞ KOLON: MALİYET & MANUEL SATIŞ FİYATI */}
-        <div className="bg-[#141416] text-stone-100 p-6 rounded-2xl shadow-md border border-zinc-800 flex flex-col justify-between space-y-6">
-          <div>
-            <div className="flex items-center gap-2 text-[#DFB468] text-xs font-semibold uppercase tracking-wider mb-1">
-              <Calculator className="w-4 h-4" /> Maliyet & Satış Fiyatı Belirleme
-            </div>
-            <h3 className="text-lg font-bold text-white">
-              {turAdi || `${mekkeGece + medineGece} Günlük Umre Programı`}
-            </h3>
-            <p className="text-xs text-stone-400 mt-1">
-              {mekkeGece} Gece Mekke {mekkeOtel ? `(${mekkeOtel})` : ""} + {medineGece} Gece Medine{" "}
-              {medineOtel ? `(${medineOtel})` : ""}
-            </p>
-
-            <div className="mt-5 space-y-3">
-              {odaKartlari.map((oda, idx) => {
-                const netKar = oda.satis - oda.maliyet;
-                return (
-                  <div
-                    key={idx}
-                    className="bg-[#1D1D20] border border-zinc-800 p-4 rounded-xl space-y-2.5"
-                  >
-                    <div className="flex justify-between items-center">
-                      <span className="text-xs font-semibold text-[#E5BE76] flex items-center gap-1.5">
-                        <Users className="w-3.5 h-3.5" /> {oda.baslik}
-                      </span>
-                      <span className="text-xs bg-[#111113] text-stone-300 px-2.5 py-0.5 rounded-md border border-zinc-800">
-                        Net Maliyet: <strong>{oda.maliyet} $</strong>
-                      </span>
-                    </div>
-
-                    <div className="flex items-center justify-between gap-3">
-                      <label className="text-xs text-stone-400">Satış Fiyatı ($):</label>
-                      <input
-                        type="number"
-                        step="10"
-                        value={oda.satis}
-                        onChange={(e) => oda.setSatis(Number(e.target.value))}
-                        className="w-32 bg-[#111113] border border-[#C59B52]/50 focus:border-[#DFB468] text-white font-bold text-lg rounded-lg px-3 py-1 text-right focus:outline-none"
-                      />
-                    </div>
-
-                    <div className="flex justify-between items-center text-[11px] pt-1 border-t border-zinc-800">
-                      <span className="text-stone-400">
-                        ≈ {Math.round(oda.satis * usdKur).toLocaleString("tr-TR")} ₺
-                      </span>
-                      <span
-                        className={`font-semibold ${
-                          netKar >= 0 ? "text-[#DFB468]" : "text-red-400"
-                        }`}
-                      >
-                        Kişi Başı Kâr: {netKar >= 0 ? `+${netKar}` : netKar} $
-                      </span>
+                      </div>
                     </div>
                   </div>
                 );
               })}
             </div>
+          )}
+        </div>
+      )}
+
+      {/* 2. SEKME: YENİ TUR OLUŞTUR & MALİYET HESAPLAYICI */}
+      {altSekme === "hesaplayici" && (
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+          <div className="lg:col-span-2 space-y-5">
+            <div
+              className={`p-5 rounded-2xl border shadow-xs space-y-4 ${
+                duzenlenenId
+                  ? "bg-[#FBF6EC]/60 border-[#DFB468]"
+                  : "bg-white border-stone-200"
+              }`}
+            >
+              <div className="flex justify-between items-center">
+                <h3 className="font-semibold text-stone-800 flex items-center gap-2 text-sm">
+                  <MapPin className="w-4 h-4 text-[#B88B4A]" />
+                  {duzenlenenId
+                    ? "Mevcut Turu Düzenliyorsunuz"
+                    : "Yeni Tur Oluştur & Konaklama Planı"}
+                </h3>
+                {duzenlenenId && (
+                  <button
+                    onClick={() => {
+                      formuSifirla();
+                      setAltSekme("liste");
+                    }}
+                    className="text-xs flex items-center gap-1 text-red-600 hover:underline font-medium"
+                  >
+                    <X className="w-3.5 h-3.5" /> Düzenlemeyi İptal Et
+                  </button>
+                )}
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                <div className="sm:col-span-2">
+                  <label className="block text-xs font-medium text-stone-500 mb-1">
+                    Tur / Kafile Adı
+                  </label>
+                  <input
+                    type="text"
+                    placeholder="Örn: Ocak 14 Günlük Ekonomik Kafile"
+                    value={turAdi}
+                    onChange={(e) => setTurAdi(e.target.value)}
+                    className="w-full border border-stone-300 rounded-xl px-3 py-2 text-sm bg-white focus:outline-none focus:border-[#C59B52]"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-stone-500 mb-1 flex items-center gap-1">
+                    <Calendar className="w-3.5 h-3.5" /> Gidiş Tarihi
+                  </label>
+                  <input
+                    type="date"
+                    value={baslangicTarihi}
+                    onChange={(e) => setBaslangicTarihi(e.target.value)}
+                    className="w-full border border-stone-300 rounded-xl px-3 py-2 text-sm bg-white"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2 border-t border-stone-200/70">
+                <div>
+                  <label className="block text-xs text-stone-500 mb-1">Mekke Oteli</label>
+                  <input
+                    type="text"
+                    placeholder="Otel adı (opsiyonel)"
+                    value={mekkeOtel}
+                    onChange={(e) => setMekkeOtel(e.target.value)}
+                    className="w-full border border-stone-300 rounded-xl px-3 py-2 text-sm bg-white"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs text-stone-500 mb-1">Medine Oteli</label>
+                  <input
+                    type="text"
+                    placeholder="Otel adı (opsiyonel)"
+                    value={medineOtel}
+                    onChange={(e) => setMedineOtel(e.target.value)}
+                    className="w-full border border-stone-300 rounded-xl px-3 py-2 text-sm bg-white"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-3 gap-3 pt-1">
+                <div>
+                  <label className="block text-xs text-stone-500 mb-1">Mekke (Gece)</label>
+                  <input
+                    type="number"
+                    value={mekkeGece}
+                    onChange={(e) => setMekkeGece(Number(e.target.value))}
+                    className="w-full border border-stone-300 rounded-xl px-3 py-2 text-sm font-semibold bg-white"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs text-stone-500 mb-1">Medine (Gece)</label>
+                  <input
+                    type="number"
+                    value={medineGece}
+                    onChange={(e) => setMedineGece(Number(e.target.value))}
+                    className="w-full border border-stone-300 rounded-xl px-3 py-2 text-sm font-semibold bg-white"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs text-stone-500 mb-1">Kontenjan</label>
+                  <input
+                    type="number"
+                    value={kontenjan}
+                    onChange={(e) => setKontenjan(Number(e.target.value))}
+                    className="w-full border border-stone-300 rounded-xl px-3 py-2 text-sm bg-white"
+                  />
+                </div>
+              </div>
+            </div>
+
+            <div className="bg-white p-5 rounded-2xl border border-stone-200 shadow-xs space-y-4">
+              <h3 className="font-semibold text-stone-800 flex items-center gap-2 text-sm">
+                <Building2 className="w-4 h-4 text-[#B88B4A]" /> Değişken Tur Maliyetleri
+              </h3>
+
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                <div>
+                  <label className="block text-xs text-stone-500 mb-1">
+                    Uçak Bileti (Kişi / USD)
+                  </label>
+                  <input
+                    type="number"
+                    value={ucakBiletiUsd}
+                    onChange={(e) => setUcakBiletiUsd(Number(e.target.value))}
+                    className="w-full border border-stone-300 rounded-xl px-3 py-2 text-sm font-semibold"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs text-stone-500 mb-1">
+                    Mekke Oda/Gece (SAR)
+                  </label>
+                  <input
+                    type="number"
+                    value={mekkeOdaGecelikSar}
+                    onChange={(e) => setMekkeOdaGecelikSar(Number(e.target.value))}
+                    className="w-full border border-stone-300 rounded-xl px-3 py-2 text-sm font-semibold"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs text-stone-500 mb-1">
+                    Medine Oda/Gece (SAR)
+                  </label>
+                  <input
+                    type="number"
+                    value={medineOdaGecelikSar}
+                    onChange={(e) => setMedineOdaGecelikSar(Number(e.target.value))}
+                    className="w-full border border-stone-300 rounded-xl px-3 py-2 text-sm font-semibold"
+                  />
+                </div>
+              </div>
+            </div>
+
+            <div className="bg-stone-100 p-5 rounded-2xl border border-stone-200 space-y-3">
+              <div className="flex justify-between items-center">
+                <div className="flex items-center gap-2">
+                  <Coins className="w-4 h-4 text-stone-600" />
+                  <span className="text-sm font-semibold text-stone-700">
+                    Sabit Operasyon Giderleri (Varsayılan Değerler)
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setSabitlerKilitli(!sabitlerKilitli)}
+                  className={`flex items-center gap-1.5 text-xs font-medium px-3 py-1.5 rounded-lg border transition ${
+                    sabitlerKilitli
+                      ? "bg-white text-stone-600 border-stone-300"
+                      : "bg-[#FBF6EC] text-[#8C662E] border-[#DFB468]"
+                  }`}
+                >
+                  {sabitlerKilitli ? (
+                    <>
+                      <Lock className="w-3.5 h-3.5" /> Kilidi Aç / Düzenle
+                    </>
+                  ) : (
+                    <>
+                      <Unlock className="w-3.5 h-3.5" /> Düzenleme Açık
+                    </>
+                  )}
+                </button>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div>
+                  <label className="block text-xs text-stone-500 mb-1">
+                    Vize & Sigorta (SAR)
+                  </label>
+                  <input
+                    type="number"
+                    disabled={sabitlerKilitli}
+                    value={vizeSar}
+                    onChange={(e) => setVizeSar(Number(e.target.value))}
+                    className="w-full border border-stone-300 rounded-xl px-3 py-2 text-sm disabled:bg-stone-200/70"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs text-stone-500 mb-1">
+                    Transfer & Rehber (SAR)
+                  </label>
+                  <input
+                    type="number"
+                    disabled={sabitlerKilitli}
+                    value={transferRehberSar}
+                    onChange={(e) => setTransferRehberSar(Number(e.target.value))}
+                    className="w-full border border-stone-300 rounded-xl px-3 py-2 text-sm disabled:bg-stone-200/70"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs text-stone-500 mb-1">
+                    Çanta & Zemzem Seti (TL)
+                  </label>
+                  <input
+                    type="number"
+                    disabled={sabitlerKilitli}
+                    value={cantaZemzemTl}
+                    onChange={(e) => setCantaZemzemTl(Number(e.target.value))}
+                    className="w-full border border-stone-300 rounded-xl px-3 py-2 text-sm disabled:bg-stone-200/70"
+                  />
+                </div>
+              </div>
+            </div>
           </div>
 
-          <button
-            onClick={kaydetButonuTiklandi}
-            className="w-full bg-gradient-to-r from-[#DFB468] to-[#C59B52] hover:from-[#E7C27D] hover:to-[#CFA65E] text-[#111113] font-bold py-3 rounded-xl flex items-center justify-center gap-2 transition shadow-sm"
-          >
-            <Save className="w-4 h-4" />
-            {duzenlenenId ? "Değişiklikleri Güncelle" : "Yeni Turu Sisteme Kaydet"}
-          </button>
+          {/* SAĞ KOLON: MALİYET & MANUEL SATIŞ FİYATI */}
+          <div className="bg-[#141416] text-stone-100 p-6 rounded-2xl shadow-md border border-zinc-800 flex flex-col justify-between space-y-6">
+            <div>
+              <div className="flex items-center gap-2 text-[#DFB468] text-xs font-semibold uppercase tracking-wider mb-1">
+                <Calculator className="w-4 h-4" /> Maliyet & Satış Fiyatı Belirleme
+              </div>
+              <h3 className="text-lg font-bold text-white">
+                {turAdi || `${mekkeGece + medineGece} Günlük Umre Programı`}
+              </h3>
+              <p className="text-xs text-stone-400 mt-1">
+                {mekkeGece} Gece Mekke {mekkeOtel ? `(${mekkeOtel})` : ""} + {medineGece} Gece
+                Medine {medineOtel ? `(${medineOtel})` : ""}
+              </p>
+
+              <div className="mt-5 space-y-3">
+                {odaKartlari.map((oda, idx) => {
+                  const netKar = oda.satis - oda.maliyet;
+                  return (
+                    <div
+                      key={idx}
+                      className="bg-[#1D1D20] border border-zinc-800 p-4 rounded-xl space-y-2.5"
+                    >
+                      <div className="flex justify-between items-center">
+                        <span className="text-xs font-semibold text-[#E5BE76] flex items-center gap-1.5">
+                          <Users className="w-3.5 h-3.5" /> {oda.baslik}
+                        </span>
+                        <span className="text-xs bg-[#111113] text-stone-300 px-2.5 py-0.5 rounded-md border border-zinc-800">
+                          Net Maliyet: <strong>{oda.maliyet} $</strong>
+                        </span>
+                      </div>
+
+                      <div className="flex items-center justify-between gap-3">
+                        <label className="text-xs text-stone-400">Satış Fiyatı ($):</label>
+                        <input
+                          type="number"
+                          step="10"
+                          value={oda.satis}
+                          onChange={(e) => oda.setSatis(Number(e.target.value))}
+                          className="w-32 bg-[#111113] border border-[#C59B52]/50 focus:border-[#DFB468] text-white font-bold text-lg rounded-lg px-3 py-1 text-right focus:outline-none"
+                        />
+                      </div>
+
+                      <div className="flex justify-between items-center text-[11px] pt-1 border-t border-zinc-800">
+                        <span className="text-stone-400">
+                          ≈ {Math.round(oda.satis * usdKur).toLocaleString("tr-TR")} ₺
+                        </span>
+                        <span
+                          className={`font-semibold ${
+                            netKar >= 0 ? "text-[#DFB468]" : "text-red-400"
+                          }`}
+                        >
+                          Kişi Başı Kâr: {netKar >= 0 ? `+${netKar}` : netKar} $
+                        </span>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+
+            <button
+              onClick={kaydetButonuTiklandi}
+              className="w-full bg-gradient-to-r from-[#DFB468] to-[#C59B52] hover:from-[#E7C27D] hover:to-[#CFA65E] text-[#111113] font-bold py-3 rounded-xl flex items-center justify-center gap-2 transition shadow-xs"
+            >
+              <Save className="w-4 h-4" />
+              {duzenlenenId ? "Değişiklikleri Güncelle" : "Yeni Turu Sisteme Kaydet"}
+            </button>
+          </div>
         </div>
-      </div>
+      )}
+
+      {/* 3. SEKME: ÇÖP KUTUSU */}
+      {altSekme === "cop" && (
+        <div className="bg-white p-6 rounded-2xl border border-stone-200 shadow-xs space-y-3">
+          <div className="flex justify-between items-center border-b border-stone-100 pb-3">
+            <span className="text-sm font-bold text-stone-800 flex items-center gap-2">
+              <Trash2 className="w-4 h-4 text-red-500" />
+              Silinen Turlar (Geri yükleyebilir veya kalıcı silebilirsiniz)
+            </span>
+            <button
+              onClick={() => setAltSekme("liste")}
+              className="text-xs text-stone-500 hover:text-stone-800"
+            >
+              Listeye Dön
+            </button>
+          </div>
+
+          {silinenTurlar.map((st) => (
+            <div
+              key={st.id}
+              className="flex flex-wrap items-center justify-between gap-2 bg-stone-50 border border-stone-200 px-4 py-3 rounded-xl text-xs"
+            >
+              <div>
+                <span className="font-semibold text-stone-700 line-through">{st.ad}</span>
+                <span className="text-stone-400 ml-2">({st.baslangicTarihi})</span>
+              </div>
+              <div className="flex items-center gap-2">
+                <button
+                  onClick={() => {
+                    onTurGeriYukle(st.id);
+                    if (silinenTurlar.length === 1) setAltSekme("liste");
+                  }}
+                  className="inline-flex items-center gap-1 bg-[#FBF6EC] border border-[#DFB468] text-[#8C662E] hover:bg-[#DFB468] hover:text-[#111113] px-3 py-1.5 rounded-lg font-semibold transition"
+                >
+                  <RotateCcw className="w-3.5 h-3.5" /> Geri Yükle
+                </button>
+                <button
+                  onClick={() => {
+                    onTurKaliciSil(st.id);
+                    if (silinenTurlar.length === 1) setAltSekme("liste");
+                  }}
+                  className="text-red-600 hover:underline px-2 py-1 font-medium"
+                >
+                  Kalıcı Sil
+                </button>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
     </div>
   );
 }

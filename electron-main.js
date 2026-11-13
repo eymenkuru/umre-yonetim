@@ -1,4 +1,5 @@
-const { app, BrowserWindow, shell } = require("electron");
+const { app, BrowserWindow, shell, dialog } = require("electron");
+const { autoUpdater } = require("electron-updater");
 const path = require("path");
 const http = require("http");
 const fs = require("fs");
@@ -52,7 +53,7 @@ async function createWindow() {
     height: 850,
     minWidth: 1024,
     minHeight: 700,
-    title: "Nurusiyah Turizm - Kafile ve Operasyon Yönetimi",
+    title: "NS Panel",
     icon: path.join(__dirname, "public", "icon.png"),
     autoHideMenuBar: true,
     webPreferences: {
@@ -63,10 +64,56 @@ async function createWindow() {
 
   mainWindow.loadURL(localUrl);
 
+  // F11 veya ESC ile Tam Ekran açma / kapatma
+  mainWindow.webContents.on("before-input-event", (event, input) => {
+    if (input.type === "keyDown" && input.key === "F11") {
+      mainWindow.setFullScreen(!mainWindow.isFullScreen());
+      event.preventDefault();
+    } else if (
+      input.type === "keyDown" &&
+      input.key === "Escape" &&
+      mainWindow.isFullScreen()
+    ) {
+      mainWindow.setFullScreen(false);
+      event.preventDefault();
+    }
+  });
+
+  // Arayüzdeki "Tam Ekran Modu" butonundan gelen isteği yakala
+  mainWindow.webContents.on("console-message", (_event, _level, message) => {
+    if (message === "__NS_TOGGLE_FULLSCREEN__") {
+      mainWindow.setFullScreen(!mainWindow.isFullScreen());
+    }
+  });
+
   mainWindow.webContents.setWindowOpenHandler(({ url }) => {
     shell.openExternal(url);
     return { action: "deny" };
   });
+
+  if (app.isPackaged) {
+    autoUpdater.autoDownload = true;
+    autoUpdater.autoInstallOnAppQuit = true;
+    autoUpdater.checkForUpdatesAndNotify();
+
+    autoUpdater.on("update-downloaded", (info) => {
+      dialog
+        .showMessageBox(mainWindow, {
+          type: "info",
+          title: "Güncelleme Hazır",
+          message: `NS Panel v${info.version} indirildi ve kuruluma hazır.`,
+          detail:
+            "Uygulamayı şimdi yeniden başlatarak yeni sürüme geçmek ister misiniz?",
+          buttons: ["Şimdi Yeniden Başlat ve Güncelle", "Daha Sonra"],
+          defaultId: 0,
+        })
+        .then((result) => {
+          if (result.response === 0) {
+            autoUpdater.quitAndInstall(false, true);
+          }
+        });
+    });
+  }
 }
 
 app.whenReady().then(createWindow);

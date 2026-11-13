@@ -14,7 +14,6 @@ export default function ListeYazdirmaAraci({ turlar, umreciler }: Props) {
   const [belgeBasligi, setBelgeBasligi] = useState("KAFİLE YOLCU İSİM LİSTESİ");
   const [altNot, setAltNot] = useState("");
 
-  // Hangi sütunların çıktıda yer alacağını seçme kutucukları
   const [sutunlar, setSutunlar] = useState({
     siraNo: true,
     adSoyad: true,
@@ -33,7 +32,6 @@ export default function ListeYazdirmaAraci({ turlar, umreciler }: Props) {
     setSutunlar((prev) => ({ ...prev, [anahtar]: !prev[anahtar] }));
   };
 
-  // Hazır Şablon Seçiciler (Tek tıkla otobüs, uçak veya hoca listesi ayarlar)
   const hazirSablonUygula = (tip: "otobus" | "ucak" | "hoca") => {
     if (tip === "otobus") {
       setBelgeBasligi("OTOBÜS ÖN CAM & KAFİLE İSİM LİSTESİ");
@@ -74,7 +72,6 @@ export default function ListeYazdirmaAraci({ turlar, umreciler }: Props) {
     }
   };
 
-  // TARAYICI ÜZERİNDEN TEMİZ A4 PDF / YAZICI ÇIKTISI ALMA
   const pdfYazdir = () => {
     if (!seciliTur) return;
 
@@ -82,7 +79,8 @@ export default function ListeYazdirmaAraci({ turlar, umreciler }: Props) {
     if (!yazdirmaPenceresi) return;
 
     const baslikSatirlari: string[] = [];
-    if (sutunlar.siraNo) baslikSatirlari.push(`<th style="width:36px; text-align:center;">#</th>`);
+    if (sutunlar.siraNo)
+      baslikSatirlari.push(`<th style="width:36px; text-align:center;">#</th>`);
     if (sutunlar.adSoyad) baslikSatirlari.push(`<th>AD SOYAD</th>`);
     if (sutunlar.tcNo) baslikSatirlari.push(`<th>T.C. KİMLİK NO</th>`);
     if (sutunlar.pasaportNo) baslikSatirlari.push(`<th>PASAPORT NO</th>`);
@@ -96,7 +94,9 @@ export default function ListeYazdirmaAraci({ turlar, umreciler }: Props) {
       .map((u, idx) => {
         const hucreler: string[] = [];
         if (sutunlar.siraNo)
-          hucreler.push(`<td style="text-align:center; font-weight:bold;">${idx + 1}</td>`);
+          hucreler.push(
+            `<td style="text-align:center; font-weight:bold;">${idx + 1}</td>`
+          );
         if (sutunlar.adSoyad)
           hucreler.push(`<td style="font-weight:bold;">${u.adSoyad}</td>`);
         if (sutunlar.tcNo)
@@ -196,7 +196,9 @@ export default function ListeYazdirmaAraci({ turlar, umreciler }: Props) {
           <div class="brand">NURUSİYAH<span>turizm</span></div>
           <div class="doc-info">
             <strong>Tur:</strong> ${seciliTur.ad}<br/>
-            <strong>Gidiş Tarihi:</strong> ${seciliTur.baslangicTarihi} • <strong>Toplam Yolcu:</strong> ${kafileYolculari.length} Kişi
+            <strong>Gidiş Tarihi:</strong> ${seciliTur.baslangicTarihi} • <strong>Toplam Yolcu:</strong> ${
+      kafileYolculari.length
+    } Kişi
           </div>
         </div>
         <div class="doc-title">${belgeBasligi.toUpperCase()}</div>
@@ -238,19 +240,19 @@ export default function ListeYazdirmaAraci({ turlar, umreciler }: Props) {
 
   return (
     <div className="space-y-6">
-      {/* ÜST AYARLAR VE SÜTUN SEÇİM KUTUSU */}
-      <div className="bg-white p-6 rounded-2xl border border-stone-200 shadow-sm space-y-5">
+      <div className="bg-white p-6 rounded-2xl border border-stone-200 shadow-xs space-y-5">
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-stone-100 pb-4">
           <div>
             <h3 className="font-bold text-stone-800 flex items-center gap-2 text-base">
-              <FileText className="w-5 h-5 text-[#B88B4A]" /> Kafile Listesi & PDF Yazdırma Aracı
+              <FileText className="w-5 h-5 text-[#B88B4A]" /> Kafile Listesi & PDF Yazdırma
+              Aracı
             </h3>
             <p className="text-xs text-stone-500 mt-0.5">
-              Turunuzu ve çıktıda gözükmesini istediğiniz bilgileri seçin; tek tuşla A4 PDF veya yazıcı çıktısı alın.
+              Turunuzu ve çıktıda gözükmesini istediğiniz bilgileri seçin; tek tuşla A4 PDF
+              veya yazıcı çıktısı alın.
             </p>
           </div>
 
-          {/* TEK TIKLA HAZIR ŞABLONLAR */}
           <div className="flex flex-wrap gap-2">
             <button
               type="button"
@@ -276,15 +278,16 @@ export default function ListeYazdirmaAraci({ turlar, umreciler }: Props) {
           </div>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-          <div>
-            <label className="block text-xs font-semibold text-stone-600 mb-1.5">
+        {/* MERDİVEN GÖRÜNTÜSÜNÜ ÖNLEYEN EŞİT HİZALI (items-end + h-11) KUTULAR */}
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 items-end">
+          <div className="flex flex-col justify-end">
+            <label className="block text-xs font-semibold text-stone-600 mb-1.5 truncate">
               1. Yazdırılacak Tur / Kafile Seçin
             </label>
             <select
               value={seciliTurId}
               onChange={(e) => setSeciliTurId(Number(e.target.value))}
-              className="w-full border border-stone-300 rounded-xl px-3 py-2.5 text-sm font-semibold bg-stone-50"
+              className="w-full h-11 border border-stone-300 rounded-xl px-3 text-sm font-semibold bg-stone-50"
             >
               {turlar.map((t) => (
                 <option key={t.id} value={t.id}>
@@ -294,20 +297,20 @@ export default function ListeYazdirmaAraci({ turlar, umreciler }: Props) {
             </select>
           </div>
 
-          <div>
-            <label className="block text-xs font-semibold text-stone-600 mb-1.5">
+          <div className="flex flex-col justify-end">
+            <label className="block text-xs font-semibold text-stone-600 mb-1.5 truncate">
               2. Kağıt Üst Başlığı
             </label>
             <input
               type="text"
               value={belgeBasligi}
               onChange={(e) => setBelgeBasligi(e.target.value)}
-              className="w-full border border-stone-300 rounded-xl px-3 py-2.5 text-sm font-medium"
+              className="w-full h-11 border border-stone-300 rounded-xl px-3 text-sm font-medium"
             />
           </div>
 
-          <div>
-            <label className="block text-xs font-semibold text-stone-600 mb-1.5">
+          <div className="flex flex-col justify-end">
+            <label className="block text-xs font-semibold text-stone-600 mb-1.5 truncate">
               3. Alt Not / Rehber Bilgisi (İsteğe Bağlı)
             </label>
             <input
@@ -315,12 +318,11 @@ export default function ListeYazdirmaAraci({ turlar, umreciler }: Props) {
               placeholder="Örn: Kafile Başkanı: Ahmet Hoca - 0532..."
               value={altNot}
               onChange={(e) => setAltNot(e.target.value)}
-              className="w-full border border-stone-300 rounded-xl px-3 py-2.5 text-sm"
+              className="w-full h-11 border border-stone-300 rounded-xl px-3 text-sm"
             />
           </div>
         </div>
 
-        {/* SÜTUN SEÇİM KUTUCUKLARI (OLSUN / OLMASIN) */}
         <div className="pt-2">
           <label className="block text-xs font-semibold text-stone-600 mb-2">
             4. Listede Hangi Bilgiler Yer Alsın? (Tıklayarak Açıp Kapatın)
@@ -355,18 +357,20 @@ export default function ListeYazdirmaAraci({ turlar, umreciler }: Props) {
           <button
             type="button"
             onClick={pdfYazdir}
-            className="inline-flex items-center gap-2 bg-gradient-to-r from-[#DFB468] to-[#C59B52] hover:from-[#E7C27D] hover:to-[#CFA65E] text-[#111113] font-bold px-6 py-3 rounded-xl text-sm shadow-sm transition"
+            className="inline-flex items-center gap-2 bg-gradient-to-r from-[#DFB468] to-[#C59B52] hover:from-[#E7C27D] hover:to-[#CFA65E] text-[#111113] font-bold px-6 py-3 rounded-xl text-sm shadow-xs transition"
           >
-            <Printer className="w-4 h-4" /> PDF Oluştur & Yazdır ({kafileYolculari.length} Kişi)
+            <Printer className="w-4 h-4" /> PDF Oluştur & Yazdır ({kafileYolculari.length}{" "}
+            Kişi)
           </button>
         </div>
       </div>
 
       {/* CANLI A4 KAĞIT ÖNİZLEMESİ */}
-      <div className="bg-white p-6 rounded-2xl border border-stone-200 shadow-sm space-y-4">
-        <div className="flex items-center justify-between border-b border-stone-200 pb-3">
+      <div className="bg-white p-6 rounded-2xl border border-stone-200 shadow-xs space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-stone-200 pb-3">
           <span className="text-xs font-bold uppercase tracking-wider text-stone-500 flex items-center gap-1.5">
-            <Users className="w-4 h-4 text-[#B88B4A]" /> Canlı Belge Önizlemesi ({seciliTur?.ad})
+            <Users className="w-4 h-4 text-[#B88B4A]" /> Canlı Belge Önizlemesi (
+            {seciliTur?.ad})
           </span>
           <span className="text-xs text-stone-400">
             Yazdır butonuna bastığınızda bu tablo A4 formatında PDF olarak açılır
@@ -398,7 +402,9 @@ export default function ListeYazdirmaAraci({ turlar, umreciler }: Props) {
                 kafileYolculari.map((u, idx) => (
                   <tr key={u.id} className="odd:bg-white even:bg-stone-50/60">
                     {sutunlar.siraNo && (
-                      <td className="p-3 text-center font-bold text-stone-500">{idx + 1}</td>
+                      <td className="p-3 text-center font-bold text-stone-500">
+                        {idx + 1}
+                      </td>
                     )}
                     {sutunlar.adSoyad && (
                       <td className="p-3 font-bold text-stone-800">{u.adSoyad}</td>
@@ -407,7 +413,9 @@ export default function ListeYazdirmaAraci({ turlar, umreciler }: Props) {
                       <td className="p-3 font-mono text-stone-700">{u.tcNo || "-"}</td>
                     )}
                     {sutunlar.pasaportNo && (
-                      <td className="p-3 font-mono text-stone-700">{u.pasaportNo || "-"}</td>
+                      <td className="p-3 font-mono text-stone-700">
+                        {u.pasaportNo || "-"}
+                      </td>
                     )}
                     {sutunlar.telefon && (
                       <td className="p-3 text-stone-600">{u.telefon || "-"}</td>
@@ -420,7 +428,9 @@ export default function ListeYazdirmaAraci({ turlar, umreciler }: Props) {
                         {u.pnrKodu || "-"}
                       </td>
                     )}
-                    {sutunlar.imzaKutusu && <td className="p-3 border-l border-stone-200"></td>}
+                    {sutunlar.imzaKutusu && (
+                      <td className="p-3 border-l border-stone-200"></td>
+                    )}
                   </tr>
                 ))
               )}
