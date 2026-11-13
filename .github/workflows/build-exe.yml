@@ -28,8 +28,7 @@ jobs:
           npm run build
 
       - name: Windows Tek Tiklamalik EXE Olustur
-        run: |
-          npx electron-builder --win portable --config.appId="com.nurusiyah.turizm" --config.productName="Nurusiyah Turizm" --config.win.icon="public/icon.png" --config.directories.output="dist-exe" --config.files[0]="out/**/*" --config.files[1]="electron-main.js" --config.files[2]="public/icon.png" --config.files[3]="package.json"
+        run: npx electron-builder --win portable
 
       - name: EXE Dosyasini Artifact Olarak Yukle
         uses: actions/upload-artifact@v4
