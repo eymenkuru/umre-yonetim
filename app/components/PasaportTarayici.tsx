@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useState, useRef } from "react";
 import {
   ScanLine,
   Upload,
@@ -13,6 +13,7 @@ import {
   RotateCw,
   X,
   Link2,
+  Sparkles,
 } from "lucide-react";
 import Tesseract from "tesseract.js";
 import { TurPaketi, Umreci } from "./TurHesaplayici";
@@ -26,6 +27,7 @@ export interface TarananKisi {
   mrzCheckDigit: string;
   tcNo: string;
   telefon: string;
+  yolcuTipi: "Yetişkin" | "Çocuk" | "Bebek";
   odaTipi: "2 Kişilik" | "3 Kişilik" | "4 Kişilik";
   pasaportDogrulandi: boolean;
   tcDogrulandi: boolean;
@@ -42,6 +44,36 @@ interface Props {
   ) => void;
 }
 
+// MRZ doğum tarihinden (YYMMDD) turun gidiş tarihindeki yaşa göre yolcu tipini bulur
+function yasaGoreYolcuTipiBelirle(
+  yymmdd: string,
+  turGidisTarihiStr?: string
+): "Yetişkin" | "Çocuk" | "Bebek" {
+  if (!/^\d{6}$/.test(yymmdd)) return "Yetişkin";
+  const yy = Number(yymmdd.slice(0, 2));
+  const mm = Number(yymmdd.slice(2, 4)) - 1;
+  const dd = Number(yymmdd.slice(4, 6));
+
+  const simdiYil = new Date().getFullYear() % 100;
+  const tamYil = yy <= simdiYil ? 2000 + yy : 1900 + yy;
+  const dogumTarihi = new Date(tamYil, mm, dd);
+  if (isNaN(dogumTarihi.getTime())) return "Yetişkin";
+
+  const referansTarih = turGidisTarihiStr ? new Date(turGidisTarihiStr) : new Date();
+  let yas = referansTarih.getFullYear() - dogumTarihi.getFullYear();
+  const ayFarki = referansTarih.getMonth() - dogumTarihi.getMonth();
+  if (
+    ayFarki < 0 ||
+    (ayFarki === 0 && referansTarih.getDate() < dogumTarihi.getDate())
+  ) {
+    yas--;
+  }
+
+  if (yas >= 0 && yas < 2) return "Bebek";
+  if (yas >= 2 && yas < 12) return "Çocuk";
+  return "Yetişkin";
+}
+
 export default function PasaportTarayici({
   turlar,
   umreciler,
@@ -55,16 +87,17 @@ export default function PasaportTarayici({
   );
   const [taslakListe, setTaslakListe] = useState<TarananKisi[]>([]);
   const [buyukGorselUrl, setBuyukGorselUrl] = useState<string | null>(null);
+  const dosyaInputRef = useRef<HTMLInputElement>(null);
 
   const aktifHedefTurId = Number(varsayilanTurId ?? seciliTurId);
   const mevcutTurYolculari = umreciler.filter((u) => u.turId === aktifHedefTurId);
+  const aktifTurObj = turlar.find((t) => t.id === aktifHedefTurId);
 
   const soyadinaGoreOdaAta = (liste: TarananKisi[]): TarananKisi[] => {
     const soyadGruplari: Record<string, number[]> = {};
 
     liste.forEach((kisi, idx) => {
       if (kisi.eslesenUmreciId !== "") return;
-
       const parcalar = kisi.adSoyad.trim().toUpperCase().split(/\s+/);
       const soyad = parcalar.length > 1 ? parcalar[parcalar.length - 1] : parcalar[0];
       if (!soyad || soyad.length < 2) return;
@@ -87,26 +120,11 @@ export default function PasaportTarayici({
         dagilim.push("4 Kişilik", "4 Kişilik", "4 Kişilik", "4 Kişilik");
       } else if (toplam === 5) {
         dagilim.push("3 Kişilik", "3 Kişilik", "3 Kişilik", "2 Kişilik", "2 Kişilik");
-      } else if (toplam === 6) {
-        dagilim.push("3 Kişilik", "3 Kişilik", "3 Kişilik", "3 Kişilik", "3 Kişilik", "3 Kişilik");
-      } else if (toplam === 7) {
-        dagilim.push(
-          "4 Kişilik",
-          "4 Kişilik",
-          "4 Kişilik",
-          "4 Kişilik",
-          "3 Kişilik",
-          "3 Kişilik",
-          "3 Kişilik"
-        );
       } else {
         let kalan = toplam;
         while (kalan > 0) {
           if (kalan === 5) {
             dagilim.push("3 Kişilik", "3 Kişilik", "3 Kişilik", "2 Kişilik", "2 Kişilik");
-            kalan = 0;
-          } else if (kalan === 6) {
-            dagilim.push("3 Kişilik", "3 Kişilik", "3 Kişilik", "3 Kişilik", "3 Kişilik", "3 Kişilik");
             kalan = 0;
           } else if (kalan === 3) {
             dagilim.push("3 Kişilik", "3 Kişilik", "3 Kişilik");
@@ -310,7 +328,7 @@ export default function PasaportTarayici({
     return temizSoyad || adKelimeleri.join(" ");
   };
 
-  const metniCozumle = (mrzMetin: string, ustMetin: string) => {
+  const metniCozumle = (mrzMetin: string, ustMetin: string, gidisTarihi?: string) => {
     const satirlar = mrzMetin
       .toUpperCase()
       .split("\n")
@@ -321,6 +339,7 @@ export default function PasaportTarayici({
     let pasaportNo = "";
     let mrzCheckDigit = "";
     let tcNo = "";
+    let yolcuTipi: "Yetişkin" | "Çocuk" | "Bebek" = "Yetişkin";
 
     const satir1 = satirlar.find(
       (s) => s.includes("TUR") && (s.startsWith("P") || s.includes("<<") || s.includes("KK"))
@@ -363,6 +382,12 @@ export default function PasaportTarayici({
         const tcEslesme = temizRakamlar.match(/([1-9][0-9]{10})[0-9]{2}$/);
         if (tcEslesme) tcNo = tcEslesme[1];
       }
+
+      // Doğum tarihi (Satir2 index 13..19 -> YYMMDD)
+      if (satir2.length >= 19) {
+        const dogumStr = satir2.substring(13, 19);
+        yolcuTipi = yasaGoreYolcuTipiBelirle(dogumStr, gidisTarihi);
+      }
     }
 
     if (mrzPasaport && mrzCheckDigit && icaoCheckDigitHesapla(mrzPasaport) === mrzCheckDigit) {
@@ -381,6 +406,7 @@ export default function PasaportTarayici({
       pasaportNo,
       mrzCheckDigit,
       tcNo,
+      yolcuTipi,
       pasaportDogrulandi,
       tcDogrulandi,
       basariliMi: Boolean(adSoyad || pasaportNo || tcNo),
@@ -400,7 +426,7 @@ export default function PasaportTarayici({
       } as Record<string, unknown>),
     ]);
 
-    const sonuc = metniCozumle(mrz1.data.text, ust1.data.text);
+    const sonuc = metniCozumle(mrz1.data.text, ust1.data.text, aktifTurObj?.baslangicTarihi);
 
     if (!sonuc.pasaportDogrulandi || !sonuc.tcDogrulandi) {
       const altKoyu = bolgeHazirlaCanvas(canvas, 0.7, 1.0, 110);
@@ -415,8 +441,8 @@ export default function PasaportTarayici({
         } as Record<string, unknown>),
       ]);
 
-      const aday1 = metniCozumle(mrzKoyu.data.text, ust1.data.text);
-      const aday2 = metniCozumle(mrzAcik.data.text, ust1.data.text);
+      const aday1 = metniCozumle(mrzKoyu.data.text, ust1.data.text, aktifTurObj?.baslangicTarihi);
+      const aday2 = metniCozumle(mrzAcik.data.text, ust1.data.text, aktifTurObj?.baslangicTarihi);
 
       for (const aday of [aday1, aday2]) {
         if (!sonuc.pasaportDogrulandi && aday.pasaportDogrulandi) {
@@ -464,6 +490,7 @@ export default function PasaportTarayici({
           pasaportNo: "",
           mrzCheckDigit: "",
           tcNo: "",
+          yolcuTipi: "Yetişkin" as const,
           pasaportDogrulandi: false,
           tcDogrulandi: false,
           basariliMi: false,
@@ -501,6 +528,7 @@ export default function PasaportTarayici({
           mrzCheckDigit: enIyiSonuc.mrzCheckDigit,
           tcNo: enIyiSonuc.tcNo,
           telefon: "",
+          yolcuTipi: enIyiSonuc.yolcuTipi,
           odaTipi: "2 Kişilik",
           pasaportDogrulandi: enIyiSonuc.pasaportDogrulandi,
           tcDogrulandi: enIyiSonuc.tcDogrulandi,
@@ -577,12 +605,18 @@ export default function PasaportTarayici({
           tcNo: t.tcNo.trim(),
         });
       } else if (t.adSoyad.trim().length > 0) {
-        const paketFiyati =
+        let paketFiyati =
           t.odaTipi === "2 Kişilik"
             ? hedefTur.fiyat2Li
             : t.odaTipi === "3 Kişilik"
             ? hedefTur.fiyat3Lu
             : hedefTur.fiyat4Lu;
+
+        if (t.yolcuTipi === "Bebek") {
+          paketFiyati = hedefTur.fiyatBebek ?? Math.round(hedefTur.fiyat4Lu * 0.45);
+        } else if (t.yolcuTipi === "Çocuk") {
+          paketFiyati = hedefTur.fiyatCocuk ?? Math.round(hedefTur.fiyat4Lu * 0.75);
+        }
 
         yeniEklenecekler.push({
           id: Date.now() + index,
@@ -591,6 +625,7 @@ export default function PasaportTarayici({
           telefon: t.telefon.trim(),
           turId: hedefTur.id,
           odaTipi: t.odaTipi,
+          yolcuTipi: t.yolcuTipi,
           pasaportNo: t.pasaportNo.toUpperCase().trim(),
           pasaportTeslim: t.pasaportNo.trim().length > 0,
           vizeDurumu: "Başvurulmadı",
@@ -641,7 +676,7 @@ export default function PasaportTarayici({
               Toplu Pasaport Tarama & Akıllı Oda Tipi Atama
             </h4>
             <p className="text-xs text-stone-400 mt-0.5 leading-relaxed">
-              Aynı soyada sahip kişilerin sayısına göre (4 kişi → 4&apos;lü oda, 5 kişi → 3+2 oda) oda tipleri otomatik belirlenir.
+              MRZ doğum tarihinden bebek/çocuk tespiti ve soyada göre otomatik oda tipi belirleme.
             </p>
           </div>
         </div>
@@ -830,22 +865,34 @@ export default function PasaportTarayici({
                         <>
                           <div>
                             <label className="block text-[11px] text-stone-500 mb-1">
-                              Telefon (İsteğe Bağlı)
+                              Yaş Grubu (Otomatik)
                             </label>
-                            <input
-                              type="text"
-                              placeholder="05XX..."
-                              value={kisi.telefon}
+                            <select
+                              value={kisi.yolcuTipi}
                               onChange={(e) =>
-                                taslakGuncelle(kisi.geciciId, "telefon", e.target.value)
+                                taslakGuncelle(
+                                  kisi.geciciId,
+                                  "yolcuTipi",
+                                  e.target.value as "Yetişkin" | "Çocuk" | "Bebek"
+                                )
                               }
-                              className="w-full border border-stone-300 rounded-lg px-3 py-1.5 text-xs bg-white"
-                            />
+                              className={`w-full border rounded-lg px-2.5 py-1.5 text-xs font-bold ${
+                                kisi.yolcuTipi === "Bebek"
+                                  ? "bg-pink-50 text-pink-700 border-pink-200"
+                                  : kisi.yolcuTipi === "Çocuk"
+                                  ? "bg-sky-50 text-sky-700 border-sky-200"
+                                  : "bg-white border-stone-300 text-stone-700"
+                              }`}
+                            >
+                              <option value="Yetişkin">Yetişkin</option>
+                              <option value="Çocuk">Çocuk (2-11 Yaş)</option>
+                              <option value="Bebek">Bebek (0-2 Yaş)</option>
+                            </select>
                           </div>
 
                           <div>
                             <label className="block text-[11px] text-stone-500 mb-1">
-                              Oda Tipi (Otomatik Seçildi)
+                              Oda Tipi (Soyada Göre)
                             </label>
                             <select
                               value={kisi.odaTipi}

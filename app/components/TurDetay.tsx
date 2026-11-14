@@ -21,6 +21,7 @@ import {
   Plus,
   Sparkles,
   AlertCircle,
+  Award,
 } from "lucide-react";
 import { TurPaketi, Umreci } from "./TurHesaplayici";
 import PasaportTarayici from "./PasaportTarayici";
@@ -66,7 +67,9 @@ export default function TurDetay({
   onPasaportToggle,
   onVizeDegistir,
 }: Props) {
-  const [altSekme, setAltSekme] = useState<"kayit" | "oda" | "ucak" | "ekle">("kayit");
+  const [altSekme, setAltSekme] = useState<
+    "kayit" | "oda" | "ucak" | "hoca" | "ekle"
+  >("kayit");
 
   const [adSoyad, setAdSoyad] = useState("");
   const [tcNo, setTcNo] = useState("");
@@ -215,18 +218,17 @@ export default function TurDetay({
     if (hedefOda.kilitli) return;
     if (hedefOda.uyelerIds.includes(yolcu.id)) return;
 
-    // ODA TİPİ UYUMLULUK KİLİDİ
     const beklenenOdaTipi = `${hedefOda.kapasite} Kişilik`;
     if (yolcu.odaTipi !== beklenenOdaTipi) {
       setOdaUyariMesaji(
-        `"${yolcu.adSoyad}" (${yolcu.odaTipi}) olarak kayıtlıdır; ${beklenenOdaTipi} odaya yerleştirilemez. Önce Kayıt & Evrak Listesi'nden Düzenle diyerek oda tipini değiştirin.`
+        `"${yolcu.adSoyad}" (${yolcu.odaTipi}) olarak kayıtlıdır; ${beklenenOdaTipi} odaya yerleştirilemez.`
       );
       setTimeout(() => setOdaUyariMesaji(""), 6000);
       return;
     }
 
     if (hedefOda.uyelerIds.length >= hedefOda.kapasite) {
-      setOdaUyariMesaji(`${hedefOda.odaAdi} kapasitesi (${hedefOda.kapasite} kişi) tamamen dolu.`);
+      setOdaUyariMesaji(`${hedefOda.odaAdi} kapasitesi dolu.`);
       setTimeout(() => setOdaUyariMesaji(""), 4000);
       return;
     }
@@ -357,6 +359,38 @@ export default function TurDetay({
     setGirilenOdemeTutari("");
   };
 
+  // Hoca komisyon / prim özeti
+  const hocaDagilimi = Object.entries(
+    turUmrecileri.reduce<Record<string, number>>((acc, u) => {
+      const hoca = (u.referansHoca || "").trim();
+      if (hoca) acc[hoca] = (acc[hoca] || 0) + 1;
+      return acc;
+    }, {})
+  );
+
+  const hocaPrimBirim = tur.hocaPrimUsd ?? 50;
+
+  const kasayaHocaPrimiIsle = (hocaAdi: string, toplamPrim: number) => {
+    try {
+      const mevcutKasa = JSON.parse(localStorage.getItem("nurusiyah_kasa_v2") || "[]");
+      const yeniGider = {
+        id: Date.now(),
+        tarih: new Date().toLocaleDateString("tr-TR"),
+        tip: "Gider" as const,
+        kategori: "Transfer & Rehberlik",
+        aciklama: `Kafile Hocası Primi: ${hocaAdi} (${tur.ad})`,
+        tur: tur.ad,
+        tutar: toplamPrim,
+        doviz: "USD" as const,
+        yontem: "Havale / EFT",
+      };
+      localStorage.setItem("nurusiyah_kasa_v2", JSON.stringify([yeniGider, ...mevcutKasa]));
+      alert(`"${hocaAdi}" için ${toplamPrim}$ hakediş prim gideri kasaya işlendi!`);
+    } catch {
+      // Sessiz gec
+    }
+  };
+
   return (
     <div className="space-y-6">
       <div className="bg-[#141416] text-white p-6 rounded-2xl border border-zinc-800 shadow-sm space-y-4">
@@ -426,6 +460,16 @@ export default function TurDetay({
           >
             <Plane className="w-4 h-4" /> Uçak & PNR Listesi
           </button>
+          <button
+            onClick={() => setAltSekme("hoca")}
+            className={`flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-medium transition ${
+              altSekme === "hoca"
+                ? "bg-[#141416] text-[#DFB468] shadow-xs"
+                : "bg-white text-stone-600 border border-stone-200 hover:bg-stone-50"
+            }`}
+          >
+            <Award className="w-4 h-4" /> Hoca & Prim ({hocaDagilimi.length})
+          </button>
         </div>
 
         <button
@@ -461,7 +505,7 @@ export default function TurDetay({
                 <UserPlus className="w-4 h-4 text-[#B88B4A]" /> Bu Tura Tekli Manuel Yolcu Kaydet
               </h3>
               <span className="text-xs font-semibold text-[#8C662E] bg-[#FBF6EC] border border-[#E6C78A] px-2.5 py-1 rounded-lg">
-                Seçili Oda Paket Fiyatı: {seciliOdaFiyati} $
+                Seçili Oda Paket Fiyati: {seciliOdaFiyati} $
               </span>
             </div>
 
@@ -535,7 +579,7 @@ export default function TurDetay({
               <thead className="bg-stone-50 border-b border-stone-200 text-stone-500 text-xs">
                 <tr>
                   <th className="p-4">#</th>
-                  <th className="p-4">Ad Soyad & Telefon</th>
+                  <th className="p-4">Ad Soyad & İletişim</th>
                   <th className="p-4">Oda Tipi</th>
                   <th className="p-4">Pasaport</th>
                   <th className="p-4">Vize</th>
@@ -547,7 +591,7 @@ export default function TurDetay({
                 {turUmrecileri.length === 0 ? (
                   <tr>
                     <td colSpan={7} className="p-8 text-center text-stone-400">
-                      Bu tura henüz kayıtlı yolcu bulunmuyor. Sağ üstteki &quot;+ Pasaport / Yolcu Ekle&quot; butonunu kullanabilirsiniz.
+                      Bu tura henüz kayıtlı yolcu bulunmuyor.
                     </td>
                   </tr>
                 ) : (
@@ -788,15 +832,9 @@ export default function TurDetay({
       {altSekme === "ucak" && (
         <div className="bg-white rounded-2xl border border-stone-200 shadow-sm overflow-hidden">
           <div className="p-4 bg-stone-50 border-b border-stone-200 flex flex-wrap items-center justify-between gap-3">
-            <div>
-              <span className="text-xs text-stone-700 font-bold block">
-                Havayolu Bildirim ve Bilet Kontrol Listesi
-              </span>
-              <span className="text-[11px] text-stone-500">
-                Bilet kesildikten sonra gelen 6 haneli PNR kodunu toplu veya tek tek yazabilirsiniz (Otomatik kaydedilir).
-              </span>
-            </div>
-
+            <span className="text-xs text-stone-700 font-bold">
+              Havayolu Bildirim ve Bilet Kontrol Listesi
+            </span>
             <div className="flex items-center gap-2">
               <input
                 type="text"
@@ -858,6 +896,65 @@ export default function TurDetay({
               </tbody>
             </table>
           </div>
+        </div>
+      )}
+
+      {/* 4. SEKME: KAİLE HOCALARI & KOMİSYON / PRİM HAKEDİŞİ */}
+      {altSekme === "hoca" && (
+        <div className="bg-white p-6 rounded-2xl border border-stone-200 shadow-sm space-y-4">
+          <div className="border-b border-stone-100 pb-3 flex justify-between items-center">
+            <div>
+              <h3 className="font-bold text-stone-800 text-base">
+                Kafile Hocaları & Prim Hakediş Tablosu
+              </h3>
+              <p className="text-xs text-stone-500 mt-0.5">
+                Yolcu kayıtlarında referans olarak belirtilen hocaların getirdiği toplam yolcu sayısı ve hakediş primleri.
+              </p>
+            </div>
+            <span className="text-xs font-bold bg-[#FBF6EC] text-[#8C662E] border border-[#E6C78A] px-3 py-1.5 rounded-xl">
+              Kişi Başı Prim: {hocaPrimBirim} $ (Tur Ayarlarından Değiştirilebilir)
+            </span>
+          </div>
+
+          {hocaDagilimi.length === 0 ? (
+            <div className="p-10 text-center text-sm text-stone-400">
+              Bu kafilenin yolcularında henüz &quot;Kafile Hocası / Referans&quot; girilmiş bir kayıt bulunmuyor.
+            </div>
+          ) : (
+            <div className="space-y-3">
+              {hocaDagilimi.map(([hocaAdi, kisiSayisi]) => {
+                const toplamPrim = kisiSayisi * hocaPrimBirim;
+                return (
+                  <div
+                    key={hocaAdi}
+                    className="flex flex-wrap items-center justify-between gap-3 p-4 rounded-xl bg-stone-50 border border-stone-200"
+                  >
+                    <div>
+                      <h4 className="font-bold text-stone-900 text-base">
+                        {hocaAdi}
+                      </h4>
+                      <p className="text-xs text-stone-500 mt-0.5">
+                        Getirdiği Yolcu: <strong>{kisiSayisi} Kişi</strong> • Kişi Başı Prim: {hocaPrimBirim}$
+                      </p>
+                    </div>
+
+                    <div className="flex items-center gap-3">
+                      <span className="text-base font-bold text-[#9E7538]">
+                        Toplam Hakediş: {toplamPrim} $
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => kasayaHocaPrimiIsle(hocaAdi, toplamPrim)}
+                        className="touch-manipulation bg-[#141416] hover:bg-zinc-800 text-[#DFB468] px-4 py-2 rounded-xl text-xs font-bold transition shadow-xs"
+                      >
+                        Kasaya Gider Olarak İşle →
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
         </div>
       )}
 
@@ -928,7 +1025,7 @@ export default function TurDetay({
 
             {odasizKalanlar.length === 0 ? (
               <div className="py-3 text-center text-xs text-emerald-700 bg-emerald-50/70 rounded-xl font-medium">
-                ✓ Tüm yolcular odalara yerleştirildi! (Birini çıkarmak için odadan bu alana sürükleyebilirsiniz.)
+                ✓ Tüm yolcular odalara yerleştirildi!
               </div>
             ) : (
               <div className="flex flex-wrap gap-2.5 pt-1">
@@ -979,11 +1076,6 @@ export default function TurDetay({
                     <h4 className="text-sm font-bold text-stone-700 flex items-center gap-2">
                       <BedDouble className="w-4 h-4 text-[#B88B4A]" /> {kapasite} Kişilik Odalar (
                       {grupOdalari.length} Oda)
-                      {!uyumluMu && (
-                        <span className="text-xs font-semibold text-red-600">
-                          (Seçili yolcu {suruklenenYolcu?.odaTipi} olduğu için buraya bırakılamaz)
-                        </span>
-                      )}
                     </h4>
 
                     <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
@@ -1038,6 +1130,7 @@ export default function TurDetay({
                                   </span>
                                   {!oda.kilitli && odaUyeleri.length === 0 && (
                                     <button
+                                      type="button"
                                       onClick={() => bosOdayiSil(oda)}
                                       title="Boş Odayı Sil"
                                       className="text-stone-400 hover:text-red-600 p-1"
@@ -1072,6 +1165,7 @@ export default function TurDetay({
                                     </div>
                                     {!oda.kilitli && (
                                       <button
+                                        type="button"
                                         onClick={() => odadanCikarButonu(oda, uye.id)}
                                         title="Odadan Çıkar"
                                         className="text-stone-400 hover:text-red-400 p-0.5 shrink-0"

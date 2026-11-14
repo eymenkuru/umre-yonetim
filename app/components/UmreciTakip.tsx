@@ -18,8 +18,12 @@ import {
   CreditCard,
   BedDouble,
   RotateCcw,
+  Tag,
+  CalendarClock,
+  ChevronDown,
+  ChevronUp,
 } from "lucide-react";
-import { TurPaketi, Umreci } from "./TurHesaplayici";
+import { TurPaketi, Umreci, TaksitKalemi } from "./TurHesaplayici";
 import PasaportTarayici from "./PasaportTarayici";
 import TurSecici from "./TurSecici";
 
@@ -67,6 +71,7 @@ export default function UmreciTakip({
     }
   }, [varsayilanSadeceEksikler]);
 
+  // Manuel Kayıt Form State'leri
   const [adSoyad, setAdSoyad] = useState("");
   const [tcNo, setTcNo] = useState("");
   const [telefon, setTelefon] = useState("");
@@ -76,7 +81,15 @@ export default function UmreciTakip({
   );
   const [pasaportNo, setPasaportNo] = useState("");
 
-  // Klavye Enter akışı için ref'ler
+  // İsteğe Bağlı Özel Fiyatlandırma (Göz yormayan açılır bölüm)
+  const [ozelSeceneklerAcik, setOzelSeceneklerAcik] = useState<boolean>(false);
+  const [yolcuTipi, setYolcuTipi] = useState<"Yetişkin" | "Çocuk" | "Bebek">(
+    "Yetişkin"
+  );
+  const [ucretsizMi, setUcretsizMi] = useState<boolean>(false);
+  const [indirimUsd, setIndirimUsd] = useState<number>(0);
+  const [referansHoca, setReferansHoca] = useState<string>("");
+
   const adRef = useRef<HTMLInputElement>(null);
   const telRef = useRef<HTMLInputElement>(null);
   const tcRef = useRef<HTMLInputElement>(null);
@@ -85,17 +98,49 @@ export default function UmreciTakip({
   const [duzenlenenId, setDuzenlenenId] = useState<number | null>(null);
   const [editForm, setEditForm] = useState<Umreci | null>(null);
 
+  // Ödeme & Gizli Taksit Sekmesi State'leri
   const [odemeGirilenId, setOdemeGirilenId] = useState<number | null>(null);
+  const [odemeModu, setOdemeModu] = useState<"tek-odeme" | "taksit">("tek-odeme");
   const [girilenOdemeTutari, setGirilenOdemeTutari] = useState<string>("");
+  const [yeniTaksitSayisi, setYeniTaksitSayisi] = useState<number>(3);
 
   const aktifTur = turlar.find((t) => t.id === Number(seciliTurId)) || turlar[0];
-  const otomatikFiyat = aktifTur
-    ? odaTipi === "2 Kişilik"
-      ? aktifTur.fiyat2Li
-      : odaTipi === "3 Kişilik"
-      ? aktifTur.fiyat3Lu
-      : aktifTur.fiyat4Lu
-    : 1450;
+
+  const paketFiyatiHesapla = (
+    turObj: TurPaketi | undefined,
+    secilenOda: "2 Kişilik" | "3 Kişilik" | "4 Kişilik",
+    tip: "Yetişkin" | "Çocuk" | "Bebek",
+    ucretsiz: boolean,
+    indirim: number
+  ) => {
+    if (ucretsiz) return 0;
+    if (!turObj) return 1450;
+    let taban =
+      secilenOda === "2 Kişilik"
+        ? turObj.fiyat2Li
+        : secilenOda === "3 Kişilik"
+        ? turObj.fiyat3Lu
+        : turObj.fiyat4Lu;
+    if (tip === "Bebek") {
+      taban = turObj.fiyatBebek ?? Math.round(turObj.fiyat4Lu * 0.45);
+    } else if (tip === "Çocuk") {
+      taban = turObj.fiyatCocuk ?? Math.round(turObj.fiyat4Lu * 0.75);
+    }
+    return Math.max(0, taban - Math.max(0, Number(indirim || 0)));
+  };
+
+  const otomatikFiyat = paketFiyatiHesapla(
+    aktifTur,
+    odaTipi,
+    yolcuTipi,
+    ucretsizMi,
+    indirimUsd
+  );
+
+  // Sistemde daha önce yazılmış hoca isimlerini otomatik öneri için topla
+  const kayitliHocalar = Array.from(
+    new Set(umreciler.map((u) => (u.referansHoca || "").trim()).filter(Boolean))
+  );
 
   const kayitEkle = (e?: React.FormEvent) => {
     if (e) e.preventDefault();
@@ -109,6 +154,10 @@ export default function UmreciTakip({
       telefon,
       turId: aktifTur.id,
       odaTipi,
+      yolcuTipi,
+      ucretsizMi,
+      indirimUsd: ucretsizMi ? 0 : Math.max(0, Number(indirimUsd || 0)),
+      referansHoca: referansHoca.trim(),
       pasaportNo: pasaportNo.toUpperCase(),
       pasaportTeslim: pasaportNo.trim().length > 0,
       vizeDurumu: "Başvurulmadı",
@@ -121,6 +170,9 @@ export default function UmreciTakip({
     setTcNo("");
     setTelefon("");
     setPasaportNo("");
+    setYolcuTipi("Yetişkin");
+    setUcretsizMi(false);
+    setIndirimUsd(0);
     setKayitBasariliMesaj(`${yeniIsim} başarıyla kafileye eklendi.`);
     setTimeout(() => setKayitBasariliMesaj(""), 3500);
     setTimeout(() => adRef.current?.focus(), 50);
@@ -159,13 +211,13 @@ export default function UmreciTakip({
   const duzenlemeKaydet = () => {
     if (!editForm || !editForm.adSoyad.trim()) return;
     const ilgiliTur = turlar.find((t) => t.id === Number(editForm.turId));
-    const guncelFiyat = ilgiliTur
-      ? editForm.odaTipi === "2 Kişilik"
-        ? ilgiliTur.fiyat2Li
-        : editForm.odaTipi === "3 Kişilik"
-        ? ilgiliTur.fiyat3Lu
-        : ilgiliTur.fiyat4Lu
-      : editForm.toplamTutar;
+    const guncelFiyat = paketFiyatiHesapla(
+      ilgiliTur,
+      editForm.odaTipi,
+      editForm.yolcuTipi || "Yetişkin",
+      Boolean(editForm.ucretsizMi),
+      Number(editForm.indirimUsd || 0)
+    );
 
     onUmreciGuncelle({
       ...editForm,
@@ -188,13 +240,65 @@ export default function UmreciTakip({
     setGirilenOdemeTutari("");
   };
 
+  const taksitPlaniOlustur = (yolcu: Umreci) => {
+    const kalan = Math.max(0, yolcu.toplamTutar - yolcu.odenenTutar);
+    if (kalan <= 0 || yeniTaksitSayisi < 2) return;
+
+    const taksitBasi = Math.floor(kalan / yeniTaksitSayisi);
+    const kusurat = kalan - taksitBasi * yeniTaksitSayisi;
+    const bugun = new Date();
+
+    const plan: TaksitKalemi[] = Array.from({ length: yeniTaksitSayisi }).map(
+      (_, idx) => {
+        const vade = new Date(bugun);
+        vade.setMonth(bugun.getMonth() + idx + 1);
+        return {
+          id: Date.now() + idx,
+          vadeTarihi: vade.toLocaleDateString("tr-TR"),
+          tutar: idx === 0 ? taksitBasi + kusurat : taksitBasi,
+          odendi: false,
+        };
+      }
+    );
+
+    onUmreciGuncelle({
+      ...yolcu,
+      taksitPlani: plan,
+    });
+  };
+
+  const taksitOde = (yolcu: Umreci, taksitId: number) => {
+    const plan = yolcu.taksitPlani || [];
+    const hedefTaksit = plan.find((t) => t.id === taksitId);
+    if (!hedefTaksit || hedefTaksit.odendi) return;
+
+    const guncelPlan = plan.map((t) =>
+      t.id === taksitId ? { ...t, odendi: true } : t
+    );
+
+    onUmreciGuncelle({
+      ...yolcu,
+      odenenTutar: Math.min(yolcu.toplamTutar, yolcu.odenenTutar + hedefTaksit.tutar),
+      taksitPlani: guncelPlan,
+    });
+    onOdemeEkle(yolcu.id, hedefTaksit.tutar);
+  };
+
+  const taksitPlaniniKaldir = (yolcu: Umreci) => {
+    onUmreciGuncelle({
+      ...yolcu,
+      taksitPlani: [],
+    });
+  };
+
   const filtrelenmisListe = umreciler.filter((u) => {
     const turAdi = turlar.find((t) => t.id === u.turId)?.ad || "";
     const aramaUyumu =
       u.adSoyad.toLowerCase().includes(arama.toLowerCase()) ||
       turAdi.toLowerCase().includes(arama.toLowerCase()) ||
       u.pasaportNo.toLowerCase().includes(arama.toLowerCase()) ||
-      u.tcNo.toLowerCase().includes(arama.toLowerCase());
+      u.tcNo.toLowerCase().includes(arama.toLowerCase()) ||
+      (u.referansHoca || "").toLowerCase().includes(arama.toLowerCase());
     const turUyumu = turFiltreId === "tumu" ? true : u.turId === Number(turFiltreId);
     const eksikUyumu = sadeceEksikler
       ? !u.pasaportTeslim || u.vizeDurumu !== "Onaylandı"
@@ -288,7 +392,7 @@ export default function UmreciTakip({
                 <Search className="w-4 h-4 text-stone-400 absolute left-3.5 top-3" />
                 <input
                   type="text"
-                  placeholder="İsim, TC, pasaport veya tur ara..."
+                  placeholder="İsim, TC, pasaport, hoca veya tur ara..."
                   value={arama}
                   onChange={(e) => setArama(e.target.value)}
                   className="w-full h-10 pl-9 pr-3 bg-stone-50 border border-stone-200 rounded-xl text-sm focus:outline-none focus:border-[#C59B52]"
@@ -319,7 +423,7 @@ export default function UmreciTakip({
             </label>
           </div>
 
-          {/* MOBİL KART GÖRÜNÜMÜ (SADECE TELEFONLARDA GÖRÜNÜR: md:hidden) */}
+          {/* MOBİL KART GÖRÜNÜMÜ (SADECE TELEFONLARDA: md:hidden) */}
           <div className="md:hidden space-y-3">
             {filtrelenmisListe.length === 0 ? (
               <div className="bg-white p-8 rounded-2xl border border-stone-200 text-center text-stone-400 text-sm">
@@ -329,6 +433,9 @@ export default function UmreciTakip({
               filtrelenmisListe.map((u) => {
                 const turBilgisi = turlar.find((t) => t.id === u.turId);
                 const kalan = Math.max(0, u.toplamTutar - u.odenenTutar);
+                const aktifTaksitSayisi = (u.taksitPlani || []).filter(
+                  (t) => !t.odendi
+                ).length;
 
                 return (
                   <div
@@ -337,24 +444,49 @@ export default function UmreciTakip({
                   >
                     <div className="flex items-start justify-between gap-2">
                       <div className="min-w-0">
-                        <p className="font-bold text-stone-800 text-sm truncate">
-                          {u.adSoyad}
-                        </p>
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <p className="font-bold text-stone-800 text-sm truncate">
+                            {u.adSoyad}
+                          </p>
+                          {u.yolcuTipi === "Bebek" && (
+                            <span className="px-1.5 py-0.5 rounded bg-pink-50 text-pink-700 border border-pink-200 text-[10px] font-bold">
+                              Bebek
+                            </span>
+                          )}
+                          {u.yolcuTipi === "Çocuk" && (
+                            <span className="px-1.5 py-0.5 rounded bg-sky-50 text-sky-700 border border-sky-200 text-[10px] font-bold">
+                              Çocuk
+                            </span>
+                          )}
+                          {u.ucretsizMi && (
+                            <span className="px-1.5 py-0.5 rounded bg-amber-50 text-amber-800 border border-amber-200 text-[10px] font-bold">
+                              Görevli / Ücretsiz
+                            </span>
+                          )}
+                        </div>
                         <p className="text-xs text-stone-500 truncate mt-0.5">
                           {turBilgisi?.ad || "Tanımsız Tur"} • {u.odaTipi}
                         </p>
                       </div>
                       <div className="text-right shrink-0">
-                        <span className="font-bold text-xs text-stone-800 block">
-                          {u.odenenTutar} / {u.toplamTutar} $
-                        </span>
-                        <span
-                          className={`text-[11px] font-semibold ${
-                            kalan > 0 ? "text-red-600" : "text-emerald-600"
-                          }`}
-                        >
-                          {kalan > 0 ? `Kalan: ${kalan}$` : "Ödendi ✓"}
-                        </span>
+                        {u.ucretsizMi ? (
+                          <span className="text-xs font-bold text-[#9E7538]">
+                            Ücretsiz (0$)
+                          </span>
+                        ) : (
+                          <>
+                            <span className="font-bold text-xs text-stone-800 block">
+                              {u.odenenTutar} / {u.toplamTutar} $
+                            </span>
+                            <span
+                              className={`text-[11px] font-semibold ${
+                                kalan > 0 ? "text-red-600" : "text-emerald-600"
+                              }`}
+                            >
+                              {kalan > 0 ? `Kalan: ${kalan}$` : "Ödendi ✓"}
+                            </span>
+                          </>
+                        )}
                       </div>
                     </div>
 
@@ -384,48 +516,146 @@ export default function UmreciTakip({
                       >
                         Vize: {u.vizeDurumu}
                       </button>
+
+                      {aktifTaksitSayisi > 0 && (
+                        <span className="px-2 py-1 rounded-lg text-[10px] font-bold bg-amber-50 text-amber-800 border border-amber-200">
+                          {aktifTaksitSayisi} Taksit Kaldı
+                        </span>
+                      )}
                     </div>
 
                     {odemeGirilenId === u.id ? (
-                      <div className="flex items-center gap-1.5 pt-2 border-t border-stone-100">
-                        <input
-                          type="number"
-                          placeholder="+/- Tutar ($)"
-                          autoFocus
-                          value={girilenOdemeTutari}
-                          onChange={(e) => setGirilenOdemeTutari(e.target.value)}
-                          onKeyDown={(e) => {
-                            if (e.key === "Enter") odemeOnayla(u.id);
-                          }}
-                          className="flex-1 h-9 border border-[#DFB468] rounded-xl px-3 text-xs font-bold"
-                        />
-                        <button
-                          type="button"
-                          onClick={() => odemeOnayla(u.id)}
-                          className="h-9 bg-[#141416] text-[#DFB468] px-3.5 rounded-xl text-xs font-bold"
-                        >
-                          Onayla
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setOdemeGirilenId(null)}
-                          className="p-2 text-stone-400"
-                        >
-                          <X className="w-4 h-4" />
-                        </button>
+                      <div className="space-y-2 pt-2 border-t border-stone-100">
+                        <div className="flex items-center justify-between">
+                          <div className="inline-flex bg-stone-100 p-0.5 rounded-lg text-[11px]">
+                            <button
+                              type="button"
+                              onClick={() => setOdemeModu("tek-odeme")}
+                              className={`px-2.5 py-1 rounded-md font-bold ${
+                                odemeModu === "tek-odeme"
+                                  ? "bg-[#141416] text-[#DFB468]"
+                                  : "text-stone-600"
+                              }`}
+                            >
+                              Ödeme Gir
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setOdemeModu("taksit")}
+                              className={`px-2.5 py-1 rounded-md font-bold ${
+                                odemeModu === "taksit"
+                                  ? "bg-[#141416] text-[#DFB468]"
+                                  : "text-stone-600"
+                              }`}
+                            >
+                              Taksit Planı
+                            </button>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => setOdemeGirilenId(null)}
+                            className="p-1 text-stone-400"
+                          >
+                            <X className="w-4 h-4" />
+                          </button>
+                        </div>
+
+                        {odemeModu === "tek-odeme" ? (
+                          <div className="flex items-center gap-1.5">
+                            <input
+                              type="number"
+                              placeholder="+/- Tutar ($)"
+                              autoFocus
+                              value={girilenOdemeTutari}
+                              onChange={(e) => setGirilenOdemeTutari(e.target.value)}
+                              onKeyDown={(e) => {
+                                if (e.key === "Enter") odemeOnayla(u.id);
+                              }}
+                              className="flex-1 h-9 border border-[#DFB468] rounded-xl px-3 text-xs font-bold"
+                            />
+                            <button
+                              type="button"
+                              onClick={() => odemeOnayla(u.id)}
+                              className="h-9 bg-[#141416] text-[#DFB468] px-3.5 rounded-xl text-xs font-bold"
+                            >
+                              Onayla
+                            </button>
+                          </div>
+                        ) : (
+                          <div className="space-y-1.5 text-xs">
+                            {(u.taksitPlani || []).length > 0 ? (
+                              <div className="space-y-1">
+                                {(u.taksitPlani || []).map((tk, tIdx) => (
+                                  <div
+                                    key={tk.id}
+                                    className="flex items-center justify-between bg-stone-50 px-2.5 py-1.5 rounded-lg border border-stone-200"
+                                  >
+                                    <span>
+                                      {tIdx + 1}. Taksit ({tk.vadeTarihi}):{" "}
+                                      <strong>{tk.tutar}$</strong>
+                                    </span>
+                                    {tk.odendi ? (
+                                      <span className="text-emerald-600 font-bold">
+                                        Ödendi ✓
+                                      </span>
+                                    ) : (
+                                      <button
+                                        type="button"
+                                        onClick={() => taksitOde(u, tk.id)}
+                                        className="bg-[#141416] text-[#DFB468] px-2 py-0.5 rounded font-bold text-[11px]"
+                                      >
+                                        Öde
+                                      </button>
+                                    )}
+                                  </div>
+                                ))}
+                              </div>
+                            ) : (
+                              <div className="flex items-center gap-1.5">
+                                <select
+                                  value={yeniTaksitSayisi}
+                                  onChange={(e) =>
+                                    setYeniTaksitSayisi(Number(e.target.value))
+                                  }
+                                  className="h-8 border border-stone-300 rounded-lg px-2 text-xs font-bold bg-white"
+                                >
+                                  {[2, 3, 4, 5, 6].map((n) => (
+                                    <option key={n} value={n}>
+                                      {n} Taksit
+                                    </option>
+                                  ))}
+                                </select>
+                                <button
+                                  type="button"
+                                  onClick={() => taksitPlaniOlustur(u)}
+                                  className="flex-1 h-8 bg-[#141416] text-[#DFB468] rounded-lg text-xs font-bold"
+                                >
+                                  Plan Oluştur ({kalan}$)
+                                </button>
+                              </div>
+                            )}
+                          </div>
+                        )}
                       </div>
                     ) : (
                       <div className="flex items-center justify-between pt-2 border-t border-stone-100">
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setOdemeGirilenId(u.id);
-                            setGirilenOdemeTutari(kalan > 0 ? String(kalan) : "");
-                          }}
-                          className="touch-manipulation inline-flex items-center gap-1 bg-[#FBF6EC] text-[#8C662E] border border-[#E6C78A] px-3 py-1.5 rounded-xl text-xs font-semibold"
-                        >
-                          <DollarSign className="w-3.5 h-3.5" /> Ödeme Gir
-                        </button>
+                        {!u.ucretsizMi ? (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setOdemeGirilenId(u.id);
+                              setOdemeModu("tek-odeme");
+                              setGirilenOdemeTutari(kalan > 0 ? String(kalan) : "");
+                            }}
+                            className="touch-manipulation inline-flex items-center gap-1 bg-[#FBF6EC] text-[#8C662E] border border-[#E6C78A] px-3 py-1.5 rounded-xl text-xs font-semibold"
+                          >
+                            <DollarSign className="w-3.5 h-3.5" /> Ödeme / Düzelt
+                          </button>
+                        ) : (
+                          <span className="text-[11px] text-stone-400">
+                            {u.referansHoca ? `Hoca: ${u.referansHoca}` : "Ücretsiz Katılım"}
+                          </span>
+                        )}
 
                         <div className="flex items-center gap-1.5">
                           <button
@@ -481,6 +711,9 @@ export default function UmreciTakip({
                       const turBilgisi = turlar.find((t) => t.id === u.turId);
                       const kalan = Math.max(0, u.toplamTutar - u.odenenTutar);
                       const duzenleniyorMu = duzenlenenId === u.id && editForm;
+                      const aktifTaksitSayisi = (u.taksitPlani || []).filter(
+                        (t) => !t.odendi
+                      ).length;
 
                       if (duzenleniyorMu) {
                         return (
@@ -519,7 +752,7 @@ export default function UmreciTakip({
                                 />
                               </div>
                             </td>
-                            <td className="p-3 space-y-1.5 min-w-[200px]">
+                            <td className="p-3 space-y-1.5 min-w-[210px]">
                               <TurSecici
                                 turlar={turlar}
                                 seciliDeger={editForm.turId}
@@ -531,25 +764,44 @@ export default function UmreciTakip({
                                 }
                                 compact={true}
                               />
-                              <select
-                                value={editForm.odaTipi}
-                                onChange={(e) =>
-                                  setEditForm({
-                                    ...editForm,
-                                    odaTipi: e.target.value as
-                                      | "2 Kişilik"
-                                      | "3 Kişilik"
-                                      | "4 Kişilik",
-                                  })
-                                }
-                                className="w-full border border-stone-300 rounded-lg px-2 py-1 text-xs bg-white font-semibold"
-                              >
-                                <option value="2 Kişilik">2 Kişilik</option>
-                                <option value="3 Kişilik">3 Kişilik</option>
-                                <option value="4 Kişilik">4 Kişilik</option>
-                              </select>
+                              <div className="flex gap-1">
+                                <select
+                                  value={editForm.odaTipi}
+                                  onChange={(e) =>
+                                    setEditForm({
+                                      ...editForm,
+                                      odaTipi: e.target.value as
+                                        | "2 Kişilik"
+                                        | "3 Kişilik"
+                                        | "4 Kişilik",
+                                    })
+                                  }
+                                  className="w-1/2 border border-stone-300 rounded-lg px-1.5 py-1 text-xs bg-white font-semibold"
+                                >
+                                  <option value="2 Kişilik">2 Kişilik</option>
+                                  <option value="3 Kişilik">3 Kişilik</option>
+                                  <option value="4 Kişilik">4 Kişilik</option>
+                                </select>
+                                <select
+                                  value={editForm.yolcuTipi || "Yetişkin"}
+                                  onChange={(e) =>
+                                    setEditForm({
+                                      ...editForm,
+                                      yolcuTipi: e.target.value as
+                                        | "Yetişkin"
+                                        | "Çocuk"
+                                        | "Bebek",
+                                    })
+                                  }
+                                  className="w-1/2 border border-stone-300 rounded-lg px-1.5 py-1 text-xs bg-white font-semibold"
+                                >
+                                  <option value="Yetişkin">Yetişkin</option>
+                                  <option value="Çocuk">Çocuk</option>
+                                  <option value="Bebek">Bebek</option>
+                                </select>
+                              </div>
                             </td>
-                            <td className="p-3">
+                            <td className="p-3 space-y-1">
                               <input
                                 type="text"
                                 placeholder="Pasaport No"
@@ -562,26 +814,63 @@ export default function UmreciTakip({
                                 }}
                                 className="w-28 border border-stone-300 rounded-lg px-2 py-1 text-xs font-mono uppercase bg-white"
                               />
+                              <input
+                                type="text"
+                                placeholder="Hoca / Referans"
+                                value={editForm.referansHoca || ""}
+                                onChange={(e) =>
+                                  setEditForm({
+                                    ...editForm,
+                                    referansHoca: e.target.value,
+                                  })
+                                }
+                                className="w-28 border border-stone-300 rounded-lg px-2 py-1 text-[11px] bg-white block"
+                              />
                             </td>
-                            <td className="p-3 text-xs text-stone-500 whitespace-nowrap">
-                              {editForm.vizeDurumu}
+                            <td className="p-3 space-y-1 text-xs">
+                              <label className="flex items-center gap-1.5 font-semibold text-stone-700 cursor-pointer">
+                                <input
+                                  type="checkbox"
+                                  checked={Boolean(editForm.ucretsizMi)}
+                                  onChange={(e) =>
+                                    setEditForm({
+                                      ...editForm,
+                                      ucretsizMi: e.target.checked,
+                                    })
+                                  }
+                                />
+                                Ücretsiz / Görevli
+                              </label>
+                              {!editForm.ucretsizMi && (
+                                <input
+                                  type="number"
+                                  min={0}
+                                  placeholder="İndirim ($)"
+                                  value={editForm.indirimUsd || 0}
+                                  onChange={(e) =>
+                                    setEditForm({
+                                      ...editForm,
+                                      indirimUsd: Number(e.target.value),
+                                    })
+                                  }
+                                  className="w-24 border border-stone-300 rounded-lg px-2 py-0.5 text-xs bg-white"
+                                />
+                              )}
                             </td>
                             <td className="p-3">
                               <label className="block text-[10px] text-stone-500">
-                                Ödenen (Max {editForm.toplamTutar}$)
+                                Ödenen ($)
                               </label>
                               <input
                                 type="number"
                                 min={0}
-                                max={editForm.toplamTutar}
                                 value={editForm.odenenTutar}
-                                onChange={(e) => {
-                                  const val = Math.min(
-                                    editForm.toplamTutar,
-                                    Math.max(0, Number(e.target.value))
-                                  );
-                                  setEditForm({ ...editForm, odenenTutar: val });
-                                }}
+                                onChange={(e) =>
+                                  setEditForm({
+                                    ...editForm,
+                                    odenenTutar: Math.max(0, Number(e.target.value)),
+                                  })
+                                }
                                 onKeyDown={(e) => {
                                   if (e.key === "Enter") duzenlemeKaydet();
                                 }}
@@ -612,7 +901,26 @@ export default function UmreciTakip({
                       return (
                         <tr key={u.id} className="hover:bg-stone-50 transition-colors">
                           <td className="p-4 whitespace-nowrap">
-                            <div className="font-semibold text-stone-800">{u.adSoyad}</div>
+                            <div className="flex items-center gap-1.5">
+                              <span className="font-semibold text-stone-800">
+                                {u.adSoyad}
+                              </span>
+                              {u.yolcuTipi === "Bebek" && (
+                                <span className="px-1.5 py-0.5 rounded bg-pink-50 text-pink-700 border border-pink-200 text-[10px] font-bold">
+                                  Bebek
+                                </span>
+                              )}
+                              {u.yolcuTipi === "Çocuk" && (
+                                <span className="px-1.5 py-0.5 rounded bg-sky-50 text-sky-700 border border-sky-200 text-[10px] font-bold">
+                                  Çocuk
+                                </span>
+                              )}
+                              {u.ucretsizMi && (
+                                <span className="px-1.5 py-0.5 rounded bg-amber-50 text-amber-800 border border-amber-200 text-[10px] font-bold">
+                                  Görevli / Ücretsiz
+                                </span>
+                              )}
+                            </div>
                             <div className="text-xs text-stone-500 flex items-center gap-2 mt-0.5">
                               <span className="flex items-center gap-1">
                                 <Phone className="w-3 h-3" /> {u.telefon || "Tel yok"}
@@ -620,6 +928,11 @@ export default function UmreciTakip({
                               {u.tcNo && (
                                 <span className="font-mono text-stone-400">
                                   TC: {u.tcNo}
+                                </span>
+                              )}
+                              {u.referansHoca && (
+                                <span className="text-[#9E7538] font-semibold">
+                                  • {u.referansHoca}
                                 </span>
                               )}
                             </div>
@@ -633,6 +946,11 @@ export default function UmreciTakip({
                             </div>
                             <div className="text-xs text-stone-500 whitespace-nowrap">
                               {u.odaTipi} Oda
+                              {(u.indirimUsd || 0) > 0 && !u.ucretsizMi && (
+                                <span className="text-emerald-700 font-semibold ml-1.5">
+                                  (-{u.indirimUsd}$ indirim)
+                                </span>
+                              )}
                             </div>
                           </td>
                           <td className="p-4 whitespace-nowrap">
@@ -671,49 +989,148 @@ export default function UmreciTakip({
                             </button>
                           </td>
 
+                          {/* ÖDEME & GİZLİ TAKSİT PLANI (SADECE ÖDEME / DÜZELT TIKLANINCA AÇILIR) */}
                           <td className="p-4 whitespace-nowrap">
-                            {odemeGirilenId === u.id ? (
-                              <div className="flex items-center gap-1">
-                                <input
-                                  type="number"
-                                  placeholder="+/- Tutar"
-                                  autoFocus
-                                  max={kalan}
-                                  min={-u.odenenTutar}
-                                  value={girilenOdemeTutari}
-                                  onChange={(e) => {
-                                    const raw = e.target.value;
-                                    if (raw === "" || raw === "-") {
-                                      setGirilenOdemeTutari(raw);
-                                      return;
-                                    }
-                                    const val = Number(raw);
-                                    if (val > kalan) {
-                                      setGirilenOdemeTutari(String(kalan));
-                                    } else if (val < -u.odenenTutar) {
-                                      setGirilenOdemeTutari(String(-u.odenenTutar));
-                                    } else {
-                                      setGirilenOdemeTutari(raw);
-                                    }
-                                  }}
-                                  onKeyDown={(e) => {
-                                    if (e.key === "Enter") odemeOnayla(u.id);
-                                    if (e.key === "Escape") setOdemeGirilenId(null);
-                                  }}
-                                  className="w-24 border border-[#DFB468] rounded-lg px-2 py-1 text-xs font-bold"
-                                />
-                                <button
-                                  onClick={() => odemeOnayla(u.id)}
-                                  className="touch-manipulation bg-[#141416] text-[#DFB468] px-2.5 py-1 rounded-lg text-xs font-bold"
-                                >
-                                  Uygula
-                                </button>
-                                <button
-                                  onClick={() => setOdemeGirilenId(null)}
-                                  className="text-stone-400 hover:text-stone-600 p-1"
-                                >
-                                  <X className="w-3.5 h-3.5" />
-                                </button>
+                            {u.ucretsizMi ? (
+                              <span className="text-xs font-bold text-[#9E7538] bg-[#FBF6EC] px-2.5 py-1 rounded-lg border border-[#E6C78A]">
+                                Ücretsiz / Görevli (0$)
+                              </span>
+                            ) : odemeGirilenId === u.id ? (
+                              <div className="bg-stone-50 p-2.5 rounded-xl border border-[#DFB468] space-y-2 min-w-[235px]">
+                                <div className="flex items-center justify-between gap-1">
+                                  <div className="inline-flex bg-stone-200/80 p-0.5 rounded-lg text-[10px]">
+                                    <button
+                                      type="button"
+                                      onClick={() => setOdemeModu("tek-odeme")}
+                                      className={`px-2 py-0.5 rounded-md font-bold ${
+                                        odemeModu === "tek-odeme"
+                                          ? "bg-[#141416] text-[#DFB468]"
+                                          : "text-stone-600"
+                                      }`}
+                                    >
+                                      Tek Ödeme
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => setOdemeModu("taksit")}
+                                      className={`px-2 py-0.5 rounded-md font-bold ${
+                                        odemeModu === "taksit"
+                                          ? "bg-[#141416] text-[#DFB468]"
+                                          : "text-stone-600"
+                                      }`}
+                                    >
+                                      Taksit
+                                    </button>
+                                  </div>
+                                  <button
+                                    type="button"
+                                    onClick={() => setOdemeGirilenId(null)}
+                                    className="text-stone-400 hover:text-stone-700 p-0.5"
+                                  >
+                                    <X className="w-3.5 h-3.5" />
+                                  </button>
+                                </div>
+
+                                {odemeModu === "tek-odeme" ? (
+                                  <div className="flex items-center gap-1">
+                                    <input
+                                      type="number"
+                                      placeholder="+/- Tutar"
+                                      autoFocus
+                                      max={kalan}
+                                      min={-u.odenenTutar}
+                                      value={girilenOdemeTutari}
+                                      onChange={(e) => {
+                                        const raw = e.target.value;
+                                        if (raw === "" || raw === "-") {
+                                          setGirilenOdemeTutari(raw);
+                                          return;
+                                        }
+                                        const val = Number(raw);
+                                        if (val > kalan) {
+                                          setGirilenOdemeTutari(String(kalan));
+                                        } else if (val < -u.odenenTutar) {
+                                          setGirilenOdemeTutari(String(-u.odenenTutar));
+                                        } else {
+                                          setGirilenOdemeTutari(raw);
+                                        }
+                                      }}
+                                      onKeyDown={(e) => {
+                                        if (e.key === "Enter") odemeOnayla(u.id);
+                                        if (e.key === "Escape") setOdemeGirilenId(null);
+                                      }}
+                                      className="w-24 border border-stone-300 bg-white rounded-lg px-2 py-1 text-xs font-bold"
+                                    />
+                                    <button
+                                      type="button"
+                                      onClick={() => odemeOnayla(u.id)}
+                                      className="touch-manipulation bg-[#141416] text-[#DFB468] px-2.5 py-1 rounded-lg text-xs font-bold"
+                                    >
+                                      Uygula
+                                    </button>
+                                  </div>
+                                ) : (
+                                  <div className="space-y-1.5 text-[11px]">
+                                    {(u.taksitPlani || []).length > 0 ? (
+                                      <>
+                                        {(u.taksitPlani || []).map((tk, tIdx) => (
+                                          <div
+                                            key={tk.id}
+                                            className="flex items-center justify-between gap-2 bg-white px-2 py-1 rounded border border-stone-200"
+                                          >
+                                            <span>
+                                              {tIdx + 1}. ({tk.vadeTarihi}):{" "}
+                                              <strong>{tk.tutar}$</strong>
+                                            </span>
+                                            {tk.odendi ? (
+                                              <span className="text-emerald-600 font-bold">
+                                                Ödendi ✓
+                                              </span>
+                                            ) : (
+                                              <button
+                                                type="button"
+                                                onClick={() => taksitOde(u, tk.id)}
+                                                className="bg-[#141416] text-[#DFB468] px-2 py-0.5 rounded font-bold"
+                                              >
+                                                Öde
+                                              </button>
+                                            )}
+                                          </div>
+                                        ))}
+                                        <button
+                                          type="button"
+                                          onClick={() => taksitPlaniniKaldir(u)}
+                                          className="text-[10px] text-red-500 hover:underline"
+                                        >
+                                          Taksit Planını Sil
+                                        </button>
+                                      </>
+                                    ) : (
+                                      <div className="flex items-center gap-1">
+                                        <select
+                                          value={yeniTaksitSayisi}
+                                          onChange={(e) =>
+                                            setYeniTaksitSayisi(Number(e.target.value))
+                                          }
+                                          className="h-7 border border-stone-300 rounded px-1.5 bg-white font-bold"
+                                        >
+                                          {[2, 3, 4, 5, 6].map((n) => (
+                                            <option key={n} value={n}>
+                                              {n} Taksit
+                                            </option>
+                                          ))}
+                                        </select>
+                                        <button
+                                          type="button"
+                                          onClick={() => taksitPlaniOlustur(u)}
+                                          className="h-7 bg-[#141416] text-[#DFB468] px-2.5 rounded font-bold"
+                                        >
+                                          Böl ({kalan}$)
+                                        </button>
+                                      </div>
+                                    )}
+                                  </div>
+                                )}
                               </div>
                             ) : (
                               <div className="space-y-1">
@@ -724,15 +1141,16 @@ export default function UmreciTakip({
                                   <button
                                     onClick={() => {
                                       setOdemeGirilenId(u.id);
+                                      setOdemeModu("tek-odeme");
                                       setGirilenOdemeTutari(kalan > 0 ? String(kalan) : "");
                                     }}
-                                    title="Ödeme eklemek için pozitif, düşürmek için eksi (-) değer girin"
+                                    title="Ödeme eklemek, düzeltmek veya taksit planı görmek için tıklayın"
                                     className="touch-manipulation inline-flex items-center gap-0.5 bg-[#FBF6EC] hover:bg-[#DFB468] text-[#8C662E] hover:text-[#111113] border border-[#E6C78A] px-2 py-0.5 rounded text-[11px] font-semibold transition"
                                   >
                                     <DollarSign className="w-3 h-3" /> Ödeme / Düzelt
                                   </button>
                                 </div>
-                                <div className="text-[11px]">
+                                <div className="flex items-center gap-2 text-[11px]">
                                   {kalan > 0 ? (
                                     <span className="text-red-600 font-medium">
                                       Kalan: {kalan} $
@@ -740,6 +1158,12 @@ export default function UmreciTakip({
                                   ) : (
                                     <span className="text-emerald-600 font-semibold">
                                       ✓ Tamamı Ödendi
+                                    </span>
+                                  )}
+                                  {aktifTaksitSayisi > 0 && (
+                                    <span className="inline-flex items-center gap-0.5 text-amber-700 font-semibold">
+                                      <CalendarClock className="w-3 h-3" />{" "}
+                                      {aktifTaksitSayisi} Taksit
                                     </span>
                                   )}
                                 </div>
@@ -794,7 +1218,9 @@ export default function UmreciTakip({
             </div>
             <div className="bg-[#141416] text-[#DFB468] px-4 py-2 rounded-xl text-xs font-bold flex items-center gap-2">
               <CreditCard className="w-4 h-4" />
-              Hesaplanan Paket Tutarı: {otomatikFiyat} $
+              {ucretsizMi
+                ? "Ücretsiz / Görevli Katılım: 0 $"
+                : `Hesaplanan Paket Tutarı: ${otomatikFiyat} $`}
             </div>
           </div>
 
@@ -924,6 +1350,98 @@ export default function UmreciTakip({
                   );
                 })}
               </div>
+            </div>
+
+            {/* GÖZ YORMAYAN AÇILIR ÖZEL DURUM SEÇENEKLERİ (ÇOCUK/BEBEK, İNDİRİM, ÜCRETSİZ, HOCA) */}
+            <div className="pt-1">
+              <button
+                type="button"
+                onClick={() => setOzelSeceneklerAcik((p) => !p)}
+                className="touch-manipulation inline-flex items-center gap-1.5 text-xs font-semibold text-[#9E7538] hover:underline"
+              >
+                <Tag className="w-3.5 h-3.5" />
+                + Çocuk / Bebek, Özel İndirim, Ücretsiz veya Hoca Referansı Ekle
+                {ozelSeceneklerAcik ? (
+                  <ChevronUp className="w-3.5 h-3.5" />
+                ) : (
+                  <ChevronDown className="w-3.5 h-3.5" />
+                )}
+              </button>
+
+              {ozelSeceneklerAcik && (
+                <div className="mt-3 p-4 rounded-2xl bg-stone-50 border border-stone-200 space-y-4">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div>
+                      <label className="block text-xs font-semibold text-stone-600 mb-1.5">
+                        Yolcu Yaş Kategorisi
+                      </label>
+                      <div className="grid grid-cols-3 gap-1.5">
+                        {(["Yetişkin", "Çocuk", "Bebek"] as const).map((tip) => (
+                          <button
+                            key={tip}
+                            type="button"
+                            onClick={() => setYolcuTipi(tip)}
+                            className={`touch-manipulation py-2 px-2 rounded-xl text-xs font-bold border transition ${
+                              yolcuTipi === tip
+                                ? "bg-[#141416] text-[#DFB468] border-[#141416]"
+                                : "bg-white text-stone-600 border-stone-200 hover:bg-stone-100"
+                            }`}
+                          >
+                            {tip}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+
+                    <div>
+                      <label className="block text-xs font-semibold text-stone-600 mb-1.5">
+                        Kafile Hocası / Referans (İsteğe Bağlı)
+                      </label>
+                      <input
+                        type="text"
+                        list="hoca-listesi"
+                        placeholder="Örn: Ahmet Hoca"
+                        value={referansHoca}
+                        onChange={(e) => setReferansHoca(e.target.value)}
+                        className="w-full h-10 border border-stone-300 rounded-xl px-3 bg-white text-xs font-semibold"
+                      />
+                      <datalist id="hoca-listesi">
+                        {kayitliHocalar.map((h) => (
+                          <option key={h} value={h} />
+                        ))}
+                      </datalist>
+                    </div>
+                  </div>
+
+                  <div className="flex flex-wrap items-center justify-between gap-4 pt-2 border-t border-stone-200/80">
+                    <label className="touch-manipulation flex items-center gap-2 text-xs font-bold text-stone-800 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={ucretsizMi}
+                        onChange={(e) => setUcretsizMi(e.target.checked)}
+                        className="w-4 h-4 accent-[#141416]"
+                      />
+                      Ücretsiz / Kafile Görevlisi Katılımı (0 $ Borç)
+                    </label>
+
+                    {!ucretsizMi && (
+                      <div className="flex items-center gap-2">
+                        <span className="text-xs font-semibold text-stone-600">
+                          Özel İndirim ($):
+                        </span>
+                        <input
+                          type="number"
+                          min={0}
+                          placeholder="0"
+                          value={indirimUsd || ""}
+                          onChange={(e) => setIndirimUsd(Number(e.target.value) || 0)}
+                          className="w-28 h-9 border border-stone-300 rounded-xl px-3 bg-white text-xs font-bold"
+                        />
+                      </div>
+                    )}
+                  </div>
+                </div>
+              )}
             </div>
           </div>
 
