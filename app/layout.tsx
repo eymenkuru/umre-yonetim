@@ -1,22 +1,26 @@
 import type { Metadata, Viewport } from "next";
+import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
 
+const geistSans = Geist({
+  variable: "--font-geist-sans",
+  subsets: ["latin"],
+});
+
+const geistMono = Geist_Mono({
+  variable: "--font-geist-mono",
+  subsets: ["latin"],
+});
+
 export const metadata: Metadata = {
-  title: "Nurusiyah Turizm | Operasyon & Kafile Yönetimi",
-  description: "Nurusiyah Turizm Umre ve Kafile Yönetim Sistemi",
-  manifest: "/manifest.json",
-  appleWebApp: {
-    capable: true,
-    statusBarStyle: "black-translucent",
-    title: "Nurusiyah",
-  },
+  title: "NS Panel • Kafile ve Operasyon Yönetimi",
+  description: "Nurusiyah Turizm Umre Kafile, Evrak, Odalama ve Kasa Yönetim Paneli",
 };
 
 export const viewport: Viewport = {
-  themeColor: "#141416",
   width: "device-width",
   initialScale: 1,
-  maximumScale: 1,
+  viewportFit: "cover",
 };
 
 export default function RootLayout({
@@ -26,7 +30,9 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="tr" suppressHydrationWarning>
-      <body className="antialiased bg-[#F7F6F2] text-stone-900">
+      <body
+        className={`${geistSans.variable} ${geistMono.variable} antialiased`}
+      >
         {children}
       </body>
     </html>

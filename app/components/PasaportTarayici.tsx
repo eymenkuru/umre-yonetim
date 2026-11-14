@@ -16,6 +16,7 @@ import {
 } from "lucide-react";
 import Tesseract from "tesseract.js";
 import { TurPaketi, Umreci } from "./TurHesaplayici";
+import TurSecici from "./TurSecici";
 
 export interface TarananKisi {
   geciciId: number;
@@ -58,12 +59,10 @@ export default function PasaportTarayici({
   const aktifHedefTurId = Number(varsayilanTurId ?? seciliTurId);
   const mevcutTurYolculari = umreciler.filter((u) => u.turId === aktifHedefTurId);
 
-  // SOYADINA GÖRE AİLE SAYISINI HESAPLAYIP EN UYGUN ODA TİPLERİNİ (4'lü, 3'lü, 2'li) DAĞITAN MOTOR
   const soyadinaGoreOdaAta = (liste: TarananKisi[]): TarananKisi[] => {
     const soyadGruplari: Record<string, number[]> = {};
 
     liste.forEach((kisi, idx) => {
-      // Mevcut bir kayda bağlanmışsa onun oda tipini bozma
       if (kisi.eslesenUmreciId !== "") return;
 
       const parcalar = kisi.adSoyad.trim().toUpperCase().split(/\s+/);
@@ -87,13 +86,10 @@ export default function PasaportTarayici({
       } else if (toplam === 4) {
         dagilim.push("4 Kişilik", "4 Kişilik", "4 Kişilik", "4 Kişilik");
       } else if (toplam === 5) {
-        // 5 kişi -> 3 kişilik + 2 kişilik
         dagilim.push("3 Kişilik", "3 Kişilik", "3 Kişilik", "2 Kişilik", "2 Kişilik");
       } else if (toplam === 6) {
-        // 6 kişi -> 3 kişilik + 3 kişilik
         dagilim.push("3 Kişilik", "3 Kişilik", "3 Kişilik", "3 Kişilik", "3 Kişilik", "3 Kişilik");
       } else if (toplam === 7) {
-        // 7 kişi -> 4 kişilik + 3 kişilik
         dagilim.push(
           "4 Kişilik",
           "4 Kişilik",
@@ -104,7 +100,6 @@ export default function PasaportTarayici({
           "3 Kişilik"
         );
       } else {
-        // 8 ve üzeri kişiler için 4'lü bloklar halinde böl, kalan küsürata göre tamamla
         let kalan = toplam;
         while (kalan > 0) {
           if (kalan === 5) {
@@ -516,7 +511,6 @@ export default function PasaportTarayici({
       }
     }
 
-    // Tüm pasaportlar tarandıktan sonra soyadlarına bakarak 4'lü, 3+2'li, 3'lü oda tiplerini otomatik ata
     setTaslakListe((prev) => soyadinaGoreOdaAta([...prev, ...yeniTarananlar]));
     setTaraniyor(false);
     setIlerleme("");
@@ -557,7 +551,6 @@ export default function PasaportTarayici({
         return guncel;
       });
 
-      // Kullanıcı isim/soyisim düzeltmesi yaptıysa oda tiplerini güncel soyadına göre yeniden hesapla
       if (alan === "adSoyad") {
         return soyadinaGoreOdaAta(guncellenen);
       }
@@ -613,7 +606,7 @@ export default function PasaportTarayici({
   };
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-4 animate-ns-enter">
       {buyukGorselUrl && (
         <div
           onClick={() => setBuyukGorselUrl(null)}
@@ -621,7 +614,7 @@ export default function PasaportTarayici({
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="relative max-w-3xl w-full bg-[#141416] p-3 rounded-2xl border border-[#DFB468] shadow-2xl"
+            className="animate-ns-pop relative max-w-3xl w-full bg-[#141416] p-3 rounded-2xl border border-[#DFB468] shadow-2xl"
           >
             <button
               onClick={() => setBuyukGorselUrl(null)}
@@ -653,7 +646,7 @@ export default function PasaportTarayici({
           </div>
         </div>
 
-        <label className="cursor-pointer inline-flex items-center justify-center gap-2 bg-gradient-to-r from-[#DFB468] to-[#C59B52] hover:from-[#E7C27D] hover:to-[#CFA65E] text-[#111113] font-bold px-5 py-3 rounded-xl text-xs transition shrink-0 shadow-sm">
+        <label className="touch-manipulation cursor-pointer inline-flex items-center justify-center gap-2 bg-gradient-to-r from-[#DFB468] to-[#C59B52] hover:from-[#E7C27D] hover:to-[#CFA65E] text-[#111113] font-bold px-5 py-3 rounded-xl text-xs transition shrink-0 shadow-sm">
           {taraniyor ? (
             <>
               <Loader2 className="w-4 h-4 animate-spin" /> {ilerleme}
@@ -675,7 +668,7 @@ export default function PasaportTarayici({
       </div>
 
       {taslakListe.length > 0 && (
-        <div className="bg-white p-5 rounded-2xl border-2 border-[#DFB468] shadow-md space-y-4">
+        <div className="animate-ns-pop bg-white p-5 rounded-2xl border-2 border-[#DFB468] shadow-md space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-3 border-b border-stone-200 pb-3">
             <h3 className="font-bold text-stone-800 flex items-center gap-2 text-sm">
               <Users className="w-4 h-4 text-[#B88B4A]" /> Taranan Pasaportlar (
@@ -683,19 +676,15 @@ export default function PasaportTarayici({
             </h3>
 
             {!varsayilanTurId && (
-              <div className="flex items-center gap-2">
-                <span className="text-xs text-stone-500 font-medium">Hedef Tur:</span>
-                <select
-                  value={seciliTurId}
-                  onChange={(e) => setSeciliTurId(Number(e.target.value))}
-                  className="border border-stone-300 rounded-xl px-3 py-1.5 text-xs font-semibold bg-stone-50"
-                >
-                  {turlar.map((t) => (
-                    <option key={t.id} value={t.id}>
-                      {t.ad}
-                    </option>
-                  ))}
-                </select>
+              <div className="flex items-center gap-2 min-w-[260px]">
+                <span className="text-xs text-stone-500 font-medium shrink-0">Hedef Tur:</span>
+                <TurSecici
+                  turlar={turlar}
+                  umreciler={umreciler}
+                  seciliDeger={seciliTurId}
+                  onDegistir={(val) => setSeciliTurId(Number(val))}
+                  compact={true}
+                />
               </div>
             )}
           </div>
@@ -728,7 +717,7 @@ export default function PasaportTarayici({
                       type="button"
                       onClick={() => onizlemeDondur(kisi.geciciId, kisi.gorselUrl)}
                       title="Fotoğrafı 90° Döndür"
-                      className="p-2 rounded-lg bg-white border border-stone-300 hover:bg-stone-100 text-stone-600 transition"
+                      className="touch-manipulation p-2 rounded-lg bg-white border border-stone-300 hover:bg-stone-100 text-stone-600 transition"
                     >
                       <RotateCw className="w-4 h-4" />
                     </button>
@@ -881,7 +870,7 @@ export default function PasaportTarayici({
                         <button
                           type="button"
                           onClick={() => taslakSil(kisi.geciciId)}
-                          className="inline-flex items-center gap-1 text-xs text-red-600 hover:bg-red-50 px-3 py-1.5 rounded-lg border border-red-200 transition"
+                          className="touch-manipulation inline-flex items-center gap-1 text-xs text-red-600 hover:bg-red-50 px-3 py-1.5 rounded-lg border border-red-200 transition"
                         >
                           <Trash2 className="w-3.5 h-3.5" /> Listeden Çıkar
                         </button>
@@ -897,7 +886,7 @@ export default function PasaportTarayici({
             <button
               type="button"
               onClick={tumunuKafileyeKaydet}
-              className="bg-[#141416] hover:bg-zinc-800 text-[#DFB468] font-bold px-6 py-3 rounded-xl text-sm transition shadow-sm"
+              className="touch-manipulation bg-[#141416] hover:bg-zinc-800 text-[#DFB468] font-bold px-6 py-3 rounded-xl text-sm transition shadow-sm"
             >
               ✓ {taslakListe.length} Pasaport İşlemini Onayla ve Kaydet
             </button>

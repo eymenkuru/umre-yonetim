@@ -86,7 +86,15 @@ async function createWindow() {
     }
   });
 
+  // İç bağlantılara ve yazdırma/indirme pencerelerine izin ver, harici linkleri tarayıcıda aç
   mainWindow.webContents.setWindowOpenHandler(({ url }) => {
+    if (
+      url.startsWith("http://127.0.0.1") ||
+      url.startsWith("about:") ||
+      url.startsWith("blob:")
+    ) {
+      return { action: "allow" };
+    }
     shell.openExternal(url);
     return { action: "deny" };
   });

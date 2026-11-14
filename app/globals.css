@@ -1,6 +1,378 @@
 @import "tailwindcss";
 
-body {
-  background-color: #f7f6f2;
-  color: #1c1917;
+:root {
+  --ns-accent: #dfb468;
+  --ns-accent-dark: #c59b52;
+  --ns-accent-text: #9e7538;
+  --ns-accent-fg: #111113;
+  --ns-accent-soft: rgba(223, 180, 104, 0.14);
+  --ns-bg-light: #f7f6f2;
+  --ns-bg-dark: #0e0e10;
+  --ns-card-dark: #16161a;
+}
+
+/* ZÜMRÜT VAHA (TOK VE ASİL YEŞİL) */
+.ns-accent-emerald {
+  --ns-accent: #2a9d7c;
+  --ns-accent-dark: #1f7a60;
+  --ns-accent-text: #1b6b54;
+  --ns-accent-fg: #ffffff;
+  --ns-accent-soft: rgba(42, 157, 124, 0.12);
+  --ns-bg-light: #f3f7f5;
+  --ns-bg-dark: #0b100e;
+  --ns-card-dark: #121a17;
+}
+
+/* GECE MAVİSİ (AĞIRBAŞLI KABE LACİVERDİ) */
+.ns-accent-sapphire {
+  --ns-accent: #4b7ea8;
+  --ns-accent-dark: #376287;
+  --ns-accent-text: #2f577a;
+  --ns-accent-fg: #ffffff;
+  --ns-accent-soft: rgba(75, 126, 168, 0.13);
+  --ns-bg-light: #f3f6f9;
+  --ns-bg-dark: #0b0e13;
+  --ns-card-dark: #121720;
+}
+
+/* HİCAZ BRONZU (SICAK KOYU BAKIR / TOPRAK) */
+.ns-accent-copper {
+  --ns-accent: #c27849;
+  --ns-accent-dark: #9e5c33;
+  --ns-accent-text: #94522a;
+  --ns-accent-fg: #ffffff;
+  --ns-accent-soft: rgba(194, 120, 73, 0.13);
+  --ns-bg-light: #f8f5f2;
+  --ns-bg-dark: #110e0c;
+  --ns-card-dark: #191411;
+}
+
+@keyframes nsPageEnter {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes nsPopIn {
+  from {
+    opacity: 0;
+    transform: translateY(-6px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes nsToastSlide {
+  from {
+    opacity: 0;
+    transform: translateY(16px) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes nsSplashLogo {
+  0% {
+    opacity: 0;
+    transform: scale(0.88);
+    filter: blur(4px);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.02);
+    filter: blur(0);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+    filter: blur(0);
+  }
+}
+
+.animate-ns-enter {
+  animation: nsPageEnter 0.24s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.animate-ns-pop {
+  animation: nsPopIn 0.18s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.animate-ns-toast {
+  animation: nsToastSlide 0.25s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.animate-ns-splash-logo {
+  animation: nsSplashLogo 0.8s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.ns-no-anim .animate-ns-enter,
+.ns-no-anim .animate-ns-pop,
+.ns-no-anim .animate-ns-toast {
+  animation: none !important;
+}
+
+button:not(:disabled):active {
+  transform: scale(0.97);
+}
+
+/* KOMPAKT YOĞUNLUK MODU (TÜM KART, TABLO VE BOŞLUKLARI GERÇEKTEN SIKILAŞTIRIR) */
+.ns-compact table th,
+.ns-compact table td {
+  padding-top: 0.45rem !important;
+  padding-bottom: 0.45rem !important;
+  padding-left: 0.75rem !important;
+  padding-right: 0.75rem !important;
+}
+
+.ns-compact .p-6 {
+  padding: 1rem !important;
+}
+
+.ns-compact .p-5 {
+  padding: 0.875rem !important;
+}
+
+.ns-compact .space-y-6 > :not([hidden]) ~ :not([hidden]) {
+  margin-top: 1rem !important;
+}
+
+/* SAYFA ZEMİNİ PALETE GÖRE OTOMATİK UYUM SAĞLAR */
+.ns-root-bg {
+  background-color: var(--ns-bg-light) !important;
+}
+
+.ns-dark.ns-root-bg {
+  background-color: var(--ns-bg-dark) !important;
+}
+
+/* CIRTLAK GELİR / GİDER RENKLERİNİ DAHA ASİL VE YUMUŞAK TONLARA ÇEK */
+.text-emerald-700,
+.text-emerald-600 {
+  color: #1f6e50 !important;
+}
+
+.bg-emerald-50 {
+  background-color: rgba(31, 110, 80, 0.09) !important;
+}
+
+.border-emerald-200 {
+  border-color: rgba(31, 110, 80, 0.25) !important;
+}
+
+.text-red-700,
+.text-red-600 {
+  color: #a63a3d !important;
+}
+
+.bg-red-50 {
+  background-color: rgba(166, 58, 61, 0.09) !important;
+}
+
+.border-red-200 {
+  border-color: rgba(166, 58, 61, 0.25) !important;
+}
+
+/* DİNAMİK VURGU RENGİ UYGULAYICI */
+.ns-accent-emerald [class*="text-[#DFB468]"],
+.ns-accent-emerald [class*="text-[#E5BE76]"],
+.ns-accent-sapphire [class*="text-[#DFB468]"],
+.ns-accent-sapphire [class*="text-[#E5BE76]"],
+.ns-accent-copper [class*="text-[#DFB468]"],
+.ns-accent-copper [class*="text-[#E5BE76]"] {
+  color: var(--ns-accent) !important;
+}
+
+.ns-accent-emerald [class*="text-[#9E7538]"],
+.ns-accent-emerald [class*="text-[#8C662E]"],
+.ns-accent-emerald [class*="text-[#B88B4A]"],
+.ns-accent-emerald [class*="text-[#5E431B]"],
+.ns-accent-sapphire [class*="text-[#9E7538]"],
+.ns-accent-sapphire [class*="text-[#8C662E]"],
+.ns-accent-sapphire [class*="text-[#B88B4A]"],
+.ns-accent-sapphire [class*="text-[#5E431B]"],
+.ns-accent-copper [class*="text-[#9E7538]"],
+.ns-accent-copper [class*="text-[#8C662E]"],
+.ns-accent-copper [class*="text-[#B88B4A]"],
+.ns-accent-copper [class*="text-[#5E431B]"] {
+  color: var(--ns-accent-text) !important;
+}
+
+.ns-accent-emerald [class*="bg-[#DFB468]"],
+.ns-accent-sapphire [class*="bg-[#DFB468]"],
+.ns-accent-copper [class*="bg-[#DFB468]"] {
+  background-color: var(--ns-accent) !important;
+  color: var(--ns-accent-fg) !important;
+}
+
+.ns-accent-emerald [class*="hover:bg-[#DFB468]"]:hover,
+.ns-accent-emerald [class*="hover:bg-[#C59B52]"]:hover,
+.ns-accent-sapphire [class*="hover:bg-[#DFB468]"]:hover,
+.ns-accent-sapphire [class*="hover:bg-[#C59B52]"]:hover,
+.ns-accent-copper [class*="hover:bg-[#DFB468]"]:hover,
+.ns-accent-copper [class*="hover:bg-[#C59B52]"]:hover {
+  background-color: var(--ns-accent-dark) !important;
+  color: var(--ns-accent-fg) !important;
+}
+
+.ns-accent-emerald [class*="from-[#DFB468]"],
+.ns-accent-sapphire [class*="from-[#DFB468]"],
+.ns-accent-copper [class*="from-[#DFB468]"] {
+  background-image: linear-gradient(
+    to right,
+    var(--ns-accent),
+    var(--ns-accent-dark)
+  ) !important;
+  color: var(--ns-accent-fg) !important;
+}
+
+.ns-accent-emerald [class*="border-[#DFB468]"],
+.ns-accent-emerald [class*="border-[#E6C78A]"],
+.ns-accent-emerald [class*="border-[#C59B52]"],
+.ns-accent-sapphire [class*="border-[#DFB468]"],
+.ns-accent-sapphire [class*="border-[#E6C78A]"],
+.ns-accent-sapphire [class*="border-[#C59B52]"],
+.ns-accent-copper [class*="border-[#DFB468]"],
+.ns-accent-copper [class*="border-[#E6C78A]"],
+.ns-accent-copper [class*="border-[#C59B52]"] {
+  border-color: var(--ns-accent) !important;
+}
+
+.ns-accent-emerald [class*="hover:border-[#DFB468]"]:hover,
+.ns-accent-emerald [class*="hover:border-[#C59B52]"]:hover,
+.ns-accent-emerald [class*="focus:border-[#DFB468]"]:focus,
+.ns-accent-emerald [class*="focus:border-[#C59B52]"]:focus,
+.ns-accent-sapphire [class*="hover:border-[#DFB468]"]:hover,
+.ns-accent-sapphire [class*="hover:border-[#C59B52]"]:hover,
+.ns-accent-sapphire [class*="focus:border-[#DFB468]"]:focus,
+.ns-accent-sapphire [class*="focus:border-[#C59B52]"]:focus,
+.ns-accent-copper [class*="hover:border-[#DFB468]"]:hover,
+.ns-accent-copper [class*="hover:border-[#C59B52]"]:hover,
+.ns-accent-copper [class*="focus:border-[#DFB468]"]:focus,
+.ns-accent-copper [class*="focus:border-[#C59B52]"]:focus {
+  border-color: var(--ns-accent) !important;
+}
+
+.ns-accent-emerald [class*="ring-[#DFB468]"],
+.ns-accent-sapphire [class*="ring-[#DFB468]"],
+.ns-accent-copper [class*="ring-[#DFB468]"] {
+  --tw-ring-color: var(--ns-accent-soft) !important;
+}
+
+.ns-accent-emerald [class*="bg-[#FBF6EC]"],
+.ns-accent-sapphire [class*="bg-[#FBF6EC]"],
+.ns-accent-copper [class*="bg-[#FBF6EC]"] {
+  background-color: var(--ns-accent-soft) !important;
+}
+
+/* GELİŞMİŞ YÜKSEK KONTRASTLI KOYU TEMA */
+.ns-dark .bg-white {
+  background-color: var(--ns-card-dark) !important;
+  color: #f4f3ef !important;
+}
+
+.ns-dark .bg-stone-50,
+.ns-dark [class*="bg-stone-50/"] {
+  background-color: #1d1d22 !important;
+  color: #e4e2dc !important;
+}
+
+.ns-dark .bg-stone-100,
+.ns-dark [class*="bg-stone-100/"] {
+  background-color: #24242b !important;
+  color: #ebe9e4 !important;
+}
+
+.ns-dark .bg-stone-200,
+.ns-dark [class*="bg-stone-200/"] {
+  background-color: #2c2c35 !important;
+}
+
+.ns-dark [class*="bg-[#FBF6EC]"] {
+  background-color: var(--ns-accent-soft) !important;
+  color: #f4f3ef !important;
+}
+
+.ns-dark .bg-emerald-50 {
+  background-color: rgba(42, 157, 124, 0.16) !important;
+}
+
+.ns-dark .bg-red-50 {
+  background-color: rgba(217, 92, 95, 0.16) !important;
+}
+
+.ns-dark [class*="border-stone-"] {
+  border-color: #2b2b34 !important;
+}
+
+.ns-dark [class*="divide-stone-"] > :not([hidden]) ~ :not([hidden]) {
+  border-color: #26262f !important;
+}
+
+.ns-dark .text-stone-900,
+.ns-dark .text-stone-800 {
+  color: #f7f6f2 !important;
+}
+
+.ns-dark .text-stone-700,
+.ns-dark .text-stone-600 {
+  color: #dad7d0 !important;
+}
+
+.ns-dark .text-stone-500 {
+  color: #aba79e !important;
+}
+
+.ns-dark .text-stone-400 {
+  color: #8f8b82 !important;
+}
+
+.ns-dark [class*="text-[#5E431B]"],
+.ns-dark [class*="text-[#8C662E]"],
+.ns-dark [class*="text-[#9E7538]"] {
+  color: var(--ns-accent) !important;
+}
+
+.ns-dark .text-emerald-700,
+.ns-dark .text-emerald-600 {
+  color: #4cc39b !important;
+}
+
+.ns-dark .text-red-700,
+.ns-dark .text-red-600 {
+  color: #e27275 !important;
+}
+
+.ns-dark .text-amber-700 {
+  color: #e6b55c !important;
+}
+
+.ns-dark input:not([type="checkbox"]),
+.ns-dark select,
+.ns-dark textarea {
+  background-color: #111115 !important;
+  color: #f7f6f2 !important;
+  border-color: #34343f !important;
+}
+
+.ns-dark tr.hover\:bg-stone-50:hover,
+.ns-dark .hover\:bg-stone-50:hover,
+.ns-dark .hover\:bg-stone-100:hover {
+  background-color: #24242c !important;
+}
+
+.ns-dark .odd\:bg-white:nth-child(odd) {
+  background-color: var(--ns-card-dark) !important;
+}
+
+.ns-dark .even\:bg-stone-50\/60:nth-child(even) {
+  background-color: #1b1b20 !important;
 }

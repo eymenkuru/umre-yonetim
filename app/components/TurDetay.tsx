@@ -20,6 +20,7 @@ import {
   GripVertical,
   Plus,
   Sparkles,
+  AlertCircle,
 } from "lucide-react";
 import { TurPaketi, Umreci } from "./TurHesaplayici";
 import PasaportTarayici from "./PasaportTarayici";
@@ -74,7 +75,6 @@ export default function TurDetay({
   const [pasaportNo, setPasaportNo] = useState("");
   const [pnrKodu, setPnrKodu] = useState("");
 
-  // Uçak & PNR sekmesinde tüm kafileye tek tıkla PNR girmek için state
   const [topluPnr, setTopluPnr] = useState("");
 
   const [duzenlenenId, setDuzenlenenId] = useState<number | null>(null);
@@ -87,6 +87,7 @@ export default function TurDetay({
   const [odalarYuklendi, setOdalarYuklendi] = useState(false);
   const [suruklenenKisiId, setSuruklenenKisiId] = useState<number | null>(null);
   const [hedefOdaId, setHedefOdaId] = useState<string | null>(null);
+  const [odaUyariMesaji, setOdaUyariMesaji] = useState<string>("");
 
   const turUmrecileri = umreciler.filter((u) => u.turId === tur.id);
   const odaTipiImzasi = turUmrecileri.map((u) => `${u.id}:${u.odaTipi}`).join("|");
@@ -111,7 +112,11 @@ export default function TurDetay({
         const gecerliIdSet = new Set(guncelYolcular.map((u) => u.id));
         const temizKilitliOdalar = kilitliOdalar.map((o) => ({
           ...o,
-          uyelerIds: o.uyelerIds.filter((id) => gecerliIdSet.has(id)),
+          uyelerIds: o.uyelerIds.filter((id) => {
+            if (!gecerliIdSet.has(id)) return false;
+            const u = guncelYolcular.find((y) => y.id === id);
+            return u?.odaTipi === `${o.kapasite} Kişilik`;
+          }),
         }));
 
         const kilitliKisiIdleri = new Set(temizKilitliOdalar.flatMap((o) => o.uyelerIds));
@@ -189,33 +194,56 @@ export default function TurDetay({
   const turOdalari = odalar.filter((o) => o.turId === tur.id);
   const atanmisKisiIdleri = new Set(turOdalari.flatMap((o) => o.uyelerIds));
   const odasizKalanlar = turUmrecileri.filter((u) => !atanmisKisiIdleri.has(u.id));
+  const suruklenenYolcu =
+    suruklenenKisiId !== null
+      ? turUmrecileri.find((u) => u.id === suruklenenKisiId) || null
+      : null;
 
   const handleDragStart = (kisiId: number, kaynakOda?: OdaGrubu) => {
     if (kaynakOda?.kilitli) return;
     setSuruklenenKisiId(kisiId);
+    setOdaUyariMesaji("");
   };
 
   const handleDropToOda = (hedefOda: OdaGrubu) => {
     setHedefOdaId(null);
     if (suruklenenKisiId === null) return;
-    if (hedefOda.kilitli) return;
-    if (hedefOda.uyelerIds.includes(suruklenenKisiId)) return;
-    if (hedefOda.uyelerIds.length >= hedefOda.kapasite) return;
+    const yolcu = turUmrecileri.find((u) => u.id === suruklenenKisiId);
+    setSuruklenenKisiId(null);
 
-    const kaynakOda = turOdalari.find((o) => o.uyelerIds.includes(suruklenenKisiId));
+    if (!yolcu) return;
+    if (hedefOda.kilitli) return;
+    if (hedefOda.uyelerIds.includes(yolcu.id)) return;
+
+    // ODA TİPİ UYUMLULUK KİLİDİ
+    const beklenenOdaTipi = `${hedefOda.kapasite} Kişilik`;
+    if (yolcu.odaTipi !== beklenenOdaTipi) {
+      setOdaUyariMesaji(
+        `"${yolcu.adSoyad}" (${yolcu.odaTipi}) olarak kayıtlıdır; ${beklenenOdaTipi} odaya yerleştirilemez. Önce Kayıt & Evrak Listesi'nden Düzenle diyerek oda tipini değiştirin.`
+      );
+      setTimeout(() => setOdaUyariMesaji(""), 6000);
+      return;
+    }
+
+    if (hedefOda.uyelerIds.length >= hedefOda.kapasite) {
+      setOdaUyariMesaji(`${hedefOda.odaAdi} kapasitesi (${hedefOda.kapasite} kişi) tamamen dolu.`);
+      setTimeout(() => setOdaUyariMesaji(""), 4000);
+      return;
+    }
+
+    const kaynakOda = turOdalari.find((o) => o.uyelerIds.includes(yolcu.id));
     if (kaynakOda?.kilitli) return;
 
     const guncelOdalar = odalar.map((oda) => {
       if (oda.turId !== tur.id) return oda;
-      const temizUyeler = oda.uyelerIds.filter((id) => id !== suruklenenKisiId);
+      const temizUyeler = oda.uyelerIds.filter((id) => id !== yolcu.id);
       if (oda.id === hedefOda.id) {
-        return { ...oda, uyelerIds: [...temizUyeler, suruklenenKisiId] };
+        return { ...oda, uyelerIds: [...temizUyeler, yolcu.id] };
       }
       return { ...oda, uyelerIds: temizUyeler };
     });
 
     odalariKaydet(guncelOdalar);
-    setSuruklenenKisiId(null);
   };
 
   const handleDropToHavuz = () => {
@@ -757,7 +785,6 @@ export default function TurDetay({
         </div>
       )}
 
-      {/* 2. UÇAK & PNR LİSTESİ (DOĞRUDAN KUTUDAN DÜZENLENEBİLİR VE TOPLU PNR ATANABİLİR) */}
       {altSekme === "ucak" && (
         <div className="bg-white rounded-2xl border border-stone-200 shadow-sm overflow-hidden">
           <div className="p-4 bg-stone-50 border-b border-stone-200 flex flex-wrap items-center justify-between gap-3">
@@ -836,6 +863,22 @@ export default function TurDetay({
 
       {altSekme === "oda" && (
         <div className="space-y-6">
+          {odaUyariMesaji && (
+            <div className="bg-red-950 text-red-200 border border-red-700 p-4 rounded-2xl flex items-center justify-between gap-3 text-xs md:text-sm font-medium shadow-sm">
+              <div className="flex items-center gap-2.5">
+                <AlertCircle className="w-5 h-5 text-red-400 shrink-0" />
+                <span>{odaUyariMesaji}</span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setOdaUyariMesaji("")}
+                className="text-red-300 hover:text-white p-1"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+          )}
+
           <div
             onDragOver={(e) => e.preventDefault()}
             onDrop={handleDropToHavuz}
@@ -847,7 +890,7 @@ export default function TurDetay({
                   Odaya Yerleşmeyi Bekleyen Yolcular ({odasizKalanlar.length} Kişi)
                 </h3>
                 <p className="text-xs text-stone-500">
-                  Aynı soyadlı kişiler otomatik odalara yerleştirildi. Kalanları veya yer değiştirmek istediklerinizi sürükleyip bırakın.
+                  Her yolcu yalnızca kayıtlı olduğu oda tipine (2&apos;li, 3&apos;lü veya 4&apos;lü) yerleştirilebilir.
                 </p>
               </div>
 
@@ -864,21 +907,21 @@ export default function TurDetay({
                   onClick={() => ekstraOdaEkle(2)}
                   className="inline-flex items-center gap-1 text-xs bg-stone-100 hover:bg-stone-200 text-stone-800 px-2.5 py-1.5 rounded-lg font-medium transition"
                 >
-                  <Plus className="w-3.5 h-3.5" /> +2'li
+                  <Plus className="w-3.5 h-3.5" /> +2&apos;li
                 </button>
                 <button
                   type="button"
                   onClick={() => ekstraOdaEkle(3)}
                   className="inline-flex items-center gap-1 text-xs bg-stone-100 hover:bg-stone-200 text-stone-800 px-2.5 py-1.5 rounded-lg font-medium transition"
                 >
-                  <Plus className="w-3.5 h-3.5" /> +3'lü
+                  <Plus className="w-3.5 h-3.5" /> +3&apos;lü
                 </button>
                 <button
                   type="button"
                   onClick={() => ekstraOdaEkle(4)}
                   className="inline-flex items-center gap-1 text-xs bg-stone-100 hover:bg-stone-200 text-stone-800 px-2.5 py-1.5 rounded-lg font-medium transition"
                 >
-                  <Plus className="w-3.5 h-3.5" /> +4'lü
+                  <Plus className="w-3.5 h-3.5" /> +4&apos;lü
                 </button>
               </div>
             </div>
@@ -894,6 +937,10 @@ export default function TurDetay({
                     key={kisi.id}
                     draggable
                     onDragStart={() => handleDragStart(kisi.id)}
+                    onDragEnd={() => {
+                      setSuruklenenKisiId(null);
+                      setHedefOdaId(null);
+                    }}
                     className="cursor-grab active:cursor-grabbing select-none bg-[#141416] hover:bg-zinc-800 text-white border border-zinc-700 hover:border-[#DFB468] px-3.5 py-2.5 rounded-xl shadow-xs flex items-center gap-2 transition"
                   >
                     <GripVertical className="w-4 h-4 text-[#DFB468] shrink-0" />
@@ -919,11 +966,24 @@ export default function TurDetay({
                 const grupOdalari = turOdalari.filter((o) => o.kapasite === kapasite);
                 if (grupOdalari.length === 0) return null;
 
+                const uyumluMu =
+                  !suruklenenYolcu || suruklenenYolcu.odaTipi === `${kapasite} Kişilik`;
+
                 return (
-                  <div key={kapasite} className="space-y-3">
+                  <div
+                    key={kapasite}
+                    className={`space-y-3 transition-opacity ${
+                      !uyumluMu ? "opacity-45" : "opacity-100"
+                    }`}
+                  >
                     <h4 className="text-sm font-bold text-stone-700 flex items-center gap-2">
                       <BedDouble className="w-4 h-4 text-[#B88B4A]" /> {kapasite} Kişilik Odalar (
                       {grupOdalari.length} Oda)
+                      {!uyumluMu && (
+                        <span className="text-xs font-semibold text-red-600">
+                          (Seçili yolcu {suruklenenYolcu?.odaTipi} olduğu için buraya bırakılamaz)
+                        </span>
+                      )}
                     </h4>
 
                     <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
@@ -933,14 +993,15 @@ export default function TurDetay({
                           .filter(Boolean) as Umreci[];
                         const doluMu = odaUyeleri.length >= oda.kapasite;
                         const bosYatakSayisi = oda.kapasite - odaUyeleri.length;
-                        const uzerineSurukleniyor = hedefOdaId === oda.id && !oda.kilitli && !doluMu;
+                        const uzerineSurukleniyor =
+                          hedefOdaId === oda.id && !oda.kilitli && !doluMu && uyumluMu;
 
                         return (
                           <div
                             key={oda.id}
                             onDragOver={(e) => {
                               e.preventDefault();
-                              if (!oda.kilitli && !doluMu) setHedefOdaId(oda.id);
+                              if (!oda.kilitli && !doluMu && uyumluMu) setHedefOdaId(oda.id);
                             }}
                             onDragLeave={() => setHedefOdaId(null)}
                             onDrop={() => handleDropToOda(oda)}
@@ -993,6 +1054,10 @@ export default function TurDetay({
                                     key={uye.id}
                                     draggable={!oda.kilitli}
                                     onDragStart={() => handleDragStart(uye.id, oda)}
+                                    onDragEnd={() => {
+                                      setSuruklenenKisiId(null);
+                                      setHedefOdaId(null);
+                                    }}
                                     className={`px-3 py-2 rounded-xl border flex items-center justify-between text-xs transition ${
                                       oda.kilitli
                                         ? "bg-stone-200/70 border-stone-300 text-stone-700 cursor-not-allowed"
@@ -1024,6 +1089,8 @@ export default function TurDetay({
                                   >
                                     {oda.kilitli
                                       ? "Boş Yatak (Kilitli)"
+                                      : !uyumluMu
+                                      ? `Sadece ${oda.kapasite} Kişilik Yolcu`
                                       : "+ Buraya Yolcu Sürükleyin"}
                                   </div>
                                 ))}

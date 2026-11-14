@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import {
   UserPlus,
   Search,
@@ -17,9 +17,11 @@ import {
   ScanLine,
   CreditCard,
   BedDouble,
+  RotateCcw,
 } from "lucide-react";
 import { TurPaketi, Umreci } from "./TurHesaplayici";
 import PasaportTarayici from "./PasaportTarayici";
+import TurSecici from "./TurSecici";
 
 interface Props {
   turlar: TurPaketi[];
@@ -56,6 +58,7 @@ export default function UmreciTakip({
   const [turFiltreId, setTurFiltreId] = useState<string>("tumu");
   const [sadeceEksikler, setSadeceEksikler] = useState(varsayilanSadeceEksikler);
   const [kayitBasariliMesaj, setKayitBasariliMesaj] = useState<string>("");
+  const [silinenSonUmreci, setSilinenSonUmreci] = useState<Umreci | null>(null);
 
   useEffect(() => {
     setSadeceEksikler(varsayilanSadeceEksikler);
@@ -73,6 +76,12 @@ export default function UmreciTakip({
   );
   const [pasaportNo, setPasaportNo] = useState("");
 
+  // Klavye Enter akışı için ref'ler
+  const adRef = useRef<HTMLInputElement>(null);
+  const telRef = useRef<HTMLInputElement>(null);
+  const tcRef = useRef<HTMLInputElement>(null);
+  const pasaportRef = useRef<HTMLInputElement>(null);
+
   const [duzenlenenId, setDuzenlenenId] = useState<number | null>(null);
   const [editForm, setEditForm] = useState<Umreci | null>(null);
 
@@ -88,8 +97,8 @@ export default function UmreciTakip({
       : aktifTur.fiyat4Lu
     : 1450;
 
-  const kayitEkle = (e: React.FormEvent) => {
-    e.preventDefault();
+  const kayitEkle = (e?: React.FormEvent) => {
+    if (e) e.preventDefault();
     if (!adSoyad.trim() || !aktifTur) return;
 
     const yeniIsim = adSoyad.toUpperCase();
@@ -114,6 +123,37 @@ export default function UmreciTakip({
     setPasaportNo("");
     setKayitBasariliMesaj(`${yeniIsim} başarıyla kafileye eklendi.`);
     setTimeout(() => setKayitBasariliMesaj(""), 3500);
+    setTimeout(() => adRef.current?.focus(), 50);
+  };
+
+  const handleEnterGecis = (
+    e: React.KeyboardEvent<HTMLInputElement>,
+    sonrakiRef?: React.RefObject<HTMLInputElement | null>
+  ) => {
+    if (e.key === "Enter") {
+      e.preventDefault();
+      if (sonrakiRef?.current) {
+        sonrakiRef.current.focus();
+      } else {
+        kayitEkle();
+      }
+    }
+  };
+
+  const umreciSilVeGeriAlHazirla = (yolcu: Umreci) => {
+    setSilinenSonUmreci(yolcu);
+    onUmreciSil(yolcu.id);
+    setTimeout(() => {
+      setSilinenSonUmreci((mevcut) => (mevcut?.id === yolcu.id ? null : mevcut));
+    }, 6000);
+  };
+
+  const silineniGeriAl = () => {
+    if (!silinenSonUmreci) return;
+    onUmreciEkle(silinenSonUmreci);
+    setSilinenSonUmreci(null);
+    setKayitBasariliMesaj(`${silinenSonUmreci.adSoyad} geri yüklendi.`);
+    setTimeout(() => setKayitBasariliMesaj(""), 3000);
   };
 
   const duzenlemeKaydet = () => {
@@ -163,14 +203,45 @@ export default function UmreciTakip({
   });
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-6 animate-ns-enter">
+      {/* KÖŞE TOAST BİLDİRİMİ */}
+      {kayitBasariliMesaj && (
+        <div className="animate-ns-toast fixed bottom-24 right-4 z-50 bg-[#141416] text-emerald-300 border border-emerald-700/80 px-4 py-3 rounded-2xl shadow-2xl flex items-center gap-3 text-xs md:text-sm font-medium max-w-md">
+          <CheckCircle2 className="w-5 h-5 text-emerald-400 shrink-0" />
+          <span className="flex-1">{kayitBasariliMesaj}</span>
+          <button
+            type="button"
+            onClick={() => setAltSekme("liste")}
+            className="underline font-bold text-[#DFB468] shrink-0"
+          >
+            Listeye Git →
+          </button>
+        </div>
+      )}
+
+      {/* GERİ AL (UNDO) BİLDİRİMİ */}
+      {silinenSonUmreci && (
+        <div className="animate-ns-toast fixed bottom-24 left-4 z-50 bg-[#141416] text-stone-200 border border-[#DFB468] px-4 py-3 rounded-2xl shadow-2xl flex items-center gap-3 text-xs md:text-sm font-medium">
+          <span>
+            <strong>{silinenSonUmreci.adSoyad}</strong> silindi.
+          </span>
+          <button
+            type="button"
+            onClick={silineniGeriAl}
+            className="inline-flex items-center gap-1 bg-[#DFB468] text-[#111113] px-3 py-1 rounded-xl text-xs font-bold"
+          >
+            <RotateCcw className="w-3.5 h-3.5" /> Geri Al
+          </button>
+        </div>
+      )}
+
       {/* ÜST ODAKLI ALT-SEKME ÇUBUĞU */}
       <div className="bg-white p-2 rounded-2xl border border-stone-200 shadow-xs flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap items-center gap-1.5">
           <button
             type="button"
             onClick={() => setAltSekme("liste")}
-            className={`flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs md:text-sm font-semibold transition ${
+            className={`touch-manipulation flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs md:text-sm font-semibold transition ${
               altSekme === "liste"
                 ? "bg-[#141416] text-[#DFB468] shadow-xs"
                 : "text-stone-600 hover:bg-stone-100"
@@ -183,7 +254,7 @@ export default function UmreciTakip({
           <button
             type="button"
             onClick={() => setAltSekme("manuel-ekle")}
-            className={`flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs md:text-sm font-semibold transition ${
+            className={`touch-manipulation flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs md:text-sm font-semibold transition ${
               altSekme === "manuel-ekle"
                 ? "bg-gradient-to-r from-[#DFB468] to-[#C59B52] text-[#111113] shadow-xs"
                 : "text-stone-600 hover:bg-stone-100"
@@ -196,7 +267,7 @@ export default function UmreciTakip({
           <button
             type="button"
             onClick={() => setAltSekme("pasaport-tara")}
-            className={`flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs md:text-sm font-semibold transition ${
+            className={`touch-manipulation flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs md:text-sm font-semibold transition ${
               altSekme === "pasaport-tara"
                 ? "bg-gradient-to-r from-[#DFB468] to-[#C59B52] text-[#111113] shadow-xs"
                 : "text-stone-600 hover:bg-stone-100"
@@ -210,10 +281,10 @@ export default function UmreciTakip({
 
       {/* 1. SEKME: KAYITLI UMRECİ LİSTESİ */}
       {altSekme === "liste" && (
-        <div className="space-y-4">
+        <div key="umreci-liste" className="space-y-4 animate-ns-enter">
           <div className="bg-white p-4 rounded-2xl border border-stone-200 shadow-xs flex flex-wrap gap-3 justify-between items-center">
-            <div className="flex flex-wrap items-center gap-3 flex-1 min-w-[260px]">
-              <div className="relative flex-1 min-w-[220px] max-w-sm">
+            <div className="flex flex-wrap items-center gap-3 flex-1 min-w-[240px]">
+              <div className="relative flex-1 min-w-[180px] max-w-xs">
                 <Search className="w-4 h-4 text-stone-400 absolute left-3.5 top-3" />
                 <input
                   type="text"
@@ -224,21 +295,20 @@ export default function UmreciTakip({
                 />
               </div>
 
-              <select
-                value={turFiltreId}
-                onChange={(e) => setTurFiltreId(e.target.value)}
-                className="h-10 px-3 bg-stone-50 border border-stone-200 rounded-xl text-xs md:text-sm font-medium text-stone-700"
-              >
-                <option value="tumu">Tüm Kafileler ({umreciler.length})</option>
-                {turlar.map((t) => (
-                  <option key={t.id} value={String(t.id)}>
-                    {t.ad} ({umreciler.filter((u) => u.turId === t.id).length})
-                  </option>
-                ))}
-              </select>
+              <div className="w-full sm:w-64">
+                <TurSecici
+                  turlar={turlar}
+                  umreciler={umreciler}
+                  seciliDeger={turFiltreId}
+                  onDegistir={(val) => setTurFiltreId(val)}
+                  tumunuGoster={true}
+                  tumuEtiketi={`Tüm Kafileler (${umreciler.length})`}
+                  compact={true}
+                />
+              </div>
             </div>
 
-            <label className="flex items-center gap-2 text-xs md:text-sm font-medium text-stone-700 cursor-pointer bg-stone-50 hover:bg-stone-100 px-3.5 h-10 rounded-xl border border-stone-200 transition">
+            <label className="touch-manipulation flex items-center gap-2 text-xs md:text-sm font-medium text-stone-700 cursor-pointer bg-stone-50 hover:bg-stone-100 px-3.5 h-10 rounded-xl border border-stone-200 transition shrink-0">
               <input
                 type="checkbox"
                 checked={sadeceEksikler}
@@ -249,10 +319,147 @@ export default function UmreciTakip({
             </label>
           </div>
 
-          <div className="bg-white rounded-2xl border border-stone-200 shadow-xs overflow-hidden">
+          {/* MOBİL KART GÖRÜNÜMÜ (SADECE TELEFONLARDA GÖRÜNÜR: md:hidden) */}
+          <div className="md:hidden space-y-3">
+            {filtrelenmisListe.length === 0 ? (
+              <div className="bg-white p-8 rounded-2xl border border-stone-200 text-center text-stone-400 text-sm">
+                Bu filtreye uygun kayıtlı umreci bulunamadı.
+              </div>
+            ) : (
+              filtrelenmisListe.map((u) => {
+                const turBilgisi = turlar.find((t) => t.id === u.turId);
+                const kalan = Math.max(0, u.toplamTutar - u.odenenTutar);
+
+                return (
+                  <div
+                    key={u.id}
+                    className="bg-white p-4 rounded-2xl border border-stone-200 shadow-xs space-y-3"
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <p className="font-bold text-stone-800 text-sm truncate">
+                          {u.adSoyad}
+                        </p>
+                        <p className="text-xs text-stone-500 truncate mt-0.5">
+                          {turBilgisi?.ad || "Tanımsız Tur"} • {u.odaTipi}
+                        </p>
+                      </div>
+                      <div className="text-right shrink-0">
+                        <span className="font-bold text-xs text-stone-800 block">
+                          {u.odenenTutar} / {u.toplamTutar} $
+                        </span>
+                        <span
+                          className={`text-[11px] font-semibold ${
+                            kalan > 0 ? "text-red-600" : "text-emerald-600"
+                          }`}
+                        >
+                          {kalan > 0 ? `Kalan: ${kalan}$` : "Ödendi ✓"}
+                        </span>
+                      </div>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-1.5 pt-1">
+                      <button
+                        type="button"
+                        onClick={() => onPasaportToggle(u.id)}
+                        className={`touch-manipulation px-2.5 py-1 rounded-lg text-[11px] font-semibold border ${
+                          u.pasaportTeslim
+                            ? "bg-[#FBF6EC] text-[#8C662E] border-[#E6C78A]"
+                            : "bg-red-50 text-red-700 border-red-200"
+                        }`}
+                      >
+                        {u.pasaportTeslim
+                          ? `Pasaport ✓ ${u.pasaportNo ? `(${u.pasaportNo})` : ""}`
+                          : "Pasaport Eksik"}
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => onVizeDegistir(u.id)}
+                        className={`touch-manipulation px-2.5 py-1 rounded-lg text-[11px] font-semibold border ${
+                          u.vizeDurumu === "Onaylandı"
+                            ? "bg-[#141416] text-[#DFB468] border-[#141416]"
+                            : "bg-stone-100 text-stone-700 border-stone-200"
+                        }`}
+                      >
+                        Vize: {u.vizeDurumu}
+                      </button>
+                    </div>
+
+                    {odemeGirilenId === u.id ? (
+                      <div className="flex items-center gap-1.5 pt-2 border-t border-stone-100">
+                        <input
+                          type="number"
+                          placeholder="+/- Tutar ($)"
+                          autoFocus
+                          value={girilenOdemeTutari}
+                          onChange={(e) => setGirilenOdemeTutari(e.target.value)}
+                          onKeyDown={(e) => {
+                            if (e.key === "Enter") odemeOnayla(u.id);
+                          }}
+                          className="flex-1 h-9 border border-[#DFB468] rounded-xl px-3 text-xs font-bold"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => odemeOnayla(u.id)}
+                          className="h-9 bg-[#141416] text-[#DFB468] px-3.5 rounded-xl text-xs font-bold"
+                        >
+                          Onayla
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setOdemeGirilenId(null)}
+                          className="p-2 text-stone-400"
+                        >
+                          <X className="w-4 h-4" />
+                        </button>
+                      </div>
+                    ) : (
+                      <div className="flex items-center justify-between pt-2 border-t border-stone-100">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setOdemeGirilenId(u.id);
+                            setGirilenOdemeTutari(kalan > 0 ? String(kalan) : "");
+                          }}
+                          className="touch-manipulation inline-flex items-center gap-1 bg-[#FBF6EC] text-[#8C662E] border border-[#E6C78A] px-3 py-1.5 rounded-xl text-xs font-semibold"
+                        >
+                          <DollarSign className="w-3.5 h-3.5" /> Ödeme Gir
+                        </button>
+
+                        <div className="flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setDuzenlenenId(u.id);
+                              setEditForm({ ...u });
+                              setAltSekme("liste");
+                            }}
+                            className="touch-manipulation p-2 rounded-xl border border-stone-200 text-stone-600"
+                          >
+                            <Edit3 className="w-3.5 h-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => umreciSilVeGeriAlHazirla(u)}
+                            className="touch-manipulation p-2 rounded-xl border border-red-200 text-red-600"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                );
+              })
+            )}
+          </div>
+
+          {/* MASAÜSTÜ TABLO GÖRÜNÜMÜ (md:block) */}
+          <div className="hidden md:block bg-white rounded-2xl border border-stone-200 shadow-xs overflow-hidden">
             <div className="overflow-x-auto">
-              <table className="w-full text-left text-sm">
-                <thead className="bg-stone-100/70 border-b border-stone-200 text-stone-500 text-xs">
+              <table className="w-full min-w-[840px] text-left text-sm">
+                <thead className="bg-stone-100/70 border-b border-stone-200 text-stone-500 text-xs whitespace-nowrap">
                   <tr>
                     <th className="p-4 font-medium">Yolcu & İletişim</th>
                     <th className="p-4 font-medium">Kafile & Oda</th>
@@ -285,6 +492,9 @@ export default function UmreciTakip({
                                 onChange={(e) =>
                                   setEditForm({ ...editForm, adSoyad: e.target.value })
                                 }
+                                onKeyDown={(e) => {
+                                  if (e.key === "Enter") duzenlemeKaydet();
+                                }}
                                 className="w-full border border-stone-300 rounded-lg px-2.5 py-1 text-xs font-bold uppercase bg-white"
                               />
                               <div className="flex gap-1.5">
@@ -309,23 +519,18 @@ export default function UmreciTakip({
                                 />
                               </div>
                             </td>
-                            <td className="p-3 space-y-1.5">
-                              <select
-                                value={editForm.turId}
-                                onChange={(e) =>
+                            <td className="p-3 space-y-1.5 min-w-[200px]">
+                              <TurSecici
+                                turlar={turlar}
+                                seciliDeger={editForm.turId}
+                                onDegistir={(val) =>
                                   setEditForm({
                                     ...editForm,
-                                    turId: Number(e.target.value),
+                                    turId: Number(val),
                                   })
                                 }
-                                className="w-full border border-stone-300 rounded-lg px-2 py-1 text-xs bg-white"
-                              >
-                                {turlar.map((t) => (
-                                  <option key={t.id} value={t.id}>
-                                    {t.ad}
-                                  </option>
-                                ))}
-                              </select>
+                                compact={true}
+                              />
                               <select
                                 value={editForm.odaTipi}
                                 onChange={(e) =>
@@ -337,7 +542,7 @@ export default function UmreciTakip({
                                       | "4 Kişilik",
                                   })
                                 }
-                                className="w-full border border-stone-300 rounded-lg px-2 py-1 text-xs bg-white"
+                                className="w-full border border-stone-300 rounded-lg px-2 py-1 text-xs bg-white font-semibold"
                               >
                                 <option value="2 Kişilik">2 Kişilik</option>
                                 <option value="3 Kişilik">3 Kişilik</option>
@@ -352,10 +557,13 @@ export default function UmreciTakip({
                                 onChange={(e) =>
                                   setEditForm({ ...editForm, pasaportNo: e.target.value })
                                 }
+                                onKeyDown={(e) => {
+                                  if (e.key === "Enter") duzenlemeKaydet();
+                                }}
                                 className="w-28 border border-stone-300 rounded-lg px-2 py-1 text-xs font-mono uppercase bg-white"
                               />
                             </td>
-                            <td className="p-3 text-xs text-stone-500">
+                            <td className="p-3 text-xs text-stone-500 whitespace-nowrap">
                               {editForm.vizeDurumu}
                             </td>
                             <td className="p-3">
@@ -374,13 +582,16 @@ export default function UmreciTakip({
                                   );
                                   setEditForm({ ...editForm, odenenTutar: val });
                                 }}
+                                onKeyDown={(e) => {
+                                  if (e.key === "Enter") duzenlemeKaydet();
+                                }}
                                 className="w-24 border border-stone-300 rounded-lg px-2 py-1 text-xs font-bold bg-white"
                               />
                             </td>
                             <td className="p-3 text-right space-x-1 whitespace-nowrap">
                               <button
                                 onClick={duzenlemeKaydet}
-                                className="inline-flex items-center gap-1 bg-emerald-600 hover:bg-emerald-700 text-white px-2.5 py-1.5 rounded-lg text-xs font-semibold"
+                                className="touch-manipulation inline-flex items-center gap-1 bg-emerald-600 hover:bg-emerald-700 text-white px-2.5 py-1.5 rounded-lg text-xs font-semibold"
                               >
                                 <Check className="w-3.5 h-3.5" /> Kaydet
                               </button>
@@ -389,7 +600,7 @@ export default function UmreciTakip({
                                   setDuzenlenenId(null);
                                   setEditForm(null);
                                 }}
-                                className="inline-flex items-center bg-stone-200 hover:bg-stone-300 text-stone-700 p-1.5 rounded-lg text-xs"
+                                className="touch-manipulation inline-flex items-center bg-stone-200 hover:bg-stone-300 text-stone-700 p-1.5 rounded-lg text-xs"
                               >
                                 <X className="w-3.5 h-3.5" />
                               </button>
@@ -399,8 +610,8 @@ export default function UmreciTakip({
                       }
 
                       return (
-                        <tr key={u.id} className="hover:bg-stone-50">
-                          <td className="p-4">
+                        <tr key={u.id} className="hover:bg-stone-50 transition-colors">
+                          <td className="p-4 whitespace-nowrap">
                             <div className="font-semibold text-stone-800">{u.adSoyad}</div>
                             <div className="text-xs text-stone-500 flex items-center gap-2 mt-0.5">
                               <span className="flex items-center gap-1">
@@ -414,15 +625,20 @@ export default function UmreciTakip({
                             </div>
                           </td>
                           <td className="p-4">
-                            <div className="text-stone-700 font-medium">
+                            <div
+                              title={turBilgisi?.ad || "Tanımsız Tur"}
+                              className="text-stone-700 font-medium max-w-[210px] truncate"
+                            >
                               {turBilgisi?.ad || "Tanımsız Tur"}
                             </div>
-                            <div className="text-xs text-stone-500">{u.odaTipi} Oda</div>
+                            <div className="text-xs text-stone-500 whitespace-nowrap">
+                              {u.odaTipi} Oda
+                            </div>
                           </td>
-                          <td className="p-4">
+                          <td className="p-4 whitespace-nowrap">
                             <button
                               onClick={() => onPasaportToggle(u.id)}
-                              className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-medium transition ${
+                              className={`touch-manipulation inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-medium transition ${
                                 u.pasaportTeslim
                                   ? "bg-[#FBF6EC] text-[#8C662E] border border-[#E6C78A]"
                                   : "bg-red-50 text-red-700 border border-red-200"
@@ -440,10 +656,10 @@ export default function UmreciTakip({
                               )}
                             </button>
                           </td>
-                          <td className="p-4">
+                          <td className="p-4 whitespace-nowrap">
                             <button
                               onClick={() => onVizeDegistir(u.id)}
-                              className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-medium border transition ${
+                              className={`touch-manipulation inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-medium border transition ${
                                 u.vizeDurumu === "Onaylandı"
                                   ? "bg-[#141416] text-[#DFB468] border-[#141416]"
                                   : u.vizeDurumu === "Bekliyor"
@@ -455,7 +671,7 @@ export default function UmreciTakip({
                             </button>
                           </td>
 
-                          <td className="p-4">
+                          <td className="p-4 whitespace-nowrap">
                             {odemeGirilenId === u.id ? (
                               <div className="flex items-center gap-1">
                                 <input
@@ -480,11 +696,15 @@ export default function UmreciTakip({
                                       setGirilenOdemeTutari(raw);
                                     }
                                   }}
+                                  onKeyDown={(e) => {
+                                    if (e.key === "Enter") odemeOnayla(u.id);
+                                    if (e.key === "Escape") setOdemeGirilenId(null);
+                                  }}
                                   className="w-24 border border-[#DFB468] rounded-lg px-2 py-1 text-xs font-bold"
                                 />
                                 <button
                                   onClick={() => odemeOnayla(u.id)}
-                                  className="bg-[#141416] text-[#DFB468] px-2.5 py-1 rounded-lg text-xs font-bold"
+                                  className="touch-manipulation bg-[#141416] text-[#DFB468] px-2.5 py-1 rounded-lg text-xs font-bold"
                                 >
                                   Uygula
                                 </button>
@@ -507,7 +727,7 @@ export default function UmreciTakip({
                                       setGirilenOdemeTutari(kalan > 0 ? String(kalan) : "");
                                     }}
                                     title="Ödeme eklemek için pozitif, düşürmek için eksi (-) değer girin"
-                                    className="inline-flex items-center gap-0.5 bg-[#FBF6EC] hover:bg-[#DFB468] text-[#8C662E] hover:text-[#111113] border border-[#E6C78A] px-2 py-0.5 rounded text-[11px] font-semibold transition"
+                                    className="touch-manipulation inline-flex items-center gap-0.5 bg-[#FBF6EC] hover:bg-[#DFB468] text-[#8C662E] hover:text-[#111113] border border-[#E6C78A] px-2 py-0.5 rounded text-[11px] font-semibold transition"
                                   >
                                     <DollarSign className="w-3 h-3" /> Ödeme / Düzelt
                                   </button>
@@ -533,13 +753,13 @@ export default function UmreciTakip({
                                 setDuzenlenenId(u.id);
                                 setEditForm({ ...u });
                               }}
-                              className="inline-flex items-center gap-1 bg-white border border-stone-300 hover:bg-stone-100 text-stone-700 px-2.5 py-1.5 rounded-lg text-xs font-medium transition"
+                              className="touch-manipulation inline-flex items-center gap-1 bg-white border border-stone-300 hover:bg-stone-100 text-stone-700 px-2.5 py-1.5 rounded-lg text-xs font-medium transition"
                             >
                               <Edit3 className="w-3.5 h-3.5" /> Düzenle
                             </button>
                             <button
-                              onClick={() => onUmreciSil(u.id)}
-                              className="inline-flex items-center bg-white border border-red-200 hover:bg-red-50 text-red-600 p-1.5 rounded-lg text-xs transition"
+                              onClick={() => umreciSilVeGeriAlHazirla(u)}
+                              className="touch-manipulation inline-flex items-center bg-white border border-red-200 hover:bg-red-50 text-red-600 p-1.5 rounded-lg text-xs transition"
                             >
                               <Trash2 className="w-3.5 h-3.5" />
                             </button>
@@ -555,11 +775,12 @@ export default function UmreciTakip({
         </div>
       )}
 
-      {/* 2. SEKME: ŞIK VE FERAH TEKLİ MANUEL UMRECİ KAYDI */}
+      {/* 2. SEKME: KLAVYE (ENTER) ODAKLI HIZLI MANUEL UMRECİ KAYDI */}
       {altSekme === "manuel-ekle" && (
         <form
+          key="umreci-manuel"
           onSubmit={kayitEkle}
-          className="bg-white p-6 md:p-8 rounded-2xl border border-stone-200 shadow-xs max-w-4xl mx-auto space-y-6"
+          className="animate-ns-enter bg-white p-6 md:p-8 rounded-2xl border border-stone-200 shadow-xs max-w-4xl mx-auto space-y-6"
         >
           <div className="flex flex-wrap justify-between items-center gap-3 border-b border-stone-100 pb-4">
             <div>
@@ -567,7 +788,8 @@ export default function UmreciTakip({
                 <UserPlus className="w-5 h-5 text-[#B88B4A]" /> Yeni Umreci Kayıt Formu
               </h3>
               <p className="text-xs text-stone-500 mt-0.5">
-                Yolcunun kafile, oda ve kimlik bilgilerini girerek sisteme kaydedin.
+                Kutular arasında <strong>Enter</strong> tuşuyla hızlıca ilerleyip
+                kaydedebilirsiniz.
               </p>
             </div>
             <div className="bg-[#141416] text-[#DFB468] px-4 py-2 rounded-xl text-xs font-bold flex items-center gap-2">
@@ -576,23 +798,6 @@ export default function UmreciTakip({
             </div>
           </div>
 
-          {kayitBasariliMesaj && (
-            <div className="bg-emerald-950 text-emerald-200 border border-emerald-700 p-3.5 rounded-xl flex items-center justify-between text-xs md:text-sm font-medium">
-              <span className="flex items-center gap-2">
-                <CheckCircle2 className="w-4 h-4 text-emerald-400" />
-                {kayitBasariliMesaj}
-              </span>
-              <button
-                type="button"
-                onClick={() => setAltSekme("liste")}
-                className="underline font-bold text-emerald-300"
-              >
-                Listeye Git →
-              </button>
-            </div>
-          )}
-
-          {/* Bölüm 1: Kişisel & İletişim Bilgileri */}
           <div className="space-y-4">
             <h4 className="text-xs font-bold uppercase tracking-wider text-stone-400">
               1. Yolcu Kimlik & İletişim Bilgileri
@@ -603,10 +808,13 @@ export default function UmreciTakip({
                   Ad Soyad *
                 </label>
                 <input
+                  ref={adRef}
                   type="text"
+                  autoFocus
                   placeholder="Örn: AHMET YILMAZ"
                   value={adSoyad}
                   onChange={(e) => setAdSoyad(e.target.value)}
+                  onKeyDown={(e) => handleEnterGecis(e, telRef)}
                   className="w-full h-11 border border-stone-300 rounded-xl px-3.5 text-sm font-semibold uppercase focus:outline-none focus:border-[#C59B52]"
                   required
                 />
@@ -617,10 +825,12 @@ export default function UmreciTakip({
                   Telefon Numarası
                 </label>
                 <input
+                  ref={telRef}
                   type="text"
                   placeholder="05XX XXX XX XX (İsteğe bağlı)"
                   value={telefon}
                   onChange={(e) => setTelefon(e.target.value)}
+                  onKeyDown={(e) => handleEnterGecis(e, tcRef)}
                   className="w-full h-11 border border-stone-300 rounded-xl px-3.5 text-sm focus:outline-none focus:border-[#C59B52]"
                 />
               </div>
@@ -630,11 +840,13 @@ export default function UmreciTakip({
                   T.C. Kimlik Numarası
                 </label>
                 <input
+                  ref={tcRef}
                   type="text"
                   placeholder="11 Haneli TC No (Sonra girilebilir)"
                   maxLength={11}
                   value={tcNo}
                   onChange={(e) => setTcNo(e.target.value)}
+                  onKeyDown={(e) => handleEnterGecis(e, pasaportRef)}
                   className="w-full h-11 border border-stone-300 rounded-xl px-3.5 text-sm font-mono focus:outline-none focus:border-[#C59B52]"
                 />
               </div>
@@ -644,17 +856,18 @@ export default function UmreciTakip({
                   Pasaport Numarası
                 </label>
                 <input
+                  ref={pasaportRef}
                   type="text"
-                  placeholder="Örn: U12345678 (Sonra girilebilir)"
+                  placeholder="Örn: U12345678 (Enter ile kaydet)"
                   value={pasaportNo}
                   onChange={(e) => setPasaportNo(e.target.value)}
+                  onKeyDown={(e) => handleEnterGecis(e)}
                   className="w-full h-11 border border-stone-300 rounded-xl px-3.5 text-sm font-mono uppercase focus:outline-none focus:border-[#C59B52]"
                 />
               </div>
             </div>
           </div>
 
-          {/* Bölüm 2: Kafile ve Oda Tipi Seçimi */}
           <div className="space-y-4 pt-3 border-t border-stone-100">
             <h4 className="text-xs font-bold uppercase tracking-wider text-stone-400">
               2. Kafile & Konaklama Oda Tercihi
@@ -664,17 +877,12 @@ export default function UmreciTakip({
               <label className="block text-xs font-semibold text-stone-600 mb-1.5">
                 Dahil Olacağı Tur / Kafile
               </label>
-              <select
-                value={seciliTurId}
-                onChange={(e) => setSeciliTurId(Number(e.target.value))}
-                className="w-full h-11 border border-stone-300 rounded-xl px-3.5 text-sm font-semibold bg-stone-50"
-              >
-                {turlar.map((t) => (
-                  <option key={t.id} value={t.id}>
-                    {t.ad} ({t.baslangicTarihi})
-                  </option>
-                ))}
-              </select>
+              <TurSecici
+                turlar={turlar}
+                umreciler={umreciler}
+                seciliDeger={seciliTurId}
+                onDegistir={(val) => setSeciliTurId(Number(val))}
+              />
             </div>
 
             <div>
@@ -695,7 +903,7 @@ export default function UmreciTakip({
                       key={secenek.tip}
                       type="button"
                       onClick={() => setOdaTipi(secenek.tip)}
-                      className={`p-3.5 rounded-xl border text-left transition flex flex-col justify-between ${
+                      className={`touch-manipulation p-3.5 rounded-xl border text-left transition flex flex-col justify-between ${
                         secili
                           ? "bg-[#141416] text-[#DFB468] border-[#141416] shadow-xs"
                           : "bg-stone-50 text-stone-700 border-stone-200 hover:bg-stone-100"
@@ -723,13 +931,13 @@ export default function UmreciTakip({
             <button
               type="button"
               onClick={() => setAltSekme("liste")}
-              className="px-4 py-2.5 rounded-xl border border-stone-200 text-stone-600 hover:bg-stone-100 text-xs md:text-sm font-medium transition"
+              className="touch-manipulation px-4 py-2.5 rounded-xl border border-stone-200 text-stone-600 hover:bg-stone-100 text-xs md:text-sm font-medium transition"
             >
               Listeye Dön
             </button>
             <button
               type="submit"
-              className="bg-gradient-to-r from-[#DFB468] to-[#C59B52] hover:from-[#E7C27D] hover:to-[#CFA65E] text-[#111113] font-bold py-2.5 px-6 rounded-xl text-xs md:text-sm transition shadow-xs"
+              className="touch-manipulation bg-gradient-to-r from-[#DFB468] to-[#C59B52] hover:from-[#E7C27D] hover:to-[#CFA65E] text-[#111113] font-bold py-2.5 px-6 rounded-xl text-xs md:text-sm transition shadow-xs"
             >
               + Umreciyi Sisteme Kaydet
             </button>
