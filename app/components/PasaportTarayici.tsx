@@ -13,7 +13,6 @@ import {
   RotateCw,
   X,
   Link2,
-  Sparkles,
 } from "lucide-react";
 import Tesseract from "tesseract.js";
 import { TurPaketi, Umreci } from "./TurHesaplayici";
@@ -485,12 +484,21 @@ export default function PasaportTarayici({
         const dikeyMi = img.height > img.width;
         const denenecekAcilar = dikeyMi ? [90, 270, 0] : [0, 180, 90, 270];
 
-        let enIyiSonuc = {
+        let enIyiSonuc: {
+          adSoyad: string;
+          pasaportNo: string;
+          mrzCheckDigit: string;
+          tcNo: string;
+          yolcuTipi: "Yetişkin" | "Çocuk" | "Bebek";
+          pasaportDogrulandi: boolean;
+          tcDogrulandi: boolean;
+          basariliMi: boolean;
+        } = {
           adSoyad: "",
           pasaportNo: "",
           mrzCheckDigit: "",
           tcNo: "",
-          yolcuTipi: "Yetişkin" as const,
+          yolcuTipi: "Yetişkin",
           pasaportDogrulandi: false,
           tcDogrulandi: false,
           basariliMi: false,
@@ -692,6 +700,7 @@ export default function PasaportTarayici({
             </>
           )}
           <input
+            ref={dosyaInputRef}
             type="file"
             accept="image/*"
             multiple
