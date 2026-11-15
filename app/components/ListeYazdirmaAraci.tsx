@@ -58,7 +58,7 @@ export default function ListeYazdirmaAraci({ turlar, umreciler }: Props) {
   const [belgeBasligi, setBelgeBasligi] = useState("KAFİLE YOLCU İSİM LİSTESİ");
   const [altNot, setAltNot] = useState("");
   const [bildirim, setBildirim] = useState("");
-  const [ayarlarAcik, setAyarlarAcik] = useState<boolean>(true);
+  const [ayarlarAcik, setAyarlarAcik] = useState<boolean>(false);
 
   const [sutunlar, setSutunlar] = useState({
     siraNo: true,
@@ -145,7 +145,6 @@ export default function ListeYazdirmaAraci({ turlar, umreciler }: Props) {
     }
   };
 
-  // Logonun etrafındaki şeffaf boşlukları otomatik kırpıp net Data URL döndürür
   const logoKirpilmisBase64Getir = async (): Promise<string> => {
     return await new Promise<string>((resolve) => {
       const img = new Image();
@@ -302,12 +301,8 @@ export default function ListeYazdirmaAraci({ turlar, umreciler }: Props) {
             display: flex; justify-content: space-between; align-items: center; gap: 16px;
             border-bottom: 3px solid #141416; padding-bottom: 8px; margin-bottom: 14px;
           }
-          .brand-wrap {
-            flex-shrink: 0; display: flex; align-items: center;
-          }
-          .brand-logo {
-            height: 44px; width: auto; display: block;
-          }
+          .brand-wrap { flex-shrink: 0; display: flex; align-items: center; }
+          .brand-logo { height: 44px; width: auto; display: block; }
           .doc-info { text-align: right; font-size: 11px; color: #444; line-height: 1.5; }
           .doc-title {
             font-size: 15px; font-weight: 700; text-align: center;
@@ -415,12 +410,8 @@ export default function ListeYazdirmaAraci({ turlar, umreciler }: Props) {
             display: flex; justify-content: space-between; align-items: center; gap: 16px;
             border-bottom: 3px solid #141416; padding-bottom: 8px; margin-bottom: 16px;
           }
-          .brand-wrap {
-            flex-shrink: 0; display: flex; align-items: center;
-          }
-          .brand-logo {
-            height: 46px; width: auto; display: block;
-          }
+          .brand-wrap { flex-shrink: 0; display: flex; align-items: center; }
+          .brand-logo { height: 46px; width: auto; display: block; }
           .doc-info { text-align: right; font-size: 12px; color: #444; line-height: 1.5; }
           .doc-title {
             font-size: 16px; font-weight: 700; text-align: center;
@@ -595,32 +586,32 @@ export default function ListeYazdirmaAraci({ turlar, umreciler }: Props) {
   ];
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-4">
       {bildirim && (
-        <div className="animate-ns-toast fixed bottom-24 right-4 z-50 bg-[#141416] text-emerald-300 border border-emerald-700/80 px-4 py-3 rounded-2xl shadow-2xl flex items-center gap-2.5 text-xs md:text-sm font-medium max-w-md">
+        <div className="fixed bottom-24 right-4 z-50 bg-[#141416] text-emerald-300 border border-emerald-700/80 px-4 py-3 rounded-2xl shadow-xl flex items-center gap-2.5 text-xs md:text-sm font-medium max-w-md">
           <CheckCircle2 className="w-5 h-5 text-emerald-400 shrink-0" />
           <span>{bildirim}</span>
         </div>
       )}
 
-      {/* TEK VE DERLİ TOPLU KONTROL MERKEZİ */}
-      <div className="bg-white p-5 rounded-2xl border border-stone-200 shadow-xs space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex flex-wrap items-center gap-2 flex-1 min-w-[260px]">
-            <div className="inline-flex bg-stone-100 p-1 rounded-xl border border-stone-200/70">
+      {/* MOBİL VE MASAÜSTÜNDE TAŞMAYAN DERLİ TOPLU KONTROL KUTUSU */}
+      <div className="bg-white p-4 md:p-5 rounded-2xl border border-stone-200 shadow-xs space-y-3.5">
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+          <div className="flex flex-col sm:flex-row sm:items-center gap-2 flex-1 min-w-0">
+            <div className="inline-flex bg-stone-100 p-1 rounded-xl border border-stone-200/70 w-full sm:w-auto">
               <button
                 type="button"
                 onClick={() => {
                   setCiktiModu("yolcu-listesi");
                   setBelgeBasligi("KAFİLE YOLCU İSİM LİSTESİ");
                 }}
-                className={`touch-manipulation flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-bold transition ${
+                className={`touch-manipulation flex-1 sm:flex-initial flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg text-xs font-bold transition ${
                   ciktiModu === "yolcu-listesi"
                     ? "bg-[#141416] text-[#DFB468] shadow-xs"
                     : "text-stone-600 hover:text-stone-900"
                 }`}
               >
-                <FileText className="w-3.5 h-3.5" />
+                <FileText className="w-3.5 h-3.5 shrink-0" />
                 Yolcu Listesi
               </button>
 
@@ -633,18 +624,18 @@ export default function ListeYazdirmaAraci({ turlar, umreciler }: Props) {
                   }
                   setBelgeBasligi("OTEL ODA YERLEŞİM LİSTESİ");
                 }}
-                className={`touch-manipulation flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-bold transition ${
+                className={`touch-manipulation flex-1 sm:flex-initial flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg text-xs font-bold transition ${
                   ciktiModu === "oda-dagilimi"
                     ? "bg-[#141416] text-[#DFB468] shadow-xs"
                     : "text-stone-600 hover:text-stone-900"
                 }`}
               >
-                <BedDouble className="w-3.5 h-3.5" />
+                <BedDouble className="w-3.5 h-3.5 shrink-0" />
                 Oda Dağılımı
               </button>
             </div>
 
-            <div className="w-full sm:w-72">
+            <div className="w-full sm:w-64 min-w-0">
               <TurSecici
                 turlar={turlar}
                 umreciler={umreciler}
@@ -657,18 +648,19 @@ export default function ListeYazdirmaAraci({ turlar, umreciler }: Props) {
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2 shrink-0">
+          {/* Sağ aksiyon butonları mobilde tam genişlikte yan yana oturur, sağa taşmaz */}
+          <div className="grid grid-cols-3 sm:flex sm:flex-wrap items-center gap-2 w-full lg:w-auto">
             <button
               type="button"
               onClick={() => setAyarlarAcik((p) => !p)}
-              className="touch-manipulation inline-flex items-center gap-1.5 bg-stone-100 hover:bg-stone-200 text-stone-700 px-3 py-2.5 rounded-xl text-xs font-semibold transition"
+              className="touch-manipulation inline-flex items-center justify-center gap-1 bg-stone-100 hover:bg-stone-200 text-stone-700 px-2.5 py-2.5 rounded-xl text-xs font-semibold transition"
             >
-              <SlidersHorizontal className="w-3.5 h-3.5 text-[#9E7538]" />
-              Özelleştir
+              <SlidersHorizontal className="w-3.5 h-3.5 text-[#9E7538] shrink-0" />
+              <span className="truncate">Sütunlar</span>
               {ayarlarAcik ? (
-                <ChevronUp className="w-3.5 h-3.5" />
+                <ChevronUp className="w-3.5 h-3.5 shrink-0" />
               ) : (
-                <ChevronDown className="w-3.5 h-3.5" />
+                <ChevronDown className="w-3.5 h-3.5 shrink-0" />
               )}
             </button>
 
@@ -676,27 +668,32 @@ export default function ListeYazdirmaAraci({ turlar, umreciler }: Props) {
               <button
                 type="button"
                 onClick={excelIndir}
-                className="touch-manipulation inline-flex items-center gap-1.5 bg-emerald-700 hover:bg-emerald-800 text-white font-bold px-4 py-2.5 rounded-xl text-xs shadow-xs transition"
+                className="touch-manipulation inline-flex items-center justify-center gap-1 bg-emerald-700 hover:bg-emerald-800 text-white font-bold px-3 py-2.5 rounded-xl text-xs shadow-xs transition"
               >
-                <FileSpreadsheet className="w-4 h-4" /> Excel (.xlsx)
+                <FileSpreadsheet className="w-4 h-4 shrink-0" />
+                <span className="truncate">Excel</span>
               </button>
             )}
 
             <button
               type="button"
               onClick={pdfYazdir}
-              className="touch-manipulation inline-flex items-center gap-1.5 bg-gradient-to-r from-[#DFB468] to-[#C59B52] hover:from-[#E7C27D] hover:to-[#CFA65E] text-[#111113] font-bold px-4 py-2.5 rounded-xl text-xs shadow-xs transition"
+              className={`touch-manipulation inline-flex items-center justify-center gap-1 bg-gradient-to-r from-[#DFB468] to-[#C59B52] hover:from-[#E7C27D] hover:to-[#CFA65E] text-[#111113] font-bold px-3 py-2.5 rounded-xl text-xs shadow-xs transition ${
+                ciktiModu === "oda-dagilimi" ? "col-span-2" : ""
+              }`}
             >
-              <Printer className="w-4 h-4" />
-              {ciktiModu === "oda-dagilimi"
-                ? `Oda PDF (${seciliTurOdalari.length})`
-                : `PDF Yazdır (${kafileYolculari.length})`}
+              <Printer className="w-4 h-4 shrink-0" />
+              <span className="truncate">
+                {ciktiModu === "oda-dagilimi"
+                  ? `Oda PDF (${seciliTurOdalari.length})`
+                  : `PDF (${kafileYolculari.length})`}
+              </span>
             </button>
           </div>
         </div>
 
         {ayarlarAcik && (
-          <div className="pt-4 border-t border-stone-100 space-y-4">
+          <div className="pt-3.5 border-t border-stone-100 space-y-3.5">
             <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
               <div>
                 <label className="block text-[11px] font-semibold text-stone-500 mb-1">
@@ -731,7 +728,6 @@ export default function ListeYazdirmaAraci({ turlar, umreciler }: Props) {
                     Görünecek Sütunlar:
                   </span>
                   <div className="flex flex-wrap items-center gap-1.5">
-                    <span className="text-[11px] text-stone-400">Hızlı Şablon:</span>
                     <button
                       type="button"
                       onClick={() => hazirSablonUygula("hoca")}
@@ -788,10 +784,10 @@ export default function ListeYazdirmaAraci({ turlar, umreciler }: Props) {
 
       {/* CANLI BELGE ÖNİZLEMESİ */}
       {ciktiModu === "oda-dagilimi" ? (
-        <div className="bg-white p-5 rounded-2xl border border-stone-200 shadow-xs space-y-4">
+        <div className="bg-white p-4 md:p-5 rounded-2xl border border-stone-200 shadow-xs space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-stone-100 pb-3">
             <span className="text-xs font-bold uppercase tracking-wider text-stone-500 flex items-center gap-1.5">
-              <BedDouble className="w-4 h-4 text-[#B88B4A]" /> Oda Dağılımı Önizlemesi (
+              <BedDouble className="w-4 h-4 text-[#B88B4A]" /> Oda Dağılımı (
               {aktifTurBasligi})
             </span>
             <span className="text-xs text-stone-400">
@@ -869,14 +865,14 @@ export default function ListeYazdirmaAraci({ turlar, umreciler }: Props) {
           )}
         </div>
       ) : (
-        <div className="bg-white p-5 rounded-2xl border border-stone-200 shadow-xs space-y-3">
+        <div className="bg-white p-4 md:p-5 rounded-2xl border border-stone-200 shadow-xs space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-stone-100 pb-3">
             <span className="text-xs font-bold uppercase tracking-wider text-stone-500 flex items-center gap-1.5">
               <Users className="w-4 h-4 text-[#B88B4A]" /> Belge Önizlemesi (
               {aktifTurBasligi})
             </span>
             <span className="text-xs text-stone-400">
-              {kafileYolculari.length} Yolcu Listeleniyor
+              {kafileYolculari.length} Yolcu
             </span>
           </div>
 
