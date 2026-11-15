@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useState, useRef, useEffect } from "react";
-import { ChevronDown, Plane, Check, Calendar, Users, Search } from "lucide-react";
+import { ChevronDown, Check } from "lucide-react";
 import { TurPaketi, Umreci } from "./TurHesaplayici";
 
 interface Props {
@@ -9,224 +9,112 @@ interface Props {
   umreciler?: Umreci[];
   seciliDeger: string | number;
   onDegistir: (yeniDeger: string) => void;
+  degerTipi?: "id" | "ad";
   tumunuGoster?: boolean;
   tumuEtiketi?: string;
-  genelIsletmeGoster?: boolean;
-  genelIsletmeEtiketi?: string;
-  placeholder?: string;
   compact?: boolean;
 }
 
 export default function TurSecici({
   turlar,
-  umreciler = [],
   seciliDeger,
   onDegistir,
+  degerTipi = "id",
   tumunuGoster = false,
-  tumuEtiketi = "Tüm Turlar / Kafileler",
-  genelIsletmeGoster = false,
-  genelIsletmeEtiketi = "Genel İşletme / Tur Bağımsız",
-  placeholder = "Tur / Kafile Seçin...",
+  tumuEtiketi = "Tüm Kafileler",
   compact = false,
 }: Props) {
   const [acik, setAcik] = useState(false);
-  const [arama, setArama] = useState("");
   const kapsayiciRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     const disariTiklandi = (e: MouseEvent) => {
       if (kapsayiciRef.current && !kapsayiciRef.current.contains(e.target as Node)) {
         setAcik(false);
-        setArama("");
       }
     };
     document.addEventListener("mousedown", disariTiklandi);
     return () => document.removeEventListener("mousedown", disariTiklandi);
   }, []);
 
-  const degerStr = String(seciliDeger);
-
-  const aktifSecimEtiketi = (() => {
-    if (tumunuGoster && (degerStr === "tumu" || degerStr === "Tümü" || degerStr === "0")) {
-      return tumuEtiketi;
-    }
-    if (genelIsletmeGoster && degerStr === "Genel İşletme / Ortak") {
-      return genelIsletmeEtiketi;
-    }
-    const bulunan = turlar.find(
-      (t) => String(t.id) === degerStr || t.ad === degerStr
-    );
-    if (bulunan) {
-      return bulunan.ad;
-    }
-    return degerStr || placeholder;
-  })();
-
-  const aktifTurDetay = turlar.find(
-    (t) => String(t.id) === degerStr || t.ad === degerStr
+  const seciliTur = turlar.find((t) =>
+    degerTipi === "id"
+      ? String(t.id) === String(seciliDeger)
+      : t.ad === String(seciliDeger)
   );
 
-  const filtrelenmisTurlar = turlar.filter((t) =>
-    t.ad.toLowerCase().includes(arama.toLowerCase()) ||
-    t.baslangicTarihi.includes(arama)
-  );
-
-  const secimYap = (val: string) => {
-    onDegistir(val);
-    setAcik(false);
-    setArama("");
-  };
+  const gosterilenBaslik =
+    tumunuGoster && String(seciliDeger) === "tumu"
+      ? tumuEtiketi
+      : seciliTur
+      ? seciliTur.ad
+      : "Tur Seçiniz...";
 
   return (
     <div ref={kapsayiciRef} className="relative w-full">
       <button
         type="button"
         onClick={() => setAcik((prev) => !prev)}
-        className={`touch-manipulation w-full flex items-center justify-between gap-2.5 rounded-xl border text-left transition-all duration-150 ${
-          compact ? "h-9 px-3 text-xs" : "h-11 px-3.5 text-sm"
+        className={`touch-manipulation w-full flex items-center justify-between gap-2 rounded-xl border text-left transition ${
+          compact ? "h-9 px-3 text-xs" : "h-11 px-3.5 text-xs md:text-sm"
         } ${
           acik
-            ? "bg-white border-[#DFB468] ring-2 ring-[#DFB468]/25 shadow-sm"
-            : "bg-stone-50/90 hover:bg-white border-stone-300/90 hover:border-[#C59B52]"
+            ? "bg-white border-[#C59B52] ring-2 ring-[#DFB468]/20 text-stone-900 shadow-xs"
+            : "bg-white border-stone-200/90 hover:border-stone-300 text-stone-800 shadow-2xs"
         }`}
       >
-        <div className="flex items-center gap-2.5 min-w-0">
-          <div
-            className={`rounded-lg flex items-center justify-center shrink-0 ${
-              compact ? "w-5 h-5" : "w-6 h-6"
-            } bg-[#141416] text-[#DFB468]`}
-          >
-            <Plane className={compact ? "w-3 h-3" : "w-3.5 h-3.5"} />
-          </div>
-          <div className="truncate">
-            <span className="font-semibold text-stone-800 block truncate">
-              {aktifSecimEtiketi}
-            </span>
-          </div>
-        </div>
-
-        <div className="flex items-center gap-2 shrink-0">
-          {aktifTurDetay && !compact && (
-            <span className="hidden sm:inline-flex items-center gap-1 text-[11px] font-medium text-stone-500 bg-stone-200/60 px-2 py-0.5 rounded-md">
-              {aktifTurDetay.baslangicTarihi}
-            </span>
-          )}
-          <ChevronDown
-            className={`w-4 h-4 text-stone-500 transition-transform duration-200 ${
-              acik ? "rotate-180 text-[#9E7538]" : ""
-            }`}
-          />
-        </div>
+        <span className="font-semibold truncate">{gosterilenBaslik}</span>
+        <ChevronDown
+          className={`w-4 h-4 text-stone-400 shrink-0 transition-transform duration-200 ${
+            acik ? "rotate-180 text-[#9E7538]" : ""
+          }`}
+        />
       </button>
 
       {acik && (
-        <div className="animate-ns-pop absolute left-0 right-0 mt-1.5 z-50 min-w-[260px] rounded-2xl border border-stone-200 bg-white shadow-2xl overflow-hidden">
-          {turlar.length > 4 && (
-            <div className="p-2 border-b border-stone-100 bg-stone-50/70">
-              <div className="relative">
-                <Search className="w-3.5 h-3.5 text-stone-400 absolute left-2.5 top-2.5" />
-                <input
-                  type="text"
-                  placeholder="Tur adı veya tarih ara..."
-                  value={arama}
-                  onChange={(e) => setArama(e.target.value)}
-                  className="w-full h-8 pl-8 pr-2.5 text-xs rounded-lg border border-stone-200 bg-white focus:outline-none focus:border-[#DFB468]"
-                />
-              </div>
-            </div>
+        <div className="absolute right-0 left-0 mt-1.5 z-50 bg-white rounded-2xl border border-stone-200/90 shadow-xl py-1.5 max-h-60 overflow-y-auto">
+          {tumunuGoster && (
+            <button
+              type="button"
+              onClick={() => {
+                onDegistir("tumu");
+                setAcik(false);
+              }}
+              className={`touch-manipulation w-full flex items-center justify-between gap-2 px-3.5 py-2 text-xs text-left transition ${
+                String(seciliDeger) === "tumu"
+                  ? "bg-[#FBF6EC] text-[#8C662E] font-bold"
+                  : "text-stone-700 hover:bg-stone-50 font-medium"
+              }`}
+            >
+              <span className="truncate">{tumuEtiketi}</span>
+              {String(seciliDeger) === "tumu" && (
+                <Check className="w-3.5 h-3.5 text-[#9E7538] shrink-0" />
+              )}
+            </button>
           )}
 
-          <div className="max-h-64 overflow-y-auto p-1.5 space-y-1">
-            {tumunuGoster && (
+          {turlar.map((t) => {
+            const deger = degerTipi === "id" ? String(t.id) : t.ad;
+            const secili = String(seciliDeger) === deger;
+            return (
               <button
+                key={t.id}
                 type="button"
-                onClick={() => secimYap("tumu")}
-                className={`touch-manipulation w-full flex items-center justify-between gap-2 px-3 py-2.5 rounded-xl text-xs font-semibold transition ${
-                  degerStr === "tumu" || degerStr === "Tümü"
-                    ? "bg-[#141416] text-[#DFB468]"
-                    : "text-stone-700 hover:bg-stone-100"
+                onClick={() => {
+                  onDegistir(deger);
+                  setAcik(false);
+                }}
+                className={`touch-manipulation w-full flex items-center justify-between gap-2 px-3.5 py-2 text-xs text-left transition ${
+                  secili
+                    ? "bg-[#FBF6EC] text-[#8C662E] font-bold"
+                    : "text-stone-700 hover:bg-stone-50 font-medium"
                 }`}
               >
-                <span>{tumuEtiketi}</span>
-                {(degerStr === "tumu" || degerStr === "Tümü") && (
-                  <Check className="w-4 h-4 text-[#DFB468]" />
-                )}
+                <span className="truncate">{t.ad}</span>
+                {secili && <Check className="w-3.5 h-3.5 text-[#9E7538] shrink-0" />}
               </button>
-            )}
-
-            {filtrelenmisTurlar.map((t) => {
-              const seciliMi = degerStr === String(t.id) || degerStr === t.ad;
-              const kisiSayisi = umreciler.filter((u) => u.turId === t.id).length;
-
-              return (
-                <button
-                  key={t.id}
-                  type="button"
-                  onClick={() => secimYap(String(t.id))}
-                  className={`touch-manipulation w-full flex items-center justify-between gap-3 px-3 py-2.5 rounded-xl text-left transition ${
-                    seciliMi
-                      ? "bg-[#141416] text-white shadow-xs"
-                      : "hover:bg-stone-100/90 text-stone-800"
-                  }`}
-                >
-                  <div className="min-w-0 flex-1">
-                    <p
-                      className={`text-xs font-bold truncate ${
-                        seciliMi ? "text-[#DFB468]" : "text-stone-800"
-                      }`}
-                    >
-                      {t.ad}
-                    </p>
-                    <div
-                      className={`flex items-center gap-2.5 text-[11px] mt-0.5 ${
-                        seciliMi ? "text-stone-300" : "text-stone-500"
-                      }`}
-                    >
-                      <span className="inline-flex items-center gap-1">
-                        <Calendar className="w-3 h-3" /> {t.baslangicTarihi}
-                      </span>
-                      <span>•</span>
-                      <span>
-                        {t.mekkeGece}G Mekke + {t.medineGece}G Medine
-                      </span>
-                    </div>
-                  </div>
-
-                  <div className="flex items-center gap-2 shrink-0">
-                    {umreciler.length > 0 && (
-                      <span
-                        className={`inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-md ${
-                          seciliMi
-                            ? "bg-zinc-800 text-[#DFB468]"
-                            : "bg-stone-200/70 text-stone-700"
-                        }`}
-                      >
-                        <Users className="w-3 h-3" /> {kisiSayisi}/{t.kontenjan}
-                      </span>
-                    )}
-                    {seciliMi && <Check className="w-4 h-4 text-[#DFB468]" />}
-                  </div>
-                </button>
-              );
-            })}
-
-            {genelIsletmeGoster && (
-              <button
-                type="button"
-                onClick={() => secimYap("Genel İşletme / Ortak")}
-                className={`touch-manipulation w-full flex items-center justify-between gap-2 px-3 py-2.5 rounded-xl text-xs font-semibold border-t border-stone-100 mt-1 transition ${
-                  degerStr === "Genel İşletme / Ortak"
-                    ? "bg-[#141416] text-[#DFB468]"
-                    : "text-stone-600 hover:bg-stone-100"
-                }`}
-              >
-                <span>{genelIsletmeEtiketi}</span>
-                {degerStr === "Genel İşletme / Ortak" && (
-                  <Check className="w-4 h-4 text-[#DFB468]" />
-                )}
-              </button>
-            )}
-          </div>
+            );
+          })}
         </div>
       )}
     </div>

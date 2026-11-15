@@ -1,0 +1,96 @@
+"use client";
+
+import React, { useState, useRef, useEffect } from "react";
+import { ChevronDown, Check } from "lucide-react";
+
+export interface SecenekOgesi {
+  value: string;
+  label: string;
+}
+
+interface Props {
+  secenekler: SecenekOgesi[];
+  seciliDeger: string;
+  onDegistir: (deger: string) => void;
+  placeholder?: string;
+  compact?: boolean;
+  disabled?: boolean;
+}
+
+export default function OzelSecici({
+  secenekler,
+  seciliDeger,
+  onDegistir,
+  placeholder = "Seçiniz...",
+  compact = false,
+  disabled = false,
+}: Props) {
+  const [acik, setAcik] = useState(false);
+  const kapsayiciRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const disariTiklandi = (e: MouseEvent) => {
+      if (kapsayiciRef.current && !kapsayiciRef.current.contains(e.target as Node)) {
+        setAcik(false);
+      }
+    };
+    document.addEventListener("mousedown", disariTiklandi);
+    return () => document.removeEventListener("mousedown", disariTiklandi);
+  }, []);
+
+  const seciliOge = secenekler.find((s) => s.value === seciliDeger);
+
+  return (
+    <div ref={kapsayiciRef} className="relative w-full">
+      <button
+        type="button"
+        disabled={disabled}
+        onClick={() => !disabled && setAcik((prev) => !prev)}
+        className={`touch-manipulation w-full flex items-center justify-between gap-2 rounded-xl border text-left transition ${
+          compact ? "h-9 px-3 text-xs" : "h-10 px-3.5 text-xs md:text-sm"
+        } ${
+          disabled
+            ? "bg-stone-100 border-stone-200 text-stone-400 cursor-not-allowed"
+            : acik
+            ? "bg-white border-[#C59B52] ring-2 ring-[#DFB468]/20 text-stone-900 shadow-xs"
+            : "bg-white border-stone-200/90 hover:border-stone-300 text-stone-800 shadow-2xs"
+        }`}
+      >
+        <span className="font-semibold truncate">
+          {seciliOge ? seciliOge.label : placeholder}
+        </span>
+        <ChevronDown
+          className={`w-4 h-4 text-stone-400 shrink-0 transition-transform duration-200 ${
+            acik ? "rotate-180 text-[#9E7538]" : ""
+          }`}
+        />
+      </button>
+
+      {acik && (
+        <div className="absolute right-0 left-0 mt-1.5 z-50 bg-white rounded-2xl border border-stone-200/90 shadow-xl py-1.5 max-h-60 overflow-y-auto animate-ns-pop">
+          {secenekler.map((sec) => {
+            const secili = sec.value === seciliDeger;
+            return (
+              <button
+                key={sec.value}
+                type="button"
+                onClick={() => {
+                  onDegistir(sec.value);
+                  setAcik(false);
+                }}
+                className={`touch-manipulation w-full flex items-center justify-between gap-2 px-3.5 py-2 text-xs text-left transition ${
+                  secili
+                    ? "bg-[#FBF6EC] text-[#8C662E] font-bold"
+                    : "text-stone-700 hover:bg-stone-50 font-medium"
+                }`}
+              >
+                <span className="truncate">{sec.label}</span>
+                {secili && <Check className="w-3.5 h-3.5 text-[#9E7538] shrink-0" />}
+              </button>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+}

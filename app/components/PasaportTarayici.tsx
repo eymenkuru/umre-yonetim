@@ -28,6 +28,8 @@ export interface TarananKisi {
   telefon: string;
   yolcuTipi: "Yetişkin" | "Çocuk" | "Bebek";
   odaTipi: "2 Kişilik" | "3 Kişilik" | "4 Kişilik";
+  hocaMi: boolean;
+  referansHoca: string;
   pasaportDogrulandi: boolean;
   tcDogrulandi: boolean;
   eslesenUmreciId: number | "";
@@ -43,7 +45,6 @@ interface Props {
   ) => void;
 }
 
-// MRZ doğum tarihinden (YYMMDD) turun gidiş tarihindeki yaşa göre yolcu tipini bulur
 function yasaGoreYolcuTipiBelirle(
   yymmdd: string,
   turGidisTarihiStr?: string
@@ -91,6 +92,16 @@ export default function PasaportTarayici({
   const aktifHedefTurId = Number(varsayilanTurId ?? seciliTurId);
   const mevcutTurYolculari = umreciler.filter((u) => u.turId === aktifHedefTurId);
   const aktifTurObj = turlar.find((t) => t.id === aktifHedefTurId);
+
+  // Sistemde hoca olarak işaretlenmiş kişiler + bu tarama oturumunda hoca işaretlenenler
+  const secilebilirHocalar = Array.from(
+    new Set([
+      ...umreciler.filter((u) => u.hocaMi).map((u) => u.adSoyad.trim()),
+      ...taslakListe
+        .filter((t) => t.hocaMi && t.adSoyad.trim())
+        .map((t) => t.adSoyad.toUpperCase().trim()),
+    ])
+  );
 
   const soyadinaGoreOdaAta = (liste: TarananKisi[]): TarananKisi[] => {
     const soyadGruplari: Record<string, number[]> = {};
@@ -382,7 +393,6 @@ export default function PasaportTarayici({
         if (tcEslesme) tcNo = tcEslesme[1];
       }
 
-      // Doğum tarihi (Satir2 index 13..19 -> YYMMDD)
       if (satir2.length >= 19) {
         const dogumStr = satir2.substring(13, 19);
         yolcuTipi = yasaGoreYolcuTipiBelirle(dogumStr, gidisTarihi);
@@ -538,6 +548,8 @@ export default function PasaportTarayici({
           telefon: "",
           yolcuTipi: enIyiSonuc.yolcuTipi,
           odaTipi: "2 Kişilik",
+          hocaMi: false,
+          referansHoca: "",
           pasaportDogrulandi: enIyiSonuc.pasaportDogrulandi,
           tcDogrulandi: enIyiSonuc.tcDogrulandi,
           eslesenUmreciId: olasiEslesme ? olasiEslesme.id : "",
@@ -634,6 +646,8 @@ export default function PasaportTarayici({
           turId: hedefTur.id,
           odaTipi: t.odaTipi,
           yolcuTipi: t.yolcuTipi,
+          hocaMi: t.hocaMi,
+          referansHoca: t.hocaMi ? "" : t.referansHoca,
           pasaportNo: t.pasaportNo.toUpperCase().trim(),
           pasaportTeslim: t.pasaportNo.trim().length > 0,
           vizeDurumu: "Başvurulmadı",
@@ -649,19 +663,19 @@ export default function PasaportTarayici({
   };
 
   return (
-    <div className="space-y-4 animate-ns-enter">
+    <div className="space-y-4">
       {buyukGorselUrl && (
         <div
           onClick={() => setBuyukGorselUrl(null)}
-          className="fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-4 backdrop-blur-xs"
+          className="fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-4"
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="animate-ns-pop relative max-w-3xl w-full bg-[#141416] p-3 rounded-2xl border border-[#DFB468] shadow-2xl"
+            className="relative max-w-3xl w-full bg-[#141416] p-3 rounded-2xl border border-[#DFB468] shadow-2xl"
           >
             <button
               onClick={() => setBuyukGorselUrl(null)}
-              className="absolute -top-3 -right-3 bg-[#DFB468] text-[#111113] p-2 rounded-full font-bold shadow-lg hover:scale-105 transition"
+              className="absolute -top-3 -right-3 bg-[#DFB468] text-[#111113] p-2 rounded-full font-bold shadow-lg"
             >
               <X className="w-4 h-4" />
             </button>
@@ -712,7 +726,7 @@ export default function PasaportTarayici({
       </div>
 
       {taslakListe.length > 0 && (
-        <div className="animate-ns-pop bg-white p-5 rounded-2xl border-2 border-[#DFB468] shadow-md space-y-4">
+        <div className="bg-white p-5 rounded-2xl border-2 border-[#DFB468] shadow-md space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-3 border-b border-stone-200 pb-3">
             <h3 className="font-bold text-stone-800 flex items-center gap-2 text-sm">
               <Users className="w-4 h-4 text-[#B88B4A]" /> Taranan Pasaportlar (
@@ -919,10 +933,48 @@ export default function PasaportTarayici({
                               <option value="4 Kişilik">4 Kişilik Oda</option>
                             </select>
                           </div>
+
+                          <div>
+                            <label className="block text-[11px] text-stone-500 mb-1">
+                              Rol / Referans Hoca
+                            </label>
+                            <div className="flex items-center gap-2">
+                              <label className="inline-flex items-center gap-1 text-[11px] font-semibold text-stone-700 bg-white border border-stone-300 px-2 py-1.5 rounded-lg cursor-pointer shrink-0">
+                                <input
+                                  type="checkbox"
+                                  checked={kisi.hocaMi}
+                                  onChange={(e) =>
+                                    taslakGuncelle(kisi.geciciId, "hocaMi", e.target.checked)
+                                  }
+                                />
+                                Hoca
+                              </label>
+                              {!kisi.hocaMi && secilebilirHocalar.length > 0 && (
+                                <select
+                                  value={kisi.referansHoca}
+                                  onChange={(e) =>
+                                    taslakGuncelle(
+                                      kisi.geciciId,
+                                      "referansHoca",
+                                      e.target.value
+                                    )
+                                  }
+                                  className="flex-1 min-w-0 border border-stone-300 rounded-lg px-2 py-1.5 text-xs bg-white font-medium"
+                                >
+                                  <option value="">Referans Yok</option>
+                                  {secilebilirHocalar.map((h) => (
+                                    <option key={h} value={h}>
+                                      {h}
+                                    </option>
+                                  ))}
+                                </select>
+                              )}
+                            </div>
+                          </div>
                         </>
                       )}
 
-                      <div className={`flex justify-end ${mevcutKaydaBagli ? "sm:col-span-3" : ""}`}>
+                      <div className={`flex justify-end ${mevcutKaydaBagli ? "sm:col-span-3" : "sm:col-span-3"}`}>
                         <button
                           type="button"
                           onClick={() => taslakSil(kisi.geciciId)}

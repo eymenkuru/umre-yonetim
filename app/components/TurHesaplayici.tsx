@@ -52,6 +52,7 @@ export interface Umreci {
   turId: number;
   odaTipi: "2 Kişilik" | "3 Kişilik" | "4 Kişilik";
   yolcuTipi?: "Yetişkin" | "Çocuk" | "Bebek";
+  hocaMi?: boolean;
   ucretsizMi?: boolean;
   indirimUsd?: number;
   referansHoca?: string;

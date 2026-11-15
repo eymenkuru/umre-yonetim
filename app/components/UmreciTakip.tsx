@@ -27,6 +27,7 @@ import {
 import { TurPaketi, Umreci, TaksitKalemi } from "./TurHesaplayici";
 import PasaportTarayici from "./PasaportTarayici";
 import TurSecici from "./TurSecici";
+import OzelSecici from "./OzelSecici";
 
 interface Props {
   turlar: TurPaketi[];
@@ -91,11 +92,12 @@ export default function UmreciTakip({
   );
   const [pasaportNo, setPasaportNo] = useState("");
 
-  // İsteğe Bağlı Özel Fiyatlandırma
+  // İsteğe Bağlı Özel Seçenekler
   const [ozelSeceneklerAcik, setOzelSeceneklerAcik] = useState<boolean>(false);
   const [yolcuTipi, setYolcuTipi] = useState<"Yetişkin" | "Çocuk" | "Bebek">(
     "Yetişkin"
   );
+  const [hocaMi, setHocaMi] = useState<boolean>(false);
   const [ucretsizMi, setUcretsizMi] = useState<boolean>(false);
   const [indirimUsd, setIndirimUsd] = useState<number>(0);
   const [referansHoca, setReferansHoca] = useState<string>("");
@@ -148,7 +150,12 @@ export default function UmreciTakip({
   );
 
   const kayitliHocalar = Array.from(
-    new Set(umreciler.map((u) => (u.referansHoca || "").trim()).filter(Boolean))
+    new Set(
+      umreciler
+        .filter((u) => u.hocaMi)
+        .map((u) => u.adSoyad.trim())
+        .filter(Boolean)
+    )
   );
 
   const kayitEkle = (e?: React.FormEvent) => {
@@ -164,9 +171,10 @@ export default function UmreciTakip({
       turId: aktifTur.id,
       odaTipi,
       yolcuTipi,
+      hocaMi,
       ucretsizMi,
       indirimUsd: ucretsizMi ? 0 : Math.max(0, Number(indirimUsd || 0)),
-      referansHoca: referansHoca.trim(),
+      referansHoca: hocaMi ? "" : referansHoca.trim(),
       pasaportNo: pasaportNo.toUpperCase(),
       pasaportTeslim: pasaportNo.trim().length > 0,
       vizeDurumu: "Başvurulmadı",
@@ -180,6 +188,7 @@ export default function UmreciTakip({
     setTelefon("");
     setPasaportNo("");
     setYolcuTipi("Yetişkin");
+    setHocaMi(false);
     setUcretsizMi(false);
     setIndirimUsd(0);
     setKayitBasariliMesaj(`${yeniIsim} başarıyla kafileye eklendi.`);
@@ -231,6 +240,7 @@ export default function UmreciTakip({
     onUmreciGuncelle({
       ...editForm,
       adSoyad: editForm.adSoyad.toUpperCase(),
+      referansHoca: editForm.hocaMi ? "" : editForm.referansHoca || "",
       pasaportNo: editForm.pasaportNo.toUpperCase(),
       pasaportTeslim: editForm.pasaportNo.trim().length > 0 || editForm.pasaportTeslim,
       toplamTutar: guncelFiyat,
@@ -300,7 +310,6 @@ export default function UmreciTakip({
     });
   };
 
-  // Sayaçlar
   const eksikSayisi = umreciler.filter(
     (u) => !u.pasaportTeslim || u.vizeDurumu !== "Onaylandı"
   ).length;
@@ -489,58 +498,76 @@ export default function UmreciTakip({
                 <label className="block text-[10px] font-semibold text-stone-500 mb-1">
                   Oda Tipi
                 </label>
-                <select
-                  value={editForm.odaTipi}
-                  onChange={(e) =>
+                <OzelSecici
+                  compact={true}
+                  secenekler={[
+                    { value: "2 Kişilik", label: "2 Kişilik" },
+                    { value: "3 Kişilik", label: "3 Kişilik" },
+                    { value: "4 Kişilik", label: "4 Kişilik" },
+                  ]}
+                  seciliDeger={editForm.odaTipi}
+                  onDegistir={(val) =>
                     setEditForm({
                       ...editForm,
-                      odaTipi: e.target.value as "2 Kişilik" | "3 Kişilik" | "4 Kişilik",
+                      odaTipi: val as "2 Kişilik" | "3 Kişilik" | "4 Kişilik",
                     })
                   }
-                  className="w-full h-9 border border-stone-300 rounded-xl px-2 bg-white font-semibold"
-                >
-                  <option value="2 Kişilik">2 Kişilik</option>
-                  <option value="3 Kişilik">3 Kişilik</option>
-                  <option value="4 Kişilik">4 Kişilik</option>
-                </select>
+                />
               </div>
               <div>
                 <label className="block text-[10px] font-semibold text-stone-500 mb-1">
                   Yaş Grubu
                 </label>
-                <select
-                  value={editForm.yolcuTipi || "Yetişkin"}
-                  onChange={(e) =>
+                <OzelSecici
+                  compact={true}
+                  secenekler={[
+                    { value: "Yetişkin", label: "Yetişkin" },
+                    { value: "Çocuk", label: "Çocuk" },
+                    { value: "Bebek", label: "Bebek" },
+                  ]}
+                  seciliDeger={editForm.yolcuTipi || "Yetişkin"}
+                  onDegistir={(val) =>
                     setEditForm({
                       ...editForm,
-                      yolcuTipi: e.target.value as "Yetişkin" | "Çocuk" | "Bebek",
+                      yolcuTipi: val as "Yetişkin" | "Çocuk" | "Bebek",
                     })
                   }
-                  className="w-full h-9 border border-stone-300 rounded-xl px-2 bg-white font-semibold"
-                >
-                  <option value="Yetişkin">Yetişkin</option>
-                  <option value="Çocuk">Çocuk</option>
-                  <option value="Bebek">Bebek</option>
-                </select>
+                />
               </div>
             </div>
 
             <div>
               <label className="block text-[10px] font-semibold text-stone-500 mb-1">
-                Hoca / Referans
+                Referans Hoca Seçimi
               </label>
-              <input
-                type="text"
-                value={editForm.referansHoca || ""}
-                onChange={(e) =>
-                  setEditForm({ ...editForm, referansHoca: e.target.value })
+              <OzelSecici
+                compact={true}
+                disabled={Boolean(editForm.hocaMi)}
+                secenekler={[
+                  { value: "", label: "Referans Yok" },
+                  ...kayitliHocalar
+                    .filter((h) => h !== editForm.adSoyad)
+                    .map((h) => ({ value: h, label: h })),
+                ]}
+                seciliDeger={editForm.referansHoca || ""}
+                onDegistir={(val) =>
+                  setEditForm({ ...editForm, referansHoca: val })
                 }
-                className="w-full h-9 border border-stone-300 rounded-xl px-2.5 bg-white"
               />
             </div>
 
-            <div className="flex flex-col justify-between">
-              <label className="flex items-center gap-1.5 font-bold text-stone-700 cursor-pointer pt-1">
+            <div className="flex flex-col justify-between gap-1">
+              <label className="flex items-center gap-1.5 font-bold text-[#8C662E] cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={Boolean(editForm.hocaMi)}
+                  onChange={(e) =>
+                    setEditForm({ ...editForm, hocaMi: e.target.checked })
+                  }
+                />
+                Kafile Hocası (Kafile Başı)
+              </label>
+              <label className="flex items-center gap-1.5 font-bold text-stone-700 cursor-pointer">
                 <input
                   type="checkbox"
                   checked={Boolean(editForm.ucretsizMi)}
@@ -575,7 +602,7 @@ export default function UmreciTakip({
         key={u.id}
         className="p-3.5 md:p-4 rounded-2xl bg-white border border-stone-200/90 hover:border-[#DFB468] transition shadow-2xs grid grid-cols-1 lg:grid-cols-12 gap-3 lg:gap-4 items-center"
       >
-        {/* 1. BÖLÜM (MASAÜSTÜNDE 4 SÜTUN): SIRA, İSİM, ROZETLER, TELEFON & MOBİL AKSİYONLAR */}
+        {/* 1. BÖLÜM: SIRA, İSİM, ROZETLER, TELEFON & MOBİL AKSİYONLAR */}
         <div className="lg:col-span-4 flex items-start justify-between gap-2.5 min-w-0">
           <div className="flex items-start gap-2.5 min-w-0 flex-1">
             <div className="w-7 h-7 rounded-lg bg-stone-100 text-stone-500 font-bold text-xs flex items-center justify-center shrink-0 mt-0.5">
@@ -587,6 +614,11 @@ export default function UmreciTakip({
                 <span className="font-bold text-stone-800 text-sm break-words leading-snug">
                   {u.adSoyad}
                 </span>
+                {u.hocaMi && (
+                  <span className="px-2 py-0.5 rounded-md bg-[#141416] text-[#DFB468] text-[10px] font-bold shrink-0">
+                    Kafile Hocası
+                  </span>
+                )}
                 <span className="px-2 py-0.5 rounded-md bg-stone-100 text-stone-600 text-[11px] font-semibold shrink-0">
                   {u.odaTipi}
                 </span>
@@ -620,14 +652,13 @@ export default function UmreciTakip({
                 {u.tcNo && <span className="font-mono">TC: {u.tcNo}</span>}
                 {u.referansHoca && (
                   <span className="text-[#9E7538] font-semibold">
-                    Hoca: {u.referansHoca}
+                    Ref: {u.referansHoca}
                   </span>
                 )}
               </div>
             </div>
           </div>
 
-          {/* Mobilde sağ üstte zarif Düzenle / Sil butonları */}
           <div className="flex lg:hidden items-center gap-1 shrink-0">
             <button
               type="button"
@@ -651,7 +682,7 @@ export default function UmreciTakip({
           </div>
         </div>
 
-        {/* 2. BÖLÜM (MASAÜSTÜNDE 4 SÜTUN, MOBİLDE 2 EŞİT KUTU): PASAPORT & VİZE */}
+        {/* 2. BÖLÜM: PASAPORT & VİZE */}
         <div className="lg:col-span-4 grid grid-cols-2 gap-2">
           <button
             type="button"
@@ -693,7 +724,7 @@ export default function UmreciTakip({
           </button>
         </div>
 
-        {/* 3. BÖLÜM (MASAÜSTÜNDE 4 SÜTUN): ÖDEME DURUMU & MASAÜSTÜ DÜZENLE/SİL */}
+        {/* 3. BÖLÜM: ÖDEME DURUMU & MASAÜSTÜ DÜZENLE/SİL */}
         <div className="lg:col-span-4 flex items-center justify-between lg:justify-end gap-2">
           {u.ucretsizMi ? (
             <div className="flex-1 lg:flex-initial text-center text-xs font-bold text-[#9E7538] px-3 py-2 rounded-xl bg-[#FBF6EC] border border-[#E6C78A]">
@@ -813,21 +844,21 @@ export default function UmreciTakip({
                     </>
                   ) : kalan > 0 ? (
                     <div className="flex items-center gap-1.5">
-                      <select
-                        value={yeniTaksitSayisi}
-                        onChange={(e) => setYeniTaksitSayisi(Number(e.target.value))}
-                        className="h-8 border border-stone-300 rounded-lg px-2 bg-white font-bold"
-                      >
-                        {[2, 3, 4, 5, 6].map((n) => (
-                          <option key={n} value={n}>
-                            {n} Taksit
-                          </option>
-                        ))}
-                      </select>
+                      <div className="w-28">
+                        <OzelSecici
+                          compact={true}
+                          secenekler={[2, 3, 4, 5, 6].map((n) => ({
+                            value: String(n),
+                            label: `${n} Taksit`,
+                          }))}
+                          seciliDeger={String(yeniTaksitSayisi)}
+                          onDegistir={(val) => setYeniTaksitSayisi(Number(val))}
+                        />
+                      </div>
                       <button
                         type="button"
                         onClick={() => taksitPlaniOlustur(u)}
-                        className="flex-1 h-8 bg-[#141416] text-[#DFB468] px-2.5 rounded-lg font-bold"
+                        className="flex-1 h-9 bg-[#141416] text-[#DFB468] px-2.5 rounded-xl font-bold"
                       >
                         Böl ({kalan}$)
                       </button>
@@ -842,7 +873,7 @@ export default function UmreciTakip({
             </div>
           ) : (
             <div className="flex-1 lg:flex-initial flex items-center justify-between gap-2.5 bg-stone-50/90 px-3 py-1.5 rounded-xl border border-stone-200/80 min-w-[205px]">
-<div className="flex-1 space-y-1">
+              <div className="flex-1 space-y-1">
                 <div className="flex items-center justify-between gap-2 text-xs">
                   <span className="font-bold text-stone-800">
                     {u.odenenTutar}
@@ -885,7 +916,6 @@ export default function UmreciTakip({
             </div>
           )}
 
-          {/* Masaüstü Düzenle & Sil Butonları */}
           <div className="hidden lg:flex items-center gap-1 shrink-0">
             <button
               type="button"
@@ -1178,7 +1208,7 @@ export default function UmreciTakip({
                     kayitYontemi === "manuel-ekle" ? "text-stone-300" : "text-stone-500"
                   }`}
                 >
-                  Elle bilgi girin; çocuk/bebek, indirim veya ücretsiz tanımlayın
+                  Elle bilgi girin; çocuk/bebek, kafile hocası veya indirim tanımlayın
                 </p>
               </div>
             </button>
@@ -1351,7 +1381,7 @@ export default function UmreciTakip({
                     className="touch-manipulation inline-flex items-center gap-1.5 text-xs font-semibold text-[#9E7538] hover:underline"
                   >
                     <Tag className="w-3.5 h-3.5" />
-                    + Çocuk / Bebek, Özel İndirim, Ücretsiz veya Hoca Referansı Ekle
+                    + Ek Seçenekler (Çocuk/Bebek, Kafile Hocası, Referans Hoca, İndirim)
                     {ozelSeceneklerAcik ? (
                       <ChevronUp className="w-3.5 h-3.5" />
                     ) : (
@@ -1386,34 +1416,48 @@ export default function UmreciTakip({
 
                         <div>
                           <label className="block text-xs font-semibold text-stone-600 mb-1.5">
-                            Kafile Hocası / Referans (İsteğe Bağlı)
+                            Referans Hoca Seçimi
                           </label>
-                          <input
-                            type="text"
-                            list="hoca-listesi"
-                            placeholder="Örn: Ahmet Hoca"
-                            value={referansHoca}
-                            onChange={(e) => setReferansHoca(e.target.value)}
-                            className="w-full h-10 border border-stone-300 rounded-xl px-3 bg-white text-xs font-semibold"
+                          <OzelSecici
+                            disabled={hocaMi}
+                            secenekler={[
+                              {
+                                value: "",
+                                label:
+                                  kayitliHocalar.length === 0
+                                    ? "Sistemde kayıtlı hoca bulunmuyor"
+                                    : "Referans Hoca Seçin (İsteğe Bağlı)",
+                              },
+                              ...kayitliHocalar.map((h) => ({ value: h, label: h })),
+                            ]}
+                            seciliDeger={referansHoca}
+                            onDegistir={(val) => setReferansHoca(val)}
                           />
-                          <datalist id="hoca-listesi">
-                            {kayitliHocalar.map((h) => (
-                              <option key={h} value={h} />
-                            ))}
-                          </datalist>
                         </div>
                       </div>
 
                       <div className="flex flex-wrap items-center justify-between gap-4 pt-2 border-t border-stone-200/80">
-                        <label className="touch-manipulation flex items-center gap-2 text-xs font-bold text-stone-800 cursor-pointer">
-                          <input
-                            type="checkbox"
-                            checked={ucretsizMi}
-                            onChange={(e) => setUcretsizMi(e.target.checked)}
-                            className="w-4 h-4 accent-[#141416]"
-                          />
-                          Ücretsiz / Kafile Görevlisi Katılımı (0 $ Borç)
-                        </label>
+                        <div className="flex flex-wrap items-center gap-4">
+                          <label className="touch-manipulation flex items-center gap-2 text-xs font-bold text-[#8C662E] cursor-pointer">
+                            <input
+                              type="checkbox"
+                              checked={hocaMi}
+                              onChange={(e) => setHocaMi(e.target.checked)}
+                              className="w-4 h-4 accent-[#141416]"
+                            />
+                            Kafile Hocası (Kafile Başı)
+                          </label>
+
+                          <label className="touch-manipulation flex items-center gap-2 text-xs font-bold text-stone-800 cursor-pointer">
+                            <input
+                              type="checkbox"
+                              checked={ucretsizMi}
+                              onChange={(e) => setUcretsizMi(e.target.checked)}
+                              className="w-4 h-4 accent-[#141416]"
+                            />
+                            Ücretsiz Katılım (0 $ Borç)
+                          </label>
+                        </div>
 
                         {!ucretsizMi && (
                           <div className="flex items-center gap-2">

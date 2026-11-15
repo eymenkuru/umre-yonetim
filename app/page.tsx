@@ -44,17 +44,19 @@ import {
   PanelLeft,
   Check,
   Trash2,
+  History,
 } from "lucide-react";
 import TurHesaplayici, { TurPaketi, Umreci } from "./components/TurHesaplayici";
 import TurDetay from "./components/TurDetay";
 import UmreciTakip from "./components/UmreciTakip";
 import KasaYonetimi, { Islem } from "./components/KasaYonetimi";
 import ListeYazdirmaAraci from "./components/ListeYazdirmaAraci";
+import OzelSecici from "./components/OzelSecici";
 
 const SUPABASE_URL = "https://qujpptzycjoiesrmuhmw.supabase.co";
 const SUPABASE_KEY = "sb_publishable_vHKonYCTIWcLekgvLi-RaA_0QvVtmJw";
 
-const MEVCUT_SURUM = "1.2.2";
+const MEVCUT_SURUM = "1.2.3";
 const SURUM_KONTROL_URL =
   "https://raw.githubusercontent.com/eymenkuru/umre-yonetim/main/public/version.json";
 
@@ -125,6 +127,20 @@ interface OperasyonNotu {
   tamamlandi: boolean;
 }
 
+interface OtomatikYedekNoktasi {
+  id: string;
+  tarihEtiketi: string;
+  zamanDamgasi: number;
+  turSayisi: number;
+  umreciSayisi: number;
+  veri: {
+    turlar: TurPaketi[];
+    silinenTurlar: TurPaketi[];
+    umreciler: Umreci[];
+    kasa: unknown[];
+  };
+}
+
 const PANEL_GENISLIK = 272;
 
 const trNormal = (metin: string): string =>
@@ -177,7 +193,7 @@ export default function UmreYonetimApp() {
   const pagerDeltaXRef = useRef<number>(0);
   const rafIdRef = useRef<number | null>(null);
 
-  // Özelleştirme ve Tercih State'leri
+  // Cihaza Özel Özelleştirme State'leri
   const [altBarStili, setAltBarStili] = useState<AltBarStili>("yuzen-kapsul");
   const [yanPanelModu, setYanPanelModu] = useState<YanPanelModu>("menu");
   const [koyuTema, setKoyuTema] = useState<boolean>(false);
@@ -191,7 +207,10 @@ export default function UmreYonetimApp() {
   const [varsayilanDoviz, setVarsayilanDoviz] = useState<"USD" | "SAR" | "TL">("USD");
   const [tlKarsiligiGoster, setTlKarsiligiGoster] = useState<boolean>(true);
 
-  // Yan Panel Araç State'leri (Not Defteri & Döviz Çevirici)
+  // Otomatik Günlük Yedek Noktaları
+  const [otomatikYedekler, setOtomatikYedekler] = useState<OtomatikYedekNoktasi[]>([]);
+
+  // Yan Panel Araç State'leri
   const [operasyonNotlari, setOperasyonNotlari] = useState<OperasyonNotu[]>([]);
   const [yeniNotMetni, setYeniNotMetni] = useState<string>("");
   const [ceviriTutar, setCeviriTutar] = useState<string>("100");
@@ -241,7 +260,6 @@ export default function UmreYonetimApp() {
     SEKME_SIRASI.indexOf(aktifSekme as (typeof SEKME_SIRASI)[number])
   );
 
-  // GPU Katmanında Pager Pozisyonunu Güncelle (Geçiş Efektleri ayarına duyarlı)
   const pagerPozisyonuUygula = useCallback(
     (deltaX: number, animasyonlu: boolean) => {
       const el = pagerTrackRef.current;
@@ -256,7 +274,6 @@ export default function UmreYonetimApp() {
     [suAnkiSekmeIndex, ekranGenisligi, animasyonAktif]
   );
 
-  // GPU Katmanında Yan Panel & Kulp Pozisyonunu Güncelle
   const panelPozisyonuUygula = useCallback(
     (x: number, animasyonlu: boolean) => {
       const efektKullan = animasyonlu && animasyonAktif;
@@ -294,7 +311,6 @@ export default function UmreYonetimApp() {
     return () => window.removeEventListener("resize", genislikGuncelle);
   }, []);
 
-  // Açılış Animasyonu
   useEffect(() => {
     const solmaZamanlayici = setTimeout(() => {
       setAcilisKapaniyor(true);
@@ -324,7 +340,7 @@ export default function UmreYonetimApp() {
         try {
           navigator.vibrate(kalip);
         } catch {
-          // Desteklenmiyorsa sessiz gec
+          // Sessiz gec
         }
       }
     },
@@ -386,6 +402,15 @@ export default function UmreYonetimApp() {
         }
       }
 
+      const kayitliOtoYedekler = localStorage.getItem("nurusiyah_oto_yedekler_v1");
+      if (kayitliOtoYedekler) {
+        try {
+          setOtomatikYedekler(JSON.parse(kayitliOtoYedekler));
+        } catch {
+          // Sessiz gec
+        }
+      }
+
       const kayitliAnim = localStorage.getItem("nurusiyah_animasyon");
       if (kayitliAnim === "false") setAnimasyonAktif(false);
 
@@ -430,6 +455,64 @@ export default function UmreYonetimApp() {
       }
     }
   }, []);
+
+  // WHATSAPP TARZI OTOMATİK GÜNLÜK YEDEKLEME MOTORU (SON 7 GÜNÜ SAKLAR)
+  const otomatikYedekOlustur = useCallback(
+    (manuelTetik = false) => {
+      if (typeof window === "undefined") return;
+      try {
+        const bugunAnahtar = new Date().toISOString().slice(0, 10);
+        const mevcutListe: OtomatikYedekNoktasi[] = JSON.parse(
+          localStorage.getItem("nurusiyah_oto_yedekler_v1") || "[]"
+        );
+
+        // Bugün zaten otomatik yedek alındıysa ve manuel tetiklenmediyse tekrar alma
+        if (!manuelTetik && mevcutListe.some((y) => y.id === bugunAnahtar)) {
+          return;
+        }
+
+        const kasaVerisi = JSON.parse(localStorage.getItem("nurusiyah_kasa_v2") || "[]");
+        const yeniNokta: OtomatikYedekNoktasi = {
+          id: manuelTetik ? `${bugunAnahtar}-${Date.now()}` : bugunAnahtar,
+          tarihEtiketi: new Date().toLocaleString("tr-TR", {
+            day: "2-digit",
+            month: "2-digit",
+            year: "numeric",
+            hour: "2-digit",
+            minute: "2-digit",
+          }),
+          zamanDamgasi: Date.now(),
+          turSayisi: turlar.length,
+          umreciSayisi: umreciler.length,
+          veri: {
+            turlar,
+            silinenTurlar,
+            umreciler,
+            kasa: kasaVerisi,
+          },
+        };
+
+        const filtrelenmis = mevcutListe.filter((y) => y.id !== yeniNokta.id);
+        const guncelListe = [yeniNokta, ...filtrelenmis].slice(0, 7);
+        localStorage.setItem("nurusiyah_oto_yedekler_v1", JSON.stringify(guncelListe));
+        setOtomatikYedekler(guncelListe);
+
+        if (manuelTetik) {
+          setYedekMesaji("Anlık yedek noktası oluşturuldu.");
+          setTimeout(() => setYedekMesaji(""), 3000);
+        }
+      } catch {
+        // Sessiz gec
+      }
+    },
+    [turlar, silinenTurlar, umreciler]
+  );
+
+  useEffect(() => {
+    if (yuklendi && umreciler.length > 0) {
+      otomatikYedekOlustur(false);
+    }
+  }, [yuklendi, umreciler.length, otomatikYedekOlustur]);
 
   const aramaPenceresiniAc = useCallback(() => {
     try {
@@ -694,7 +777,6 @@ export default function UmreYonetimApp() {
     buluttanCek(false);
   };
 
-  // SIFIR RE-RENDER TUTAMAK (KULP) SÜRÜKLEME VE TIKLAMA MOTORU
   const kulpTouchStart = (e: React.TouchEvent) => {
     e.stopPropagation();
     kulpBaslangicXRef.current = e.touches[0].clientX;
@@ -738,7 +820,6 @@ export default function UmreYonetimApp() {
     setMenuAcik((prev) => !prev);
   };
 
-  // 144 HZ GPU PAGER KAYDIRMA MOTORU
   const handleTouchStart = (e: React.TouchEvent) => {
     const hedef = e.target as HTMLElement;
     if (
@@ -989,6 +1070,30 @@ export default function UmreYonetimApp() {
     );
   };
 
+  const yedektenVeriyiUygula = async (veriPaketi: {
+    turlar: TurPaketi[];
+    silinenTurlar?: TurPaketi[];
+    umreciler: Umreci[];
+    kasa?: unknown[];
+  }) => {
+    setTurlar(veriPaketi.turlar);
+    setSilinenTurlar(veriPaketi.silinenTurlar || []);
+    setUmreciler(veriPaketi.umreciler);
+    if (Array.isArray(veriPaketi.kasa)) {
+      localStorage.setItem("nurusiyah_kasa_v2", JSON.stringify(veriPaketi.kasa));
+      setKasaYenileKey((p) => p + 1);
+    }
+    bulutIlkOkumaTamamRef.current = true;
+    await bulutaYaz(
+      veriPaketi.turlar,
+      veriPaketi.silinenTurlar || [],
+      veriPaketi.umreciler,
+      veriPaketi.kasa || []
+    );
+    setYedekMesaji("Yedek başarıyla geri yüklendi ve buluta işlendi!");
+    setTimeout(() => setYedekMesaji(""), 4000);
+  };
+
   const handleYedekIndir = () => {
     const kasaVerisi = JSON.parse(localStorage.getItem("nurusiyah_kasa_v2") || "[]");
     const yedekPaketi = {
@@ -1020,29 +1125,18 @@ export default function UmreYonetimApp() {
       try {
         const icerik = JSON.parse(String(olay.target?.result || "{}"));
         if (Array.isArray(icerik.turlar) && Array.isArray(icerik.umreciler)) {
-          setTurlar(icerik.turlar);
-          setSilinenTurlar(icerik.silinenTurlar || []);
-          setUmreciler(icerik.umreciler);
-          if (Array.isArray(icerik.kasa)) {
-            localStorage.setItem("nurusiyah_kasa_v2", JSON.stringify(icerik.kasa));
-            setKasaYenileKey((p) => p + 1);
-          }
-          bulutIlkOkumaTamamRef.current = true;
-          await bulutaYaz(
-            icerik.turlar,
-            icerik.silinenTurlar || [],
-            icerik.umreciler,
-            icerik.kasa || []
-          );
-          setYedekMesaji("Yedek başarıyla geri yüklendi ve buluta işlendi!");
+          await yedektenVeriyiUygula(icerik);
+        } else {
+          setYedekMesaji("Hata: Dosyada geçerli tur veya umreci verisi bulunamadı.");
           setTimeout(() => setYedekMesaji(""), 4000);
         }
       } catch {
-        setYedekMesaji("Hata: Geçersiz yedek dosyası formatı.");
+        setYedekMesaji("Hata: Geçersiz JSON yedek dosyası.");
         setTimeout(() => setYedekMesaji(""), 4000);
       }
     };
     okuyucu.readAsText(dosya);
+    e.target.value = "";
   };
 
   const temaDegistir = () => {
@@ -1215,7 +1309,7 @@ export default function UmreYonetimApp() {
       altBilgi: "Umreciler & Evrak → Manuel kayıt veya pasaport tarama",
       etiket: "Yolcu",
       anahtarKelimeler:
-        "umreci ekle yolcu kayit yeni kisi musteri kaydet manuel bebek cocuk",
+        "umreci ekle yolcu kayit yeni kisi musteri kaydet manuel bebek cocuk hoca",
       aksiyon: () => sekmeyeGec("umreciler"),
     },
     {
@@ -1314,11 +1408,11 @@ export default function UmreYonetimApp() {
     {
       id: "cmd-yedek",
       grup: "Özellikler & Sayfalar",
-      baslik: "Veri Yedekleme, Geri Yükleme & Bulut Eşitleme",
-      altBilgi: "Ayarlar → JSON yedek indir, yedekten yükle, Supabase senkronizasyon",
+      baslik: "Veri Yedekleme, Otomatik Yedekler & Bulut Eşitleme",
+      altBilgi: "Ayarlar → JSON yedek indir, otomatik yedekten dön, Supabase senkron",
       etiket: "Yedek",
       anahtarKelimeler:
-        "yedek json geri yukle bulut supabase senkron guncelleme surum apk",
+        "yedek json geri yukle otomatik bulut supabase senkron guncelleme surum apk",
       aksiyon: () => {
         setAktifSekme("ayarlar");
         setAyarlarAltSekme("veri-bulut");
@@ -1681,7 +1775,7 @@ export default function UmreYonetimApp() {
         </div>
       )}
 
-      {/* ÜST KONUMLU, OKSUZ FİZİKSEL SÜRGÜLÜ TUTAMAK (AYARLARDAN GİZLENEBİLİR) */}
+      {/* YAN PANEL & SÜRGÜLÜ TUTAMAK */}
       {yanPanelModu !== "kapali" && (
         <>
           <button
@@ -1740,7 +1834,6 @@ export default function UmreYonetimApp() {
                 </div>
               </div>
 
-              {/* MOD 1: KLASİK SAYFA MENÜSÜ */}
               {yanPanelModu === "menu" && (
                 <nav className="space-y-1.5">
                   {menuElemanlari.map((item) => {
@@ -1768,7 +1861,6 @@ export default function UmreYonetimApp() {
                 </nav>
               )}
 
-              {/* MOD 2: OPERASYON NOTLARI & YAPILACAKLAR PANOSU */}
               {yanPanelModu === "notlar" && (
                 <div className="space-y-3">
                   <div className="flex items-center gap-2 text-xs font-bold text-[#DFB468]">
@@ -1833,7 +1925,6 @@ export default function UmreYonetimApp() {
                 </div>
               )}
 
-              {/* MOD 3: CANLI DÖVİZ ÇEVİRİCİ */}
               {yanPanelModu === "doviz" && (() => {
                 const miktar = Number(ceviriTutar) || 0;
                 const tlDegeri =
@@ -1894,7 +1985,6 @@ export default function UmreYonetimApp() {
                 );
               })()}
 
-              {/* MOD 4: KAFİLE & OTEL REHBERİ */}
               {yanPanelModu === "rehber" && (
                 <div className="space-y-3">
                   <div className="flex items-center gap-2 text-xs font-bold text-[#DFB468]">
@@ -1958,7 +2048,7 @@ export default function UmreYonetimApp() {
         />
       )}
 
-      {/* MOBİLDE 2 KATLI (ÜSTTE LOGO/ARA/KUR, ALTTA TAM SAYFA ADI), MASAÜSTÜNDE TEK SATIR HEADER */}
+      {/* ÜST PANEL (HEADER): BÜYÜK MOBİL LOGO, KOŞULLU KUR (SOLDA ALT ALTA) & EN SAĞDA ARA */}
       <div className="px-3 pt-1 md:px-6 md:pt-5 lg:px-8 max-w-7xl mx-auto w-full shrink-0">
         {guncellemeBilgisi && !electronMu && (
           <div className="mb-2.5 bg-gradient-to-r from-[#141416] to-zinc-800 text-white p-3 rounded-2xl border border-[#DFB468] shadow-sm flex flex-wrap items-center justify-between gap-2">
@@ -1977,97 +2067,117 @@ export default function UmreYonetimApp() {
           </div>
         )}
 
-        <header className="mb-3 bg-white px-3.5 py-2.5 md:px-5 md:py-3 rounded-2xl border border-stone-200/80 shadow-xs flex flex-col md:flex-row md:items-center md:justify-between gap-2">
-          {/* Üst Satır (Mobilde Logo + Ara + Kur; Masaüstünde Sol Logo + Başlık) */}
-          <div className="flex items-center justify-between gap-2 min-w-0 pl-2">
-            <div className="flex items-center gap-3 min-w-0">
+<header className="relative mb-3 bg-white px-4 py-2.5 md:px-6 md:py-3 rounded-2xl border border-stone-200/80 shadow-xs">
+{/* MASAÜSTÜ: Solda Şık Başlık | Ortada Gölgeli Çizgilerle Ayrılmış Logo | En Sağda Kur & Ara */}
+          <div className="hidden md:grid md:grid-cols-3 items-center gap-3">
+            {/* Sol: Sayfa Başlığı */}
+            <div className="min-w-0 pl-2">
+              <h2 className="text-xl font-semibold tracking-wide text-stone-800 truncate">
+                {seciliDetayTuru
+                  ? seciliDetayTuru.ad
+                  : menuElemanlari.find((m) => m.id === aktifSekme)?.ad}
+              </h2>
+            </div>
+
+{/* Orta: Logodan Uzak, Silik Gri ve Tek Tarafı Gölgeli Minimal Çizgiler */}
+            <div className="flex items-center justify-center gap-20">
+              <span className="w-px h-12 bg-stone-400/80 shadow-[2px_0_6px_rgba(0,0,0,0.06)] shrink-0" />
               <img
                 src="/logo.png"
                 alt="Nurusiyah Turizm"
                 onClick={() => sekmeyeGec("genel-bakis")}
-                className="h-22 md:h-25 w-auto object-contain shrink-0 cursor-pointer select-none transition-transform active:scale-95"
+                className="h-24 scale-175 w-auto object-contain cursor-pointer select-none transition-transform active:scale-95"
               />
-
-              {/* Masaüstü Başlık */}
-              <div className="hidden md:flex items-center gap-3 min-w-0">
-                <div className="h-6 w-px bg-stone-200 shrink-0" />
-                <h2 className="text-lg font-bold text-stone-800 truncate">
-                  {seciliDetayTuru
-                    ? seciliDetayTuru.ad
-                    : menuElemanlari.find((m) => m.id === aktifSekme)?.ad}
-                </h2>
-              </div>
+              <span className="w-px h-12 bg-stone-400/80 shadow-[-2px_0_6px_rgba(0,0,0,0.06)] shrink-0" />
             </div>
 
-            {/* Mobil Sağ Kısayollar (Ara + Kur) */}
-            <div className="flex md:hidden items-center gap-1.5 shrink-0">
+            {/* Sağ: Kur (Sadece Yan Panel Kapalıysa) ve En Sağda Sade Ara Butonu */}
+            <div className="flex items-center justify-end gap-2">
+              {yanPanelModu === "kapali" && (
+                <button
+                  type="button"
+                  onClick={kurlariCek}
+                  title={`Kurları Güncelle (Son: ${sonKurSaati})`}
+                  className="touch-manipulation flex items-center gap-2 px-2.5 py-1.5 rounded-xl bg-stone-50 border border-stone-200 hover:bg-stone-100 text-left transition"
+                >
+                  <div className="leading-tight text-[11px] font-semibold">
+                    <div className="text-stone-800">
+                      $: <span className="text-[#9E7538] font-bold">{usdKur.toFixed(2)}₺</span>
+                    </div>
+                    <div className="text-stone-600">
+                      SAR: <span className="text-[#9E7538] font-bold">{sarKur.toFixed(2)}₺</span>
+                    </div>
+                  </div>
+                  <RefreshCw
+                    className={`w-3.5 h-3.5 text-stone-400 shrink-0 ${
+                      kurGuncelleniyor ? "animate-spin" : ""
+                    }`}
+                  />
+                </button>
+              )}
+
               <button
                 type="button"
                 onClick={aramaPenceresiniAc}
-                className="touch-manipulation flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-stone-50 border border-stone-200 text-xs font-semibold text-stone-700"
+                title="Hızlı Arama (Ctrl+K)"
+                className="touch-manipulation flex items-center gap-1.5 px-3 py-2 rounded-xl bg-stone-50 border border-stone-200 hover:bg-stone-100 text-xs font-semibold text-stone-600 transition"
               >
-                <Search className="w-3.5 h-3.5 text-[#B88B4A]" />
+                <Search className="w-4 h-4 text-[#B88B4A] shrink-0" />
                 <span>Ara</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={kurlariCek}
-                className="touch-manipulation flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-stone-50 border border-stone-200 text-[11px] font-bold text-[#9E7538]"
-              >
-                <span>$: {usdKur.toFixed(2)}₺</span>
-                <RefreshCw
-                  className={`w-3 h-3 text-stone-400 ${
-                    kurGuncelleniyor ? "animate-spin" : ""
-                  }`}
-                />
               </button>
             </div>
           </div>
 
-          {/* Mobil İkinci Satır: Sayfa Adı Hiç Kısaltılmadan Tam Görünür */}
-          <div className="md:hidden pt-1.5 border-t border-stone-100 flex items-center justify-between pl-2">
-            <h2 className="text-sm font-bold text-stone-800 leading-snug">
-              {seciliDetayTuru
-                ? seciliDetayTuru.ad
-                : menuElemanlari.find((m) => m.id === aktifSekme)?.ad}
-            </h2>
-            <span className="text-[10px] font-semibold text-stone-400">
-              SAR: {sarKur.toFixed(2)}₺
-            </span>
-          </div>
+          {/* MOBİL: Üstte Ortada Büyük Logo & En Sağda Ara | Altta Sola Yaslı Zarif Başlık */}
+          <div className="md:hidden space-y-1.5">
+            <div className="relative flex items-center justify-between min-h-[68px] pl-2">
+              {/* Sol denge boşluğu */}
+              <div className="w-16 shrink-0" />
 
-          {/* Masaüstü Sağ Araçlar */}
-          <div className="hidden md:flex items-center gap-2 shrink-0">
-            <button
-              type="button"
-              onClick={aramaPenceresiniAc}
-              title="Hızlı Arama (Ctrl+K)"
-              className="touch-manipulation flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-stone-50 border border-stone-200 hover:bg-stone-100 text-xs font-semibold text-stone-600 transition"
-            >
-              <Search className="w-4 h-4 text-[#B88B4A]" />
-              <span>Ara</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={kurlariCek}
-              title={`Kurları Güncelle (Son: ${sonKurSaati})`}
-              className="touch-manipulation flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-stone-50 border border-stone-200 hover:bg-stone-100 text-xs font-semibold text-stone-700 transition"
-            >
-              <span className="text-[#9E7538] font-bold">
-                $: {usdKur.toFixed(2)}₺
-              </span>
-              <span className="text-stone-300">|</span>
-              <span className="text-[#9E7538] font-bold">
-                SAR: {sarKur.toFixed(2)}₺
-              </span>
-              <RefreshCw
-                className={`w-3 h-3 text-stone-400 ${
-                  kurGuncelleniyor ? "animate-spin" : ""
-                }`}
+              {/* Tam Ortada Büyük Logo */}
+              <img
+                src="/logo.png"
+                alt="Nurusiyah Turizm"
+                onClick={() => sekmeyeGec("genel-bakis")}
+                className="h-22 scale-175 w-auto object-contain cursor-pointer select-none transition-transform active:scale-95 mx-auto"
               />
-            </button>
+
+              {/* Sağda Kur (Kapalıysa) & Sade Ara Butonu */}
+              <div className="flex items-center justify-end gap-1.5 shrink-0">
+                {yanPanelModu === "kapali" && (
+                  <button
+                    type="button"
+                    onClick={kurlariCek}
+                    className="touch-manipulation px-2 py-1 rounded-xl bg-stone-50 border border-stone-200 text-left leading-tight text-[10px] font-semibold"
+                  >
+                    <div className="text-stone-800">
+                      $: <span className="text-[#9E7538] font-bold">{usdKur.toFixed(2)}</span>
+                    </div>
+                    <div className="text-stone-600">
+                      R: <span className="text-[#9E7538] font-bold">{sarKur.toFixed(2)}</span>
+                    </div>
+                  </button>
+                )}
+
+                <button
+                  type="button"
+                  onClick={aramaPenceresiniAc}
+                  className="touch-manipulation flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-stone-50 border border-stone-200 text-xs font-semibold text-stone-600"
+                >
+                  <Search className="w-3.5 h-3.5 text-[#B88B4A]" />
+                  <span>Ara</span>
+                </button>
+              </div>
+            </div>
+
+            {/* Alt Satır: Sola Yaslı Zarif Sayfa Başlığı */}
+            <div className="pl-2">
+              <h2 className="text-base font-semibold tracking-wide text-stone-800 leading-snug">
+                {seciliDetayTuru
+                  ? seciliDetayTuru.ad
+                  : menuElemanlari.find((m) => m.id === aktifSekme)?.ad}
+              </h2>
+            </div>
           </div>
         </header>
       </div>
@@ -2991,7 +3101,7 @@ export default function UmreYonetimApp() {
                             Veri Yedekleme, Bulut & Sürüm
                           </p>
                           <p className="text-xs text-stone-500 truncate mt-0.5">
-                            JSON yedek al/yükle, Supabase senkronizasyonu ve güncelleme
+                            Otomatik günlük yedekler, JSON yedek al/yükle ve güncelleme
                           </p>
                         </div>
                       </div>
@@ -3107,7 +3217,7 @@ export default function UmreYonetimApp() {
                             Sol Yan Panel İşlevi & Görünürlüğü
                           </p>
                           <p className="text-xs text-stone-500">
-                            Sol kulpu tamamen gizleyebilir veya farklı bir araca dönüştürebilirsiniz
+                            Yan panel kapalıyken kurlar sağ üstte görünür
                           </p>
                         </div>
                       </div>
@@ -3183,7 +3293,7 @@ export default function UmreYonetimApp() {
                             Kurumsal Renk Paleti & Zemin Atmosferi
                           </p>
                           <p className="text-xs text-stone-500">
-                            Sayfa zemin tonunu, butonları ve vurguları uyumlu hale getirir
+                            Cihazınıza özeldir; diğer kullanıcıları etkilemez
                           </p>
                         </div>
                       </div>
@@ -3264,7 +3374,7 @@ export default function UmreYonetimApp() {
                             Koyu Tema (Obsidyen Modu)
                           </p>
                           <p className="text-xs text-stone-500">
-                            Seçili renk paletine uyumlu koyu tasarım
+                            Cihazınıza özel koyu görünüm modu
                           </p>
                         </div>
                       </div>
@@ -3354,7 +3464,7 @@ export default function UmreYonetimApp() {
                 </div>
               )}
 
-              {ayarlarAltSekme === "operasyon" && (
+{ayarlarAltSekme === "operasyon" && (
                 <div className="bg-white p-5 md:p-7 rounded-2xl border border-stone-200 shadow-xs space-y-4">
                   <div className="space-y-4 text-sm">
                     <div className="p-4 bg-stone-50 rounded-xl border border-stone-200/80 flex flex-wrap items-center justify-between gap-3">
@@ -3366,42 +3476,44 @@ export default function UmreYonetimApp() {
                           Uygulama başlatıldığında ilk açılacak ekran
                         </p>
                       </div>
-                      <select
-                        value={acilisSekmesi}
-                        onChange={(e) => {
-                          setAcilisSekmesi(e.target.value);
-                          localStorage.setItem("nurusiyah_acilis_sekme", e.target.value);
-                        }}
-                        className="h-10 px-3 rounded-xl border border-stone-300 bg-white text-xs font-bold"
-                      >
-                        {menuElemanlari.map((m) => (
-                          <option key={m.id} value={m.id}>
-                            {m.ad}
-                          </option>
-                        ))}
-                      </select>
+                      <div className="w-52">
+                        <OzelSecici
+                          secenekler={menuElemanlari.map((m) => ({
+                            value: m.id,
+                            label: m.ad,
+                          }))}
+                          seciliDeger={acilisSekmesi}
+                          onDegistir={(val) => {
+                            setAcilisSekmesi(val);
+                            localStorage.setItem("nurusiyah_acilis_sekme", val);
+                          }}
+                        />
+                      </div>
                     </div>
 
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                      <div className="p-4 bg-stone-50 rounded-xl border border-stone-200/80 flex items-center justify-between gap-2">
+                      <div className="p-4 bg-stone-50 rounded-xl border border-stone-200/80 flex items-center justify-between gap-3">
                         <div>
                           <p className="font-semibold text-stone-800 text-xs md:text-sm">
                             Kasa Varsayılan Döviz
                           </p>
                         </div>
-                        <select
-                          value={varsayilanDoviz}
-                          onChange={(e) => {
-                            const val = e.target.value as "USD" | "SAR" | "TL";
-                            setVarsayilanDoviz(val);
-                            localStorage.setItem("nurusiyah_varsayilan_doviz", val);
-                          }}
-                          className="h-9 px-2.5 rounded-xl border border-stone-300 bg-white text-xs font-bold"
-                        >
-                          <option value="USD">USD ($)</option>
-                          <option value="SAR">SAR</option>
-                          <option value="TL">TRY (₺)</option>
-                        </select>
+                        <div className="w-32 shrink-0">
+                          <OzelSecici
+                            compact={true}
+                            secenekler={[
+                              { value: "USD", label: "USD ($)" },
+                              { value: "SAR", label: "SAR" },
+                              { value: "TL", label: "TRY (₺)" },
+                            ]}
+                            seciliDeger={varsayilanDoviz}
+                            onDegistir={(val) => {
+                              const dovizVal = val as "USD" | "SAR" | "TL";
+                              setVarsayilanDoviz(dovizVal);
+                              localStorage.setItem("nurusiyah_varsayilan_doviz", dovizVal);
+                            }}
+                          />
+                        </div>
                       </div>
 
                       <div className="p-4 bg-stone-50 rounded-xl border border-stone-200/80 flex items-center justify-between gap-2">
@@ -3532,108 +3644,166 @@ export default function UmreYonetimApp() {
               )}
 
               {ayarlarAltSekme === "veri-bulut" && (
-                <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
-                  <div className="bg-white p-6 rounded-2xl border border-stone-200 shadow-xs space-y-4">
-                    <div className="flex items-center gap-2.5 border-b border-stone-100 pb-3">
-                      <Database className="w-5 h-5 text-[#B88B4A]" />
-                      <h3 className="font-bold text-stone-800">
-                        Sistem Yedekleme & Geri Yükleme
-                      </h3>
+                <div className="space-y-5">
+                  <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+                    <div className="bg-white p-6 rounded-2xl border border-stone-200 shadow-xs space-y-4">
+                      <div className="flex items-center gap-2.5 border-b border-stone-100 pb-3">
+                        <Database className="w-5 h-5 text-[#B88B4A]" />
+                        <h3 className="font-bold text-stone-800">
+                          Dosya Yedekleme & Geri Yükleme
+                        </h3>
+                      </div>
+
+                      <p className="text-xs text-stone-500 leading-relaxed">
+                        Tüm turlarınızı, umrecilerinizi ve kasa hareketlerinizi cihazınıza
+                        tek bir dosya halinde indirebilir veya yedekten geri yükleyebilirsiniz.
+                      </p>
+
+                      <div className="space-y-2.5 pt-1">
+                        <button
+                          type="button"
+                          onClick={handleYedekIndir}
+                          className="touch-manipulation w-full flex items-center justify-center gap-2 bg-[#141416] hover:bg-zinc-800 text-[#DFB468] px-4 py-3 rounded-xl text-xs md:text-sm font-semibold transition"
+                        >
+                          <Download className="w-4 h-4" />
+                          Tam Sistem Yedeği İndir (.json)
+                        </button>
+
+                        <label className="touch-manipulation w-full flex items-center justify-center gap-2 bg-stone-100 hover:bg-stone-200 text-stone-800 px-4 py-3 rounded-xl text-xs md:text-sm font-semibold cursor-pointer transition">
+                          <Upload className="w-4 h-4" />
+                          Yedek Dosyasından (.json) Geri Yükle
+                          <input
+                            type="file"
+                            accept=".json"
+                            onChange={handleYedekYukle}
+                            className="hidden"
+                          />
+                        </label>
+                      </div>
                     </div>
 
-                    <p className="text-xs text-stone-500 leading-relaxed">
-                      Tüm turlarınızı, umrecilerinizi ve kasa hareketlerinizi tek bir
-                      dosya halinde yedekleyebilir veya yedekten geri yükleyebilirsiniz.
-                    </p>
+                    <div className="bg-white p-6 rounded-2xl border border-stone-200 shadow-xs space-y-4">
+                      <div className="flex items-center gap-2.5 border-b border-stone-100 pb-3">
+                        <ShieldCheck className="w-5 h-5 text-[#B88B4A]" />
+                        <h3 className="font-bold text-stone-800">
+                          Sistem, Bulut & Sürüm Kontrolü
+                        </h3>
+                      </div>
 
-                    <div className="space-y-2.5 pt-1">
-                      <button
-                        type="button"
-                        onClick={handleYedekIndir}
-                        className="touch-manipulation w-full flex items-center justify-center gap-2 bg-[#141416] hover:bg-zinc-800 text-[#DFB468] px-4 py-3 rounded-xl text-xs md:text-sm font-semibold transition"
-                      >
-                        <Download className="w-4 h-4" />
-                        Tam Sistem Yedeği İndir (.json)
-                      </button>
+                      <div className="space-y-2.5 text-sm">
+                        <div className="flex items-center justify-between p-3 bg-stone-50 rounded-xl">
+                          <span className="text-stone-600 flex items-center gap-2">
+                            {electronMu ? (
+                              <Monitor className="w-4 h-4 text-stone-500" />
+                            ) : (
+                              <Smartphone className="w-4 h-4 text-stone-500" />
+                            )}
+                            Platform:
+                          </span>
+                          <span className="font-semibold text-stone-800">
+                            {electronMu ? "Windows (.exe)" : "Mobil / Web"}
+                          </span>
+                        </div>
 
-                      <label className="touch-manipulation w-full flex items-center justify-center gap-2 bg-stone-100 hover:bg-stone-200 text-stone-800 px-4 py-3 rounded-xl text-xs md:text-sm font-semibold cursor-pointer transition">
-                        <Upload className="w-4 h-4" />
-                        Yedek Dosyasından (.json) Geri Yükle
-                        <input
-                          type="file"
-                          accept=".json"
-                          onChange={handleYedekYukle}
-                          className="hidden"
-                        />
-                      </label>
+                        <div className="flex items-center justify-between p-3 bg-stone-50 rounded-xl">
+                          <span className="text-stone-600">Sürüm:</span>
+                          <span className="font-bold text-[#9E7538]">v{MEVCUT_SURUM}</span>
+                        </div>
+
+                        <div className="flex items-center justify-between p-3 bg-stone-50 rounded-xl">
+                          <span className="text-stone-600">Bulut Durumu:</span>
+                          <span className="font-semibold text-emerald-600">
+                            {bulutDurumu}
+                          </span>
+                        </div>
+                      </div>
+
+                      <div className="pt-2 flex flex-wrap gap-2">
+                        <button
+                          type="button"
+                          onClick={() => surumKontrolEt(true)}
+                          disabled={surumKontrolEdiliyor}
+                          className="touch-manipulation flex-1 flex items-center justify-center gap-2 bg-[#141416] hover:bg-zinc-800 text-[#DFB468] px-4 py-2.5 rounded-xl text-xs font-semibold transition"
+                        >
+                          <RefreshCw
+                            className={`w-4 h-4 ${
+                              surumKontrolEdiliyor ? "animate-spin" : ""
+                            }`}
+                          />
+                          Güncelleme Denetle
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => buluttanCek(false)}
+                          className="touch-manipulation flex items-center justify-center gap-2 bg-stone-100 hover:bg-stone-200 text-stone-800 px-4 py-2.5 rounded-xl text-xs font-medium transition"
+                        >
+                          Bulutla Eşitle
+                        </button>
+                      </div>
                     </div>
                   </div>
 
+                  {/* WHATSAPP TARZI OTOMATİK GÜNLÜK YEDEK GEÇMİŞİ */}
                   <div className="bg-white p-6 rounded-2xl border border-stone-200 shadow-xs space-y-4">
-                    <div className="flex items-center gap-2.5 border-b border-stone-100 pb-3">
-                      <ShieldCheck className="w-5 h-5 text-[#B88B4A]" />
-                      <h3 className="font-bold text-stone-800">
-                        Sistem, Bulut & Sürüm Kontrolü
-                      </h3>
-                    </div>
-
-                    <div className="space-y-2.5 text-sm">
-                      <div className="flex items-center justify-between p-3 bg-stone-50 rounded-xl">
-                        <span className="text-stone-600 flex items-center gap-2">
-                          {electronMu ? (
-                            <Monitor className="w-4 h-4 text-stone-500" />
-                          ) : (
-                            <Smartphone className="w-4 h-4 text-stone-500" />
-                          )}
-                          Platform:
-                        </span>
-                        <span className="font-semibold text-stone-800">
-                          {electronMu ? "Windows (.exe)" : "Mobil / Web"}
-                        </span>
+                    <div className="flex flex-wrap items-center justify-between gap-2 border-b border-stone-100 pb-3">
+                      <div className="flex items-center gap-2.5">
+                        <History className="w-5 h-5 text-[#B88B4A]" />
+                        <div>
+                          <h3 className="font-bold text-stone-800 text-sm">
+                            Otomatik Günlük Yedek Noktaları (Son 7 Kayıt)
+                          </h3>
+                          <p className="text-xs text-stone-500">
+                            Sistem her gün otomatik koruma kopyası alır; yanlış silmelerde tek
+                            tıkla geri dönebilirsiniz.
+                          </p>
+                        </div>
                       </div>
 
-                      <div className="flex items-center justify-between p-3 bg-stone-50 rounded-xl">
-                        <span className="text-stone-600">Sürüm:</span>
-                        <span className="font-bold text-[#9E7538]">v{MEVCUT_SURUM}</span>
-                      </div>
-
-                      <div className="flex items-center justify-between p-3 bg-stone-50 rounded-xl">
-                        <span className="text-stone-600">Bulut Durumu:</span>
-                        <span className="font-semibold text-emerald-600">
-                          {bulutDurumu}
-                        </span>
-                      </div>
-                    </div>
-
-                    <div className="pt-2 flex flex-wrap gap-2">
                       <button
                         type="button"
-                        onClick={() => surumKontrolEt(true)}
-                        disabled={surumKontrolEdiliyor}
-                        className="touch-manipulation flex-1 flex items-center justify-center gap-2 bg-[#141416] hover:bg-zinc-800 text-[#DFB468] px-4 py-2.5 rounded-xl text-xs font-semibold transition"
+                        onClick={() => otomatikYedekOlustur(true)}
+                        className="touch-manipulation bg-[#FBF6EC] hover:bg-[#DFB468] text-[#8C662E] hover:text-[#111113] border border-[#E6C78A] px-3 py-1.5 rounded-xl text-xs font-bold transition"
                       >
-                        <RefreshCw
-                          className={`w-4 h-4 ${
-                            surumKontrolEdiliyor ? "animate-spin" : ""
-                          }`}
-                        />
-                        Güncelleme Denetle
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => buluttanCek(false)}
-                        className="touch-manipulation flex items-center justify-center gap-2 bg-stone-100 hover:bg-stone-200 text-stone-800 px-4 py-2.5 rounded-xl text-xs font-medium transition"
-                      >
-                        Bulutla Eşitle
+                        + Şimdi Yedek Noktası Al
                       </button>
                     </div>
+
+                    {otomatikYedekler.length === 0 ? (
+                      <p className="text-xs text-stone-400 text-center py-4">
+                        Henüz otomatik yedek noktası oluşmamış.
+                      </p>
+                    ) : (
+                      <div className="space-y-2">
+                        {otomatikYedekler.map((yedek) => (
+                          <div
+                            key={yedek.id}
+                            className="p-3 rounded-xl bg-stone-50 border border-stone-200/80 flex flex-wrap items-center justify-between gap-2 text-xs"
+                          >
+                            <div>
+                              <p className="font-bold text-stone-800">
+                                {yedek.tarihEtiketi}
+                              </p>
+                              <p className="text-[11px] text-stone-500">
+                                {yedek.turSayisi} Tur • {yedek.umreciSayisi} Kayıtlı Umreci
+                              </p>
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() => yedektenVeriyiUygula(yedek.veri)}
+                              className="touch-manipulation bg-[#141416] hover:bg-zinc-800 text-[#DFB468] px-3 py-1.5 rounded-lg text-xs font-bold transition"
+                            >
+                              Bu Tarihe Geri Dön
+                            </button>
+                          </div>
+                        ))}
+                      </div>
+                    )}
                   </div>
                 </div>
               )}
 
               {ayarlarAltSekme === "kilavuz" && (
                 <div className="space-y-5">
-                  {/* BÖLÜM 1: SEKME SEKME DETAYLI KULLANIM REHBERİ */}
                   <div className="bg-white p-5 md:p-6 rounded-2xl border border-stone-200 shadow-xs space-y-4">
                     <div className="border-b border-stone-100 pb-3">
                       <h3 className="font-bold text-stone-800 text-base">
@@ -3686,15 +3856,14 @@ export default function UmreYonetimApp() {
                           3. Sekme • Umreciler & Evrak
                         </p>
                         <p className="font-bold text-stone-800">
-                          Pasaport Tarama (OCR), Manuel Kayıt & Tahsilat
+                          Pasaport Tarama (OCR), Kafile Hocası & Tahsilat
                         </p>
                         <p className="text-xs text-stone-600 leading-relaxed">
-                          <strong>Kamera İle Pasaport Tara</strong> sekmesinden onlarca
-                          pasaport fotoğrafını aynı anda seçebilirsiniz; sistem TC ve
-                          Pasaport numarasını doğrular, doğum tarihinden bebek/çocuk
-                          ayrımı yapar ve aynı soyadlı ailelere otomatik oda atar. Tekli
-                          kayıtta <strong>+ Çocuk / Bebek, Özel İndirim, Ücretsiz</strong>{" "}
-                          seçeneğiyle görevli veya indirimli yolcu ekleyebilirsiniz.
+                          <strong>+ Yeni Kayıt Al</strong> altında ister toplu pasaport
+                          fotoğrafı taratabilir ister manuel form doldurabilirsiniz.{" "}
+                          <strong>Ek Seçenekler</strong> kısmından kişiyi{" "}
+                          <em>Kafile Hocası</em> olarak işaretleyebilir veya kayıtlı
+                          hocalardan birini <em>Referans Hoca</em> olarak seçebilirsiniz.
                         </p>
                       </div>
 
@@ -3725,8 +3894,8 @@ export default function UmreYonetimApp() {
                         </p>
                         <p className="text-xs text-stone-600 leading-relaxed">
                           Umreci listesinden alınan tahsilatlar buraya otomatik gelir.
-                          Toplu uçak bileti, otel ödemesi, çanta/hediye veya rehberlik
-                          giderlerini ilgili tura bağlayarak girdiğinizde,{" "}
+                          Toplu uçak bileti, otel ödemesi, çanta/hediye veya{" "}
+                          <em>Genel İşletme (Tur Bağımsız)</em> giderlerini girdiğinizde,{" "}
                           <strong>Tur Finans &amp; Kâr Raporu</strong> sekmesinde her
                           kafilenin gerçek net kârını görebilirsiniz.
                         </p>
@@ -3734,24 +3903,21 @@ export default function UmreYonetimApp() {
 
                       <div className="p-4 rounded-xl bg-stone-50 border border-stone-200/80 space-y-1.5">
                         <p className="font-bold text-[#9E7538] text-xs uppercase tracking-wider">
-                          6. Sekme • Ayarlar & Evrensel Arama
+                          6. Sekme • Ayarlar & Otomatik Yedek
                         </p>
                         <p className="font-bold text-stone-800">
-                          Kişiselleştirme, PIN Kilidi, Yedekleme & Hızlı Arama
+                          Cihaza Özel Tema, PIN Kilidi & Günlük Yedek Noktaları
                         </p>
                         <p className="text-xs text-stone-600 leading-relaxed">
-                          Üst bardaki <strong>Ara</strong> butonuna yazacağınız tek bir
-                          kelimeyle (örneğin <em>gider, pasaport, oda, isim, PNR, tema</em>)
-                          ilgili sayfaya veya kayda doğrudan atlarsınız. Sol üst tutamaktan
-                          çekilen <strong>Yan Panel</strong>&apos;i Ayarlar&apos;dan{" "}
-                          <em>Operasyon Notları</em>, <em>Döviz Çevirici</em> veya{" "}
-                          <em>Kafile Rehberi</em> olarak özelleştirebilirsiniz.
+                          Tüm tema, renk ve panel ayarları cihazınıza özeldir.{" "}
+                          <strong>Veri &amp; Bulut</strong> bölümünde sistem her gün
+                          otomatik yedek noktası alır; dilediğiniz zaman geçmiş bir güne
+                          geri dönebilir veya JSON dosyası indirebilirsiniz.
                         </p>
                       </div>
                     </div>
                   </div>
 
-                  {/* BÖLÜM 2: SIKÇA SORULAN SORULAR (SSS) */}
                   <div className="bg-white p-5 md:p-6 rounded-2xl border border-stone-200 shadow-xs space-y-4">
                     <div className="border-b border-stone-100 pb-3">
                       <h3 className="font-bold text-stone-800 text-base">
@@ -3765,14 +3931,14 @@ export default function UmreYonetimApp() {
                     <div className="space-y-3 text-xs">
                       <div className="p-3.5 rounded-xl bg-stone-50 border border-stone-200/80 space-y-1">
                         <p className="font-bold text-stone-900">
-                          S: Ücretsiz giden kafile görevlisi, hoca veya aile bireyleri nasıl kaydedilir?
+                          S: Kafile Hocası nasıl tanımlanır ve diğer yolculara referans olarak nasıl bağlanır?
                         </p>
                         <p className="text-stone-600 leading-relaxed">
-                          <strong>C:</strong> Umreci ekleme formunda{" "}
-                          <em>+ Çocuk / Bebek, Özel İndirim, Ücretsiz veya Hoca Referansı Ekle</em>{" "}
-                          satırını açıp <strong>Ücretsiz / Kafile Görevlisi Katılımı</strong>{" "}
-                          kutusunu işaretleyin. Kişi tüm uçak, otel ve yoklama listelerinde
-                          görünür ancak kasada sahte alacak/borç oluşturmaz.
+                          <strong>C:</strong> Yeni yolcu eklerken (veya mevcut bir yolcuyu
+                          düzenlerken) <em>+ Ek Seçenekler</em> bölümünü açıp{" "}
+                          <strong>Kafile Hocası (Kafile Başı)</strong> kutusunu işaretleyin.
+                          Artık diğer yolcuları eklerken <em>Referans Hoca Seçimi</em>{" "}
+                          açılır listesinde bu hocayı doğrudan seçebilirsiniz.
                         </p>
                       </div>
 
@@ -3781,59 +3947,31 @@ export default function UmreYonetimApp() {
                           S: Bir umreciye özel taksit planı nasıl oluşturulur?
                         </p>
                         <p className="text-stone-600 leading-relaxed">
-                          <strong>C:</strong> Umreci listesinde ilgili kişinin yanındaki{" "}
-                          <strong>Ödeme / Düzelt</strong> butonuna tıklayın ve açılan
-                          küçük kutuda <strong>Taksit</strong> sekmesine geçin. Taksit
-                          sayısını seçip planı oluşturabilir, her taksit ödendiğinde{" "}
+                          <strong>C:</strong> Umreci kartındaki <strong>Ödeme</strong>{" "}
+                          butonuna tıklayıp <strong>Taksit</strong> sekmesine geçin.
+                          Taksit sayısını seçip planı oluşturabilir, her taksit ödendiğinde{" "}
                           <em>Öde</em> butonuna basarak otomatik kasaya işleyebilirsiniz.
                         </p>
                       </div>
 
                       <div className="p-3.5 rounded-xl bg-stone-50 border border-stone-200/80 space-y-1">
                         <p className="font-bold text-stone-900">
-                          S: Yanlış girilen bir ödemeyi veya tahsilatı nasıl geri alabilirim?
+                          S: Tema veya renk değiştirdiğimde diğer cihazlardaki kullanıcılarda değişir mi?
                         </p>
                         <p className="text-stone-600 leading-relaxed">
-                          <strong>C:</strong> İlgili yolcunun yanındaki{" "}
-                          <strong>Ödeme / Düzelt</strong> butonuna basıp tutarın başına
-                          eksi işareti koyarak (örneğin <code>-200</code>) onaylayın. Hem
-                          yolcunun bakiyesi düşer hem de kasaya otomatik düzeltme/iade
-                          kaydı işlenir.
+                          <strong>C:</strong> Hayır. Görünüm, koyu tema, alt menü stili ve
+                          yazı boyutu ayarları sadece sizin cihazınıza kaydedilir.
                         </p>
                       </div>
 
                       <div className="p-3.5 rounded-xl bg-stone-50 border border-stone-200/80 space-y-1">
                         <p className="font-bold text-stone-900">
-                          S: Oda yerleşiminde bazı odaların otomatik değişmesini nasıl engellerim?
+                          S: Yanlışlıkla bir kayıt silinirse verileri nasıl kurtarabilirim?
                         </p>
                         <p className="text-stone-600 leading-relaxed">
-                          <strong>C:</strong> Tur detayındaki <strong>Oda Yerleşimi</strong>{" "}
-                          ekranında yerleştirdiğiniz odanın sağ altındaki{" "}
-                          <strong>Odayı Kilitle</strong> butonuna basın. Kilitli odalara
-                          yeni yolcu eklenmez ve otomatik yenilemede yerleri bozulmaz.
-                        </p>
-                      </div>
-
-                      <div className="p-3.5 rounded-xl bg-stone-50 border border-stone-200/80 space-y-1">
-                        <p className="font-bold text-stone-900">
-                          S: Bilgisayarda girdiğim kayıtlar telefonda ne zaman görünür?
-                        </p>
-                        <p className="text-stone-600 leading-relaxed">
-                          <strong>C:</strong> Kayıt yapıldığı anda bulut sunucusuna
-                          gönderilir ve açık olan diğer cihazlara en geç 10 saniye içinde
-                          otomatik olarak yansır.
-                        </p>
-                      </div>
-
-                      <div className="p-3.5 rounded-xl bg-stone-50 border border-stone-200/80 space-y-1">
-                        <p className="font-bold text-stone-900">
-                          S: Kafile toplayan hocaların kişi başı primleri nasıl takip edilir?
-                        </p>
-                        <p className="text-stone-600 leading-relaxed">
-                          <strong>C:</strong> Yolcu kaydı sırasında <em>Kafile Hocası / Referans</em>{" "}
-                          alanına hocanın adını yazın. İlgili turun detay sayfasındaki{" "}
-                          <strong>Hoca &amp; Prim</strong> sekmesinde o hocanın getirdiği
-                          toplam kişi sayısı ve prim tutarı otomatik hesaplanır.
+                          <strong>C:</strong> <strong>Ayarlar → Veri &amp; Bulut</strong>{" "}
+                          ekranındaki <em>Otomatik Günlük Yedek Noktaları</em> listesinden
+                          son 7 günün kayıtlarına tek tıkla geri dönebilirsiniz.
                         </p>
                       </div>
                     </div>
@@ -3845,7 +3983,7 @@ export default function UmreYonetimApp() {
         </div>
       </div>
 
-      {/* YÜKSELTİLMİŞ VE TELEFON ALT ÇUBUĞUYLA ÇAKIŞMAYAN MODERN ALT NAVİGASYON PANELİ */}
+      {/* YÜKSELTİLMİŞ ALT NAVİGASYON PANELİ */}
       {altBarStili === "yuzen-kapsul" && (
         <div
           style={{ bottom: "calc(env(safe-area-inset-bottom, 0px) + 22px)" }}

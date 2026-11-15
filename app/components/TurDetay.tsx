@@ -635,7 +635,7 @@ export default function TurDetay({
                   <th className="p-4">Oda Tipi</th>
                   <th className="p-4">Pasaport</th>
                   <th className="p-4">Vize</th>
-                  <th className="p-4">Ödeme & Kalan Bakiye</th>
+                  <th className="p-4">Ödeme & Bakiye</th>
                   <th className="p-4 text-right">İşlemler</th>
                 </tr>
               </thead>
@@ -754,8 +754,18 @@ export default function TurDetay({
                       <tr key={u.id} className="hover:bg-stone-50">
                         <td className="p-4 text-stone-400 font-medium">{idx + 1}</td>
                         <td className="p-4">
-                          <div className="font-semibold text-stone-800">{u.adSoyad}</div>
-                          <div className="text-xs text-stone-500">{u.telefon || "Tel yok"}</div>
+                          <div className="flex items-center gap-1.5 flex-wrap">
+                            <span className="font-semibold text-stone-800">{u.adSoyad}</span>
+                            {u.hocaMi && (
+                              <span className="px-2 py-0.5 rounded-md bg-[#141416] text-[#DFB468] text-[10px] font-bold">
+                                Kafile Hocası
+                              </span>
+                            )}
+                          </div>
+                          <div className="text-xs text-stone-500">
+                            {u.telefon || "Tel yok"}
+                            {u.referansHoca ? ` • Ref: ${u.referansHoca}` : ""}
+                          </div>
                         </td>
                         <td className="p-4 text-stone-700 font-medium">{u.odaTipi}</td>
                         <td className="p-4">
@@ -946,7 +956,7 @@ export default function TurDetay({
                             </div>
                           ) : (
                             <div className="inline-flex items-center gap-2.5 bg-stone-50/90 px-3 py-1.5 rounded-xl border border-stone-200/80">
-<div className="min-w-[105px] space-y-1">
+                              <div className="min-w-[105px] space-y-1">
                                 <div className="flex items-center justify-between gap-2 text-xs">
                                   <span className="font-bold text-stone-800">
                                     {u.odenenTutar}
@@ -1109,7 +1119,7 @@ export default function TurDetay({
 
           {hocaDagilimi.length === 0 ? (
             <div className="p-10 text-center text-sm text-stone-400">
-              Bu kafilenin yolcularında henüz &quot;Kafile Hocası / Referans&quot; girilmiş bir kayıt bulunmuyor.
+              Bu kafilenin yolcularında henüz &quot;Referans Hoca&quot; seçilmiş bir kayıt bulunmuyor.
             </div>
           ) : (
             <div className="space-y-3">
