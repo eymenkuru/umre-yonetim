@@ -2128,18 +2128,15 @@ export default function UmreYonetimApp() {
             </div>
           </div>
 
-          {/* MOBİL: Üstte Ortada Büyük Logo & En Sağda Ara | Altta Sola Yaslı Zarif Başlık */}
-          <div className="md:hidden space-y-1.5">
-            <div className="relative flex items-center justify-between min-h-[68px] pl-2">
-              {/* Sol denge boşluğu */}
-              <div className="w-16 shrink-0" />
-
-              {/* Tam Ortada Büyük Logo */}
+{/* MOBİL: Sola Yaslı Logo & Sağda Ara | Altta Sola Yaslı Zarif Başlık */}
+          <div className="md:hidden py-0">
+            <div className="flex items-center justify-between px-8">
+              {/* Sola Yaslı Logo (İstediğin gibi scale verip büyütebilirsin) */}
               <img
                 src="/logo.png"
                 alt="Nurusiyah Turizm"
                 onClick={() => sekmeyeGec("genel-bakis")}
-                className="h-22 scale-175 w-auto object-contain cursor-pointer select-none transition-transform active:scale-95 mx-auto"
+                className="h-20 scale-180 w-auto object-contain cursor-pointer select-none transition-transform active:scale-95"
               />
 
               {/* Sağda Kur (Kapalıysa) & Sade Ara Butonu */}
@@ -2162,7 +2159,7 @@ export default function UmreYonetimApp() {
                 <button
                   type="button"
                   onClick={aramaPenceresiniAc}
-                  className="touch-manipulation flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-stone-50 border border-stone-200 text-xs font-semibold text-stone-600"
+                  className="touch-manipulation flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-stone-50 border border-stone-200 text-xs font-semibold text-stone-600 ml-42"
                 >
                   <Search className="w-3.5 h-3.5 text-[#B88B4A]" />
                   <span>Ara</span>
@@ -2170,8 +2167,8 @@ export default function UmreYonetimApp() {
               </div>
             </div>
 
-            {/* Alt Satır: Sola Yaslı Zarif Sayfa Başlığı */}
-            <div className="pl-2">
+            {/* Alt Satır: Sola Yaslı Zarif Sayfa Başlığı (mt-1.5 değerini artırıp azaltarak aradaki boşluğu tam ayarlayabilirsin) */}
+            <div className="px-0 mt-0,7">
               <h2 className="text-base font-semibold tracking-wide text-stone-800 leading-snug">
                 {seciliDetayTuru
                   ? seciliDetayTuru.ad
