@@ -2081,14 +2081,14 @@ export default function UmreYonetimApp() {
 
 {/* Orta: Logodan Uzak, Silik Gri ve Tek Tarafı Gölgeli Minimal Çizgiler */}
             <div className="flex items-center justify-center gap-20">
-              <span className="w-px h-12 bg-stone-400/80 shadow-[2px_0_6px_rgba(0,0,0,0.06)] shrink-0" />
+              <span className="w-px h-12 bg-stone-350/80 shadow-[2px_0_6px_rgba(0,0,0,0.06)] shrink-0" />
               <img
                 src="/logo.png"
                 alt="Nurusiyah Turizm"
                 onClick={() => sekmeyeGec("genel-bakis")}
                 className="h-24 scale-175 w-auto object-contain cursor-pointer select-none transition-transform active:scale-95"
               />
-              <span className="w-px h-12 bg-stone-400/80 shadow-[-2px_0_6px_rgba(0,0,0,0.06)] shrink-0" />
+              <span className="w-px h-12 bg-stone-350/80 shadow-[-2px_0_6px_rgba(0,0,0,0.06)] shrink-0" />
             </div>
 
             {/* Sağ: Kur (Sadece Yan Panel Kapalıysa) ve En Sağda Sade Ara Butonu */}
