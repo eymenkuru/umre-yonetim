@@ -1,6 +1,5 @@
 package com.nurusiyah.turizm;
 
-import com.getcapacitor.BridgeActivity;
 import android.os.Build;
 import android.os.Bundle;
 import android.view.Display;
@@ -25,5 +24,3 @@ public class MainActivity extends BridgeActivity {
         }
     }
 }
-
-public class MainActivity extends BridgeActivity {}
