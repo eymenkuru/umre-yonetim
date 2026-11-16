@@ -52,11 +52,16 @@ import UmreciTakip from "./components/UmreciTakip";
 import KasaYonetimi, { Islem } from "./components/KasaYonetimi";
 import ListeYazdirmaAraci from "./components/ListeYazdirmaAraci";
 import OzelSecici from "./components/OzelSecici";
+import Logo from "./components/Logo";
+import UygulamaIkonu, {
+  IKON_ARKA_PLANLARI,
+  IKON_RENKLERI,
+} from "./components/UygulamaIkonu";
 
 const SUPABASE_URL = "https://qujpptzycjoiesrmuhmw.supabase.co";
 const SUPABASE_KEY = "sb_publishable_vHKonYCTIWcLekgvLi-RaA_0QvVtmJw";
 
-const MEVCUT_SURUM = "1.2.3";
+const MEVCUT_SURUM = "1.2.4";
 const SURUM_KONTROL_URL =
   "https://raw.githubusercontent.com/eymenkuru/umre-yonetim/main/public/version.json";
 
@@ -198,6 +203,8 @@ export default function UmreYonetimApp() {
   const [yanPanelModu, setYanPanelModu] = useState<YanPanelModu>("menu");
   const [koyuTema, setKoyuTema] = useState<boolean>(false);
   const [vurguRengi, setVurguRengi] = useState<VurguRengi>("gold");
+  const [ikonArkaPlan, setIkonArkaPlan] = useState<string>("obsidyen");
+  const [ikonRengi, setIkonRengi] = useState<string>("altin");
   const [animasyonAktif, setAnimasyonAktif] = useState<boolean>(true);
   const [titresimAktif, setTitresimAktif] = useState<boolean>(true);
   const [yaziBoyutu, setYaziBoyutu] = useState<YaziBoyutuSecenegi>("orta");
@@ -254,6 +261,32 @@ export default function UmreYonetimApp() {
   const bulutIlkOkumaTamamRef = useRef<boolean>(false);
   const uzaktanGuncelleniyorRef = useRef<boolean>(false);
   const sonKayitZamaniRef = useRef<number>(0);
+
+  const koyuArkaPlanLogoRengi =
+    vurguRengi === "emerald"
+      ? "#2A9D7C"
+      : vurguRengi === "sapphire"
+      ? "#4B7EA8"
+      : vurguRengi === "copper"
+      ? "#C27849"
+      : "#DFB468";
+
+  const uyumluLogoRengi =
+    vurguRengi === "emerald"
+      ? koyuTema
+        ? "#34D399"
+        : "#1F7A60"
+      : vurguRengi === "sapphire"
+      ? koyuTema
+        ? "#60A5FA"
+        : "#365E80"
+      : vurguRengi === "copper"
+      ? koyuTema
+        ? "#E08E5B"
+        : "#9E5E36"
+      : koyuTema
+      ? "#DFB468"
+      : "#C59B52";
 
   const suAnkiSekmeIndex = Math.max(
     0,
@@ -359,6 +392,12 @@ export default function UmreYonetimApp() {
 
       const kayitliTema = localStorage.getItem("nurusiyah_koyu_tema");
       if (kayitliTema === "true") setKoyuTema(true);
+
+      const kayitliIkonBg = localStorage.getItem("nurusiyah_ikon_bg");
+      if (kayitliIkonBg) setIkonArkaPlan(kayitliIkonBg);
+
+      const kayitliIkonRenk = localStorage.getItem("nurusiyah_ikon_renk");
+      if (kayitliIkonRenk) setIkonRengi(kayitliIkonRenk);
 
       const kayitliVurgu = localStorage.getItem("nurusiyah_vurgu_rengi") as VurguRengi;
       if (
@@ -466,7 +505,6 @@ export default function UmreYonetimApp() {
           localStorage.getItem("nurusiyah_oto_yedekler_v1") || "[]"
         );
 
-        // Bugün zaten otomatik yedek alındıysa ve manuel tetiklenmediyse tekrar alma
         if (!manuelTetik && mevcutListe.some((y) => y.id === bugunAnahtar)) {
           return;
         }
@@ -1110,7 +1148,7 @@ export default function UmreYonetimApp() {
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = `NS_Panel_Yedek_${new Date().toISOString().slice(0, 10)}.json`;
+    a.download = `Nurusiyah_Panel_Yedek_${new Date().toISOString().slice(0, 10)}.json`;
     a.click();
     URL.revokeObjectURL(url);
     setYedekMesaji("JSON yedek dosyası başarıyla indirildi.");
@@ -1421,7 +1459,7 @@ export default function UmreYonetimApp() {
     {
       id: "cmd-kilavuz",
       grup: "Özellikler & Sayfalar",
-      baslik: "NS Panel Kullanım Kılavuzu & SSS",
+      baslik: "Nurusiyah Panel Kullanım Kılavuzu & SSS",
       altBilgi: "Ayarlar → Tüm özelliklerin adım adım anlatımı ve sıkça sorulan sorular",
       etiket: "Yardım",
       anahtarKelimeler: "kilavuz yardim nasil kullanilir rehber aciklama sss sorular",
@@ -1548,12 +1586,15 @@ export default function UmreYonetimApp() {
   if (ekranKilitli && kayitliPin) {
     return (
       <div className="min-h-screen bg-[#0E0E10] text-white flex flex-col items-center justify-center p-6">
-        <div className="w-full max-w-xs bg-[#161619] border border-zinc-800 rounded-3xl p-7 text-center space-y-5 shadow-2xl">
-          <div className="w-14 h-14 rounded-2xl bg-[#DFB468]/15 text-[#DFB468] border border-[#DFB468]/30 flex items-center justify-center mx-auto">
-            <Lock className="w-7 h-7" />
-          </div>
+<div className="w-full max-w-xs bg-[#161619] border border-zinc-800 rounded-3xl p-7 text-center space-y-5 shadow-2xl">
+          <UygulamaIkonu
+            arkaPlanId={ikonArkaPlan}
+            ikonRenkId={ikonRengi}
+            boyutSinifi="w-16 h-16 rounded-2xl mx-auto"
+            svgBoyutSinifi="w-10 h-10"
+          />
           <div>
-            <h2 className="text-lg font-bold text-white">NS Panel Kilitli</h2>
+            <h2 className="text-lg font-bold text-white">Nurusiyah Panel Kilitli</h2>
             <p className="text-xs text-stone-400 mt-1">
               Devam etmek için 4 haneli güvenlik PIN kodunu girin
             </p>
@@ -1611,12 +1652,11 @@ export default function UmreYonetimApp() {
             acilisKapaniyor ? "opacity-0 pointer-events-none" : "opacity-100"
           }`}
         >
-          <div className="relative flex flex-col items-center justify-center">
-            <img
-              src="/logo.png"
-              alt="Nurusiyah Turizm"
-              className="w-72 h-48 sm:w-80 sm:h-52 md:w-96 md:h-64 object-contain relative z-10"
-            />
+          <div
+            style={{ color: koyuArkaPlanLogoRengi }}
+            className="relative flex flex-col items-center justify-center transition-colors duration-300"
+          >
+            <Logo className="w-72 h-48 sm:w-80 sm:h-52 md:w-96 md:h-64 relative z-10" />
           </div>
         </div>
       )}
@@ -1824,13 +1864,10 @@ export default function UmreYonetimApp() {
                     sekmeyeGec("genel-bakis");
                     setMenuAcik(false);
                   }}
-                  className="cursor-pointer flex-1 flex items-center justify-center overflow-hidden"
+                  style={{ color: koyuArkaPlanLogoRengi }}
+                  className="cursor-pointer flex-1 flex items-center justify-center overflow-hidden transition-colors duration-300"
                 >
-                  <img
-                    src="/logo.png"
-                    alt="NS Panel"
-                    className="w-full max-h-24 object-contain scale-125"
-                  />
+                  <Logo className="w-full max-h-15" />
                 </div>
               </div>
 
@@ -2048,12 +2085,12 @@ export default function UmreYonetimApp() {
         />
       )}
 
-      {/* ÜST PANEL (HEADER): BÜYÜK MOBİL LOGO, KOŞULLU KUR (SOLDA ALT ALTA) & EN SAĞDA ARA */}
+      {/* ÜST PANEL (HEADER) */}
       <div className="px-3 pt-1 md:px-6 md:pt-5 lg:px-8 max-w-7xl mx-auto w-full shrink-0">
         {guncellemeBilgisi && !electronMu && (
           <div className="mb-2.5 bg-gradient-to-r from-[#141416] to-zinc-800 text-white p-3 rounded-2xl border border-[#DFB468] shadow-sm flex flex-wrap items-center justify-between gap-2">
             <p className="text-xs md:text-sm font-bold text-[#DFB468]">
-              Yeni NS Panel Güncellemesi Mevcut (v{guncellemeBilgisi.version})
+              Yeni Nurusiyah Panel Güncellemesi Mevcut (v{guncellemeBilgisi.version})
             </p>
             <a
               href={guncellemeBilgisi.apkUrl}
@@ -2067,8 +2104,8 @@ export default function UmreYonetimApp() {
           </div>
         )}
 
-<header className="relative mb-3 bg-white px-4 py-2.5 md:px-6 md:py-3 rounded-2xl border border-stone-200/80 shadow-xs">
-{/* MASAÜSTÜ: Solda Şık Başlık | Ortada Gölgeli Çizgilerle Ayrılmış Logo | En Sağda Kur & Ara */}
+        <header className="relative mb-3 bg-white px-4 py-2.5 md:px-6 md:py-3 rounded-2xl border border-stone-200/80 shadow-xs">
+          {/* MASAÜSTÜ: Solda Şık Başlık | Ortada Çizgilerle Ayrılmış Dinamik Renkli Logo | En Sağda Kur & Ara */}
           <div className="hidden md:grid md:grid-cols-3 items-center gap-3">
             {/* Sol: Sayfa Başlığı */}
             <div className="min-w-0 pl-2">
@@ -2079,16 +2116,17 @@ export default function UmreYonetimApp() {
               </h2>
             </div>
 
-{/* Orta: Logodan Uzak, Silik Gri ve Tek Tarafı Gölgeli Minimal Çizgiler */}
-            <div className="flex items-center justify-center gap-20">
-              <span className="w-px h-12 bg-stone-350/80 shadow-[2px_0_6px_rgba(0,0,0,0.06)] shrink-0" />
-              <img
-                src="/logo.png"
-                alt="Nurusiyah Turizm"
+            {/* Orta: Logodan Uzak, Silik Gri ve Tek Tarafı Gölgeli Minimal Çizgiler */}
+            <div className="flex items-center justify-center gap-1">
+              <span className="w-px h-12 bg-stone-300/80 shadow-[2px_0_6px_rgba(0,0,0,0.06)] shrink-0" />
+              <div
                 onClick={() => sekmeyeGec("genel-bakis")}
-                className="h-24 scale-175 w-auto object-contain cursor-pointer select-none transition-transform active:scale-95"
-              />
-              <span className="w-px h-12 bg-stone-350/80 shadow-[-2px_0_6px_rgba(0,0,0,0.06)] shrink-0" />
+                style={{ color: uyumluLogoRengi }}
+                className="cursor-pointer transition-all active:scale-95"
+              >
+                <Logo className="h-18 scale-80 w-auto" />
+              </div>
+              <span className="w-px h-12 bg-stone-300/80 shadow-[-2px_0_6px_rgba(0,0,0,0.06)] shrink-0" />
             </div>
 
             {/* Sağ: Kur (Sadece Yan Panel Kapalıysa) ve En Sağda Sade Ara Butonu */}
@@ -2128,24 +2166,25 @@ export default function UmreYonetimApp() {
             </div>
           </div>
 
-{/* MOBİL: Sola Yaslı Logo & Sağda Ara | Altta Sola Yaslı Zarif Başlık */}
-          <div className="md:hidden py-0">
-            <div className="flex items-center justify-between px-8">
-              {/* Sola Yaslı Logo (İstediğin gibi scale verip büyütebilirsin) */}
-              <img
-                src="/logo.png"
-                alt="Nurusiyah Turizm"
+{/* MOBİL: Sola Yaslı Logo & Sağda Kur/Ara (Kutu içi kontrollü kaydırma) */}
+          <div className="md:hidden py-2.5">
+            <div className="flex items-center justify-between gap-2 px-5">
+              {/* Sola Yaslı Dinamik Renkli Logo */}
+              <div
                 onClick={() => sekmeyeGec("genel-bakis")}
-                className="h-20 scale-180 w-auto object-contain cursor-pointer select-none transition-transform active:scale-95"
-              />
+                style={{ color: uyumluLogoRengi }}
+                className="cursor-pointer transition-all active:scale-95 shrink-0"
+              >
+                <Logo className="h-10 scale-120 w-auto" />
+              </div>
 
-              {/* Sağda Kur (Kapalıysa) & Sade Ara Butonu */}
-              <div className="flex items-center justify-end gap-1.5 shrink-0">
+              {/* Sağda Kur ve Ara Grubu */}
+              <div className="flex items-center justify-end gap-3 shrink-0 pr-0 translate-x-3">
                 {yanPanelModu === "kapali" && (
                   <button
                     type="button"
                     onClick={kurlariCek}
-                    className="touch-manipulation px-2 py-1 rounded-xl bg-stone-50 border border-stone-200 text-left leading-tight text-[10px] font-semibold"
+                    className="touch-manipulation px-2 py-1 rounded-xl bg-stone-50 border border-stone-200 text-left leading-tight text-[10px] font-semibold shrink-0"
                   >
                     <div className="text-stone-800">
                       $: <span className="text-[#9E7538] font-bold">{usdKur.toFixed(2)}</span>
@@ -2159,7 +2198,7 @@ export default function UmreYonetimApp() {
                 <button
                   type="button"
                   onClick={aramaPenceresiniAc}
-                  className="touch-manipulation flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-stone-50 border border-stone-200 text-xs font-semibold text-stone-600 ml-42"
+                  className="touch-manipulation flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-stone-50 border border-stone-200 text-xs font-semibold text-stone-600 shrink-0"
                 >
                   <Search className="w-3.5 h-3.5 text-[#B88B4A]" />
                   <span>Ara</span>
@@ -2167,9 +2206,9 @@ export default function UmreYonetimApp() {
               </div>
             </div>
 
-            {/* Alt Satır: Sola Yaslı Zarif Sayfa Başlığı (mt-1.5 değerini artırıp azaltarak aradaki boşluğu tam ayarlayabilirsin) */}
-            <div className="px-0 mt-0,7">
-              <h2 className="text-base font-semibold tracking-wide text-stone-800 leading-snug">
+            {/* Alt Satır: Beyaz kutunun içinde kalarak dikeyde oynatılabilir başlık */}
+            <div className="px-3 mt-1.5 text-center transform translate-y-2">
+              <h2 className="text-base font-semibold tracking-wide text-stone-800 leading-snug inline-block">
                 {seciliDetayTuru
                   ? seciliDetayTuru.ad
                   : menuElemanlari.find((m) => m.id === aktifSekme)?.ad}
@@ -3128,7 +3167,7 @@ export default function UmreYonetimApp() {
                   </div>
 
                   <div className="text-center text-[11px] text-stone-400 pt-1">
-                    NS Panel v{MEVCUT_SURUM} • Nurusiyah Turizm Yönetim Sistemi
+                    Nurusiyah Panel v{MEVCUT_SURUM} • Nurusiyah Turizm Yönetim Sistemi
                   </div>
                 </div>
               )}
@@ -3154,9 +3193,90 @@ export default function UmreYonetimApp() {
                 </div>
               )}
 
-              {ayarlarAltSekme === "gorunum" && (
+{ayarlarAltSekme === "gorunum" && (
                 <div className="bg-white p-5 md:p-7 rounded-2xl border border-stone-200 shadow-xs space-y-5">
                   <div className="space-y-3 text-sm">
+                    {/* UYGULAMA İKONU ARKA PLAN & İKON RENGİ ÖZELLEŞTİRİCİ */}
+                    <div className="p-4 bg-stone-50 rounded-xl border border-stone-200/80 space-y-4">
+                      <div className="flex items-center justify-between gap-4">
+                        <div>
+                          <p className="font-semibold text-stone-800">
+                            Uygulama İkonu Görünümü (Özel)
+                          </p>
+                          <p className="text-xs text-stone-500">
+                            Arka plan kutusunu ve ikon rengini birbirinden bağımsız seçin
+                          </p>
+                        </div>
+                        <UygulamaIkonu
+                          arkaPlanId={ikonArkaPlan}
+                          ikonRenkId={ikonRengi}
+                          boyutSinifi="w-14 h-14 rounded-2xl"
+                          svgBoyutSinifi="w-9 h-9"
+                        />
+                      </div>
+
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1 border-t border-stone-200/70">
+                        <div className="space-y-1.5">
+                          <span className="text-[11px] font-bold text-stone-500 block">
+                            1. Arka Plan Zemini
+                          </span>
+                          <div className="flex flex-wrap gap-1.5">
+                            {IKON_ARKA_PLANLARI.map((bg) => (
+                              <button
+                                key={bg.id}
+                                type="button"
+                                onClick={() => {
+                                  titresimVer(10);
+                                  setIkonArkaPlan(bg.id);
+                                  localStorage.setItem("nurusiyah_ikon_bg", bg.id);
+                                }}
+                                className={`touch-manipulation flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-[11px] font-bold border transition ${
+                                  ikonArkaPlan === bg.id
+                                    ? "bg-[#141416] text-white border-[#141416] shadow-2xs"
+                                    : "bg-white text-stone-600 border-stone-200 hover:bg-stone-100"
+                                }`}
+                              >
+                                <span
+                                  style={{ backgroundColor: bg.bg }}
+                                  className="w-3 h-3 rounded-full border border-stone-400/40 shrink-0"
+                                />
+                                {bg.ad}
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+
+                        <div className="space-y-1.5">
+                          <span className="text-[11px] font-bold text-stone-500 block">
+                            2. İkon Rengi
+                          </span>
+                          <div className="flex flex-wrap gap-1.5">
+                            {IKON_RENKLERI.map((renk) => (
+                              <button
+                                key={renk.id}
+                                type="button"
+                                onClick={() => {
+                                  titresimVer(10);
+                                  setIkonRengi(renk.id);
+                                  localStorage.setItem("nurusiyah_ikon_renk", renk.id);
+                                }}
+                                className={`touch-manipulation flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-[11px] font-bold border transition ${
+                                  ikonRengi === renk.id
+                                    ? "bg-[#141416] text-white border-[#141416] shadow-2xs"
+                                    : "bg-white text-stone-600 border-stone-200 hover:bg-stone-100"
+                                }`}
+                              >
+                                <span
+                                  style={{ backgroundColor: renk.hex }}
+                                  className="w-3 h-3 rounded-full border border-stone-400/40 shrink-0"
+                                />
+                                {renk.ad}
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+                      </div>
+                    </div>
                     <div className="p-4 bg-stone-50 rounded-xl border border-stone-200/80 space-y-3">
                       <div>
                         <p className="font-semibold text-stone-800">
@@ -3461,7 +3581,7 @@ export default function UmreYonetimApp() {
                 </div>
               )}
 
-{ayarlarAltSekme === "operasyon" && (
+              {ayarlarAltSekme === "operasyon" && (
                 <div className="bg-white p-5 md:p-7 rounded-2xl border border-stone-200 shadow-xs space-y-4">
                   <div className="space-y-4 text-sm">
                     <div className="p-4 bg-stone-50 rounded-xl border border-stone-200/80 flex flex-wrap items-center justify-between gap-3">
@@ -3804,7 +3924,7 @@ export default function UmreYonetimApp() {
                   <div className="bg-white p-5 md:p-6 rounded-2xl border border-stone-200 shadow-xs space-y-4">
                     <div className="border-b border-stone-100 pb-3">
                       <h3 className="font-bold text-stone-800 text-base">
-                        Sekme Sekme Detaylı NS Panel Kullanım Kılavuzu
+                        Sekme Sekme Detaylı Nurusiyah Panel Kullanım Kılavuzu
                       </h3>
                       <p className="text-xs text-stone-500 mt-0.5">
                         Uygulamadaki tüm ekranların ne işe yaradığı ve adım adım nasıl

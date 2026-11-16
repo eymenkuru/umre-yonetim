@@ -13,7 +13,7 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "NS Panel • Kafile ve Operasyon Yönetimi",
+  title: "Nurusiyah Panel",
   description: "Nurusiyah Turizm Umre Kafile, Evrak, Odalama ve Kasa Yönetim Paneli",
 };
 

@@ -17,6 +17,12 @@ import {
   ChevronUp,
 } from "lucide-react";
 
+export interface SabitGiderKalemi {
+  id: string;
+  ad: string;
+  tutarUsd: number;
+}
+
 export interface TurPaketi {
   id: number;
   ad: string;
@@ -35,6 +41,7 @@ export interface TurPaketi {
   fiyatCocuk?: number;
   fiyatBebek?: number;
   hocaPrimUsd?: number;
+  kilitliEkstraGiderler?: SabitGiderKalemi[];
 }
 
 export interface TaksitKalemi {

@@ -2,7 +2,7 @@ import type { CapacitorConfig } from '@capacitor/cli';
 
 const config: CapacitorConfig = {
   appId: 'com.nurusiyah.turizm',
-  appName: 'NS Panel',
+  appName: 'Nurusiyah Panel',
   webDir: 'out'
 };
 
