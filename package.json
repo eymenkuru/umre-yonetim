@@ -1,6 +1,6 @@
 {
   "name": "umre-yonetim",
-  "version": "1.2.4",
+  "version": "1.2.5",
   "main": "electron-main.js",
   "private": true,
   "scripts": {
@@ -34,7 +34,7 @@
   },
   "build": {
     "appId": "com.nurusiyah.turizm",
-    "productName": "NS Panel",
+    "productName": "Nurusiyah Panel",
     "asar": true,
     "compression": "maximum",
     "electronLanguages": [
@@ -69,7 +69,7 @@
       "oneClick": true,
       "perMachine": false,
       "createDesktopShortcut": true,
-      "shortcutName": "NS Panel"
+      "shortcutName": "Nurusiyah Panel"
     }
   }
 }

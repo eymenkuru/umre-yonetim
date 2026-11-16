@@ -53,15 +53,11 @@ import KasaYonetimi, { Islem } from "./components/KasaYonetimi";
 import ListeYazdirmaAraci from "./components/ListeYazdirmaAraci";
 import OzelSecici from "./components/OzelSecici";
 import Logo from "./components/Logo";
-import UygulamaIkonu, {
-  IKON_ARKA_PLANLARI,
-  IKON_RENKLERI,
-} from "./components/UygulamaIkonu";
 
 const SUPABASE_URL = "https://qujpptzycjoiesrmuhmw.supabase.co";
 const SUPABASE_KEY = "sb_publishable_vHKonYCTIWcLekgvLi-RaA_0QvVtmJw";
 
-const MEVCUT_SURUM = "1.2.4";
+const MEVCUT_SURUM = "1.2.5";
 const SURUM_KONTROL_URL =
   "https://raw.githubusercontent.com/eymenkuru/umre-yonetim/main/public/version.json";
 
@@ -203,8 +199,6 @@ export default function UmreYonetimApp() {
   const [yanPanelModu, setYanPanelModu] = useState<YanPanelModu>("menu");
   const [koyuTema, setKoyuTema] = useState<boolean>(false);
   const [vurguRengi, setVurguRengi] = useState<VurguRengi>("gold");
-  const [ikonArkaPlan, setIkonArkaPlan] = useState<string>("obsidyen");
-  const [ikonRengi, setIkonRengi] = useState<string>("altin");
   const [animasyonAktif, setAnimasyonAktif] = useState<boolean>(true);
   const [titresimAktif, setTitresimAktif] = useState<boolean>(true);
   const [yaziBoyutu, setYaziBoyutu] = useState<YaziBoyutuSecenegi>("orta");
@@ -392,12 +386,6 @@ export default function UmreYonetimApp() {
 
       const kayitliTema = localStorage.getItem("nurusiyah_koyu_tema");
       if (kayitliTema === "true") setKoyuTema(true);
-
-      const kayitliIkonBg = localStorage.getItem("nurusiyah_ikon_bg");
-      if (kayitliIkonBg) setIkonArkaPlan(kayitliIkonBg);
-
-      const kayitliIkonRenk = localStorage.getItem("nurusiyah_ikon_renk");
-      if (kayitliIkonRenk) setIkonRengi(kayitliIkonRenk);
 
       const kayitliVurgu = localStorage.getItem("nurusiyah_vurgu_rengi") as VurguRengi;
       if (
@@ -1586,13 +1574,13 @@ export default function UmreYonetimApp() {
   if (ekranKilitli && kayitliPin) {
     return (
       <div className="min-h-screen bg-[#0E0E10] text-white flex flex-col items-center justify-center p-6">
-<div className="w-full max-w-xs bg-[#161619] border border-zinc-800 rounded-3xl p-7 text-center space-y-5 shadow-2xl">
-          <UygulamaIkonu
-            arkaPlanId={ikonArkaPlan}
-            ikonRenkId={ikonRengi}
-            boyutSinifi="w-16 h-16 rounded-2xl mx-auto"
-            svgBoyutSinifi="w-10 h-10"
-          />
+        <div className="w-full max-w-xs bg-[#161619] border border-zinc-800 rounded-3xl p-7 text-center space-y-5 shadow-2xl">
+          <div
+            style={{ color: koyuArkaPlanLogoRengi }}
+            className="flex justify-center"
+          >
+            <Logo className="h-14 w-auto" />
+          </div>
           <div>
             <h2 className="text-lg font-bold text-white">Nurusiyah Panel Kilitli</h2>
             <p className="text-xs text-stone-400 mt-1">
@@ -2166,7 +2154,7 @@ export default function UmreYonetimApp() {
             </div>
           </div>
 
-{/* MOBİL: Sola Yaslı Logo & Sağda Kur/Ara (Kutu içi kontrollü kaydırma) */}
+          {/* MOBİL: Sola Yaslı Logo & Sağda Kur/Ara (Kutu içi kontrollü kaydırma) */}
           <div className="md:hidden py-2.5">
             <div className="flex items-center justify-between gap-2 px-5">
               {/* Sola Yaslı Dinamik Renkli Logo */}
@@ -3193,228 +3181,47 @@ export default function UmreYonetimApp() {
                 </div>
               )}
 
-{ayarlarAltSekme === "gorunum" && (
-                <div className="bg-white p-5 md:p-7 rounded-2xl border border-stone-200 shadow-xs space-y-5">
-                  <div className="space-y-3 text-sm">
-                    {/* UYGULAMA İKONU ARKA PLAN & İKON RENGİ ÖZELLEŞTİRİCİ */}
-                    <div className="p-4 bg-stone-50 rounded-xl border border-stone-200/80 space-y-4">
-                      <div className="flex items-center justify-between gap-4">
-                        <div>
-                          <p className="font-semibold text-stone-800">
-                            Uygulama İkonu Görünümü (Özel)
+              {ayarlarAltSekme === "gorunum" && (
+                <div className="bg-white p-4 md:p-6 rounded-2xl border border-stone-200 shadow-xs space-y-4">
+                  {/* ÜST SATIR: TEMA MODU & KURUMSAL VURGU RENGİ (YAN YANA KOMPAKT) */}
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                    <div className="p-3.5 bg-stone-50 rounded-xl border border-stone-200/80 flex items-center justify-between gap-3">
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        {koyuTema ? (
+                          <Moon className="w-4 h-4 text-[#DFB468] shrink-0" />
+                        ) : (
+                          <Sun className="w-4 h-4 text-[#B88B4A] shrink-0" />
+                        )}
+                        <div className="min-w-0">
+                          <p className="font-bold text-stone-800 text-xs md:text-sm truncate">
+                            Koyu Tema (Obsidyen)
                           </p>
-                          <p className="text-xs text-stone-500">
-                            Arka plan kutusunu ve ikon rengini birbirinden bağımsız seçin
+                          <p className="text-[11px] text-stone-500 truncate">
+                            Karanlık arayüz modu
                           </p>
                         </div>
-                        <UygulamaIkonu
-                          arkaPlanId={ikonArkaPlan}
-                          ikonRenkId={ikonRengi}
-                          boyutSinifi="w-14 h-14 rounded-2xl"
-                          svgBoyutSinifi="w-9 h-9"
-                        />
                       </div>
-
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1 border-t border-stone-200/70">
-                        <div className="space-y-1.5">
-                          <span className="text-[11px] font-bold text-stone-500 block">
-                            1. Arka Plan Zemini
-                          </span>
-                          <div className="flex flex-wrap gap-1.5">
-                            {IKON_ARKA_PLANLARI.map((bg) => (
-                              <button
-                                key={bg.id}
-                                type="button"
-                                onClick={() => {
-                                  titresimVer(10);
-                                  setIkonArkaPlan(bg.id);
-                                  localStorage.setItem("nurusiyah_ikon_bg", bg.id);
-                                }}
-                                className={`touch-manipulation flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-[11px] font-bold border transition ${
-                                  ikonArkaPlan === bg.id
-                                    ? "bg-[#141416] text-white border-[#141416] shadow-2xs"
-                                    : "bg-white text-stone-600 border-stone-200 hover:bg-stone-100"
-                                }`}
-                              >
-                                <span
-                                  style={{ backgroundColor: bg.bg }}
-                                  className="w-3 h-3 rounded-full border border-stone-400/40 shrink-0"
-                                />
-                                {bg.ad}
-                              </button>
-                            ))}
-                          </div>
-                        </div>
-
-                        <div className="space-y-1.5">
-                          <span className="text-[11px] font-bold text-stone-500 block">
-                            2. İkon Rengi
-                          </span>
-                          <div className="flex flex-wrap gap-1.5">
-                            {IKON_RENKLERI.map((renk) => (
-                              <button
-                                key={renk.id}
-                                type="button"
-                                onClick={() => {
-                                  titresimVer(10);
-                                  setIkonRengi(renk.id);
-                                  localStorage.setItem("nurusiyah_ikon_renk", renk.id);
-                                }}
-                                className={`touch-manipulation flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-[11px] font-bold border transition ${
-                                  ikonRengi === renk.id
-                                    ? "bg-[#141416] text-white border-[#141416] shadow-2xs"
-                                    : "bg-white text-stone-600 border-stone-200 hover:bg-stone-100"
-                                }`}
-                              >
-                                <span
-                                  style={{ backgroundColor: renk.hex }}
-                                  className="w-3 h-3 rounded-full border border-stone-400/40 shrink-0"
-                                />
-                                {renk.ad}
-                              </button>
-                            ))}
-                          </div>
-                        </div>
-                      </div>
-                    </div>
-                    <div className="p-4 bg-stone-50 rounded-xl border border-stone-200/80 space-y-3">
-                      <div>
-                        <p className="font-semibold text-stone-800">
-                          Genel Bakış Sayfası Tasarım Konsepti
-                        </p>
-                        <p className="text-xs text-stone-500">
-                          Ana sayfada hangi görünüm düzeninin kullanılacağını seçin
-                        </p>
-                      </div>
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                        {(
-                          [
-                            { id: "vitrin", ad: "Hızlı Başlangıç & Vitrin", aciklama: "Kısayollar, KPI kartları ve kafile özeti" },
-                            { id: "minimal", ad: "Yönetici Özeti (Minimal)", aciklama: "Göz yormayan geniş ve sade görünüm" },
-                            { id: "aksiyon", ad: "Aksiyon / Görev Odaklı", aciklama: "Sadece eksik ve bekleyen işleri gösterir" },
-                            { id: "finans", ad: "Finans & Patron Kokpiti", aciklama: "Ciro, tahsilat ve tur bazlı kâr tablosu" },
-                            { id: "kompakt-kart", ad: "Büyük Kontrol Kutuları", aciklama: "6 ana işleme tek dokunuşlu büyük kartlar" },
-                            { id: "takvim-odakli", ad: "Sefer & Uçuş Takvimi", aciklama: "Yaklaşan gidiş tarihlerine göre kronolojik akış" },
-                          ] as const
-                        ).map((konsept) => (
-                          <button
-                            key={konsept.id}
-                            type="button"
-                            onClick={() => genelBakisStiliDegistir(konsept.id)}
-                            className={`touch-manipulation p-3 rounded-xl border text-left transition ${
-                              genelBakisStili === konsept.id
-                                ? "bg-[#141416] text-white border-[#141416] shadow-xs"
-                                : "bg-white text-stone-700 border-stone-200 hover:bg-stone-100"
-                            }`}
-                          >
-                            <p
-                              className={`text-xs font-bold ${
-                                genelBakisStili === konsept.id ? "text-[#DFB468]" : "text-stone-800"
-                              }`}
-                            >
-                              {konsept.ad}
-                            </p>
-                            <p
-                              className={`text-[11px] mt-0.5 ${
-                                genelBakisStili === konsept.id ? "text-stone-300" : "text-stone-500"
-                              }`}
-                            >
-                              {konsept.aciklama}
-                            </p>
-                          </button>
-                        ))}
-                      </div>
+                      <button
+                        type="button"
+                        onClick={temaDegistir}
+                        className={`touch-manipulation px-3.5 py-1.5 rounded-xl text-xs font-bold shrink-0 transition ${
+                          koyuTema
+                            ? "bg-[#DFB468] text-[#111113]"
+                            : "bg-[#141416] text-[#DFB468]"
+                        }`}
+                      >
+                        {koyuTema ? "Aktif" : "Aç"}
+                      </button>
                     </div>
 
-                    <div className="p-4 bg-stone-50 rounded-xl border border-stone-200/80 space-y-3">
-                      <div className="flex items-center gap-3">
-                        <PanelLeft className="w-5 h-5 text-[#B88B4A]" />
-                        <div>
-                          <p className="font-semibold text-stone-800">
-                            Sol Yan Panel İşlevi & Görünürlüğü
-                          </p>
-                          <p className="text-xs text-stone-500">
-                            Yan panel kapalıyken kurlar sağ üstte görünür
-                          </p>
-                        </div>
+                    <div className="p-3.5 bg-stone-50 rounded-xl border border-stone-200/80 space-y-2.5">
+                      <div className="flex items-center gap-2">
+                        <Palette className="w-4 h-4 text-[#B88B4A]" />
+                        <span className="font-bold text-stone-800 text-xs md:text-sm">
+                          Kurumsal Vurgu Rengi
+                        </span>
                       </div>
-                      <div className="flex flex-wrap gap-1.5">
-                        {(
-                          [
-                            { id: "kapali", ad: "Kapalı (Gizle)" },
-                            { id: "menu", ad: "Klasik Menü" },
-                            { id: "notlar", ad: "Operasyon Notları" },
-                            { id: "doviz", ad: "Döviz Çevirici" },
-                            { id: "rehber", ad: "Kafile & Otel Rehberi" },
-                          ] as const
-                        ).map((mod) => (
-                          <button
-                            key={mod.id}
-                            type="button"
-                            onClick={() => yanPanelModuDegistir(mod.id)}
-                            className={`touch-manipulation px-3 py-1.5 rounded-xl text-xs font-bold border transition ${
-                              yanPanelModu === mod.id
-                                ? "bg-[#141416] text-[#DFB468] border-[#141416] shadow-xs"
-                                : "bg-white text-stone-600 border-stone-200 hover:bg-stone-100"
-                            }`}
-                          >
-                            {mod.ad}
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-
-                    <div className="p-4 bg-stone-50 rounded-xl border border-stone-200/80 space-y-3">
-                      <div className="flex items-center gap-3">
-                        <Navigation className="w-5 h-5 text-[#B88B4A]" />
-                        <div>
-                          <p className="font-semibold text-stone-800">
-                            Alt Navigasyon Paneli Tasarım Stili
-                          </p>
-                          <p className="text-xs text-stone-500">
-                            Telefon alt çubuğuyla çakışmayan yükseltilmiş görünüm seçenekleri
-                          </p>
-                        </div>
-                      </div>
-                      <div className="flex flex-wrap gap-1.5">
-                        {(
-                          [
-                            { id: "yuzen-kapsul", ad: "Yüzen Kapsül" },
-                            { id: "minimal-ada", ad: "Dinamik Ada" },
-                            { id: "cam-kapsul", ad: "Buzlu Cam (Glass)" },
-                            { id: "altin-serit", ad: "Altın Çizgili Bar" },
-                            { id: "klasik-serit", ad: "Tam Genişlik Şerit" },
-                          ] as const
-                        ).map((stil) => (
-                          <button
-                            key={stil.id}
-                            type="button"
-                            onClick={() => altBarStiliDegistir(stil.id)}
-                            className={`touch-manipulation px-3 py-1.5 rounded-xl text-xs font-semibold border transition ${
-                              altBarStili === stil.id
-                                ? "bg-gradient-to-r from-[#DFB468] to-[#C59B52] text-[#111113] border-[#C59B52] shadow-xs"
-                                : "bg-white text-stone-600 border-stone-200 hover:bg-stone-100"
-                            }`}
-                          >
-                            {stil.ad}
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-
-                    <div className="p-4 bg-stone-50 rounded-xl border border-stone-200/80 flex flex-wrap items-center justify-between gap-3">
-                      <div className="flex items-center gap-3">
-                        <Palette className="w-5 h-5 text-[#B88B4A]" />
-                        <div>
-                          <p className="font-semibold text-stone-800">
-                            Kurumsal Renk Paleti & Zemin Atmosferi
-                          </p>
-                          <p className="text-xs text-stone-500">
-                            Cihazınıza özeldir; diğer kullanıcıları etkilemez
-                          </p>
-                        </div>
-                      </div>
-                      <div className="flex flex-wrap gap-2">
+                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
                         {(
                           [
                             { id: "gold", ad: "Klasik Altın", hex: "#DFB468" },
@@ -3427,35 +3234,123 @@ export default function UmreYonetimApp() {
                             key={p.id}
                             type="button"
                             onClick={() => vurguRengiDegistir(p.id)}
-                            className={`touch-manipulation flex items-center gap-2 px-3 py-1.5 rounded-xl text-xs font-bold border transition ${
+                            className={`touch-manipulation flex items-center justify-center gap-1.5 py-2 px-2.5 rounded-xl text-xs font-bold border transition ${
                               vurguRengi === p.id
                                 ? "bg-[#141416] text-white border-[#141416] shadow-xs"
-                                : "bg-white text-stone-600 border-stone-200 hover:bg-stone-100"
+                                : "bg-white text-stone-700 border-stone-200 hover:bg-stone-100"
                             }`}
                           >
                             <span
                               style={{ backgroundColor: p.hex }}
                               className="w-3 h-3 rounded-full shrink-0 border border-black/15"
                             />
-                            {p.ad}
+                            <span className="truncate">{p.ad}</span>
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* ORTA BÖLÜM: ANA SAYFA & MENÜ DÜZENLERİ (3'LÜ KOMPAKT GRID) */}
+                  <div className="p-3.5 bg-stone-50 rounded-xl border border-stone-200/80 space-y-2.5">
+                    <p className="font-bold text-stone-800 text-xs md:text-sm">
+                      Genel Bakış Sayfa Düzeni
+                    </p>
+                    <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5">
+                      {(
+                        [
+                          { id: "vitrin", ad: "Hızlı Başlangıç" },
+                          { id: "minimal", ad: "Yönetici Özeti" },
+                          { id: "aksiyon", ad: "Görev Odaklı" },
+                          { id: "finans", ad: "Finans Kokpiti" },
+                          { id: "kompakt-kart", ad: "Büyük Kartlar" },
+                          { id: "takvim-odakli", ad: "Uçuş Takvimi" },
+                        ] as const
+                      ).map((konsept) => (
+                        <button
+                          key={konsept.id}
+                          type="button"
+                          onClick={() => genelBakisStiliDegistir(konsept.id)}
+                          className={`touch-manipulation py-2 px-3 rounded-xl border text-left text-xs font-bold truncate transition ${
+                            genelBakisStili === konsept.id
+                              ? "bg-[#141416] text-[#DFB468] border-[#141416]"
+                              : "bg-white text-stone-600 border-stone-200 hover:bg-stone-100"
+                          }`}
+                        >
+                          {konsept.ad}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  {/* PANEL & ALT BAR SEÇENEKLERİ (YAN YANA 2 SÜTUN) */}
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                    <div className="p-3.5 bg-stone-50 rounded-xl border border-stone-200/80 space-y-2">
+                      <div className="flex items-center gap-2 text-xs font-bold text-stone-800">
+                        <PanelLeft className="w-4 h-4 text-[#B88B4A]" /> Sol Yan Panel
+                      </div>
+                      <div className="flex flex-wrap gap-1.5">
+                        {(
+                          [
+                            { id: "kapali", ad: "Gizle" },
+                            { id: "menu", ad: "Menü" },
+                            { id: "notlar", ad: "Notlar" },
+                            { id: "doviz", ad: "Döviz" },
+                            { id: "rehber", ad: "Rehber" },
+                          ] as const
+                        ).map((mod) => (
+                          <button
+                            key={mod.id}
+                            type="button"
+                            onClick={() => yanPanelModuDegistir(mod.id)}
+                            className={`touch-manipulation px-2.5 py-1 rounded-lg text-[11px] font-bold border transition ${
+                              yanPanelModu === mod.id
+                                ? "bg-[#141416] text-[#DFB468] border-[#141416]"
+                                : "bg-white text-stone-600 border-stone-200"
+                            }`}
+                          >
+                            {mod.ad}
                           </button>
                         ))}
                       </div>
                     </div>
 
-                    <div className="p-4 bg-stone-50 rounded-xl border border-stone-200/80 flex flex-wrap items-center justify-between gap-3">
-                      <div className="flex items-center gap-3">
-                        <Type className="w-5 h-5 text-[#B88B4A]" />
-                        <div>
-                          <p className="font-semibold text-stone-800">
-                            Uygulama Yazı Boyutu Ölçeği
-                          </p>
-                          <p className="text-xs text-stone-500">
-                            Tüm tablo, kart ve form metinlerini ölçeklendirir
-                          </p>
-                        </div>
+                    <div className="p-3.5 bg-stone-50 rounded-xl border border-stone-200/80 space-y-2">
+                      <div className="flex items-center gap-2 text-xs font-bold text-stone-800">
+                        <Navigation className="w-4 h-4 text-[#B88B4A]" /> Alt Menü Stili
                       </div>
-                      <div className="flex items-center gap-1.5 bg-stone-200/70 p-1 rounded-xl">
+                      <div className="flex flex-wrap gap-1.5">
+                        {(
+                          [
+                            { id: "yuzen-kapsul", ad: "Kapsül" },
+                            { id: "minimal-ada", ad: "Ada" },
+                            { id: "cam-kapsul", ad: "Cam" },
+                            { id: "altin-serit", ad: "Çizgili" },
+                            { id: "klasik-serit", ad: "Tam Bar" },
+                          ] as const
+                        ).map((stil) => (
+                          <button
+                            key={stil.id}
+                            type="button"
+                            onClick={() => altBarStiliDegistir(stil.id)}
+                            className={`touch-manipulation px-2.5 py-1 rounded-lg text-[11px] font-bold border transition ${
+                              altBarStili === stil.id
+                                ? "bg-[#DFB468] text-[#111113] border-[#C59B52]"
+                                : "bg-white text-stone-600 border-stone-200"
+                            }`}
+                          >
+                            {stil.ad}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* ALT SATIR: YAZI ÖLÇEĞİ, EFEKTLER & TAM EKRAN (TEK SATIRDA KOMPAKT) */}
+                  <div className="p-3.5 bg-stone-50 rounded-xl border border-stone-200/80 flex flex-wrap items-center justify-between gap-3">
+                    <div className="flex items-center gap-2">
+                      <Type className="w-4 h-4 text-[#B88B4A]" />
+                      <div className="flex items-center gap-1 bg-stone-200/70 p-0.5 rounded-lg">
                         {(
                           [
                             { id: "kucuk", ad: "Küçük" },
@@ -3467,10 +3362,10 @@ export default function UmreYonetimApp() {
                             key={sec.id}
                             type="button"
                             onClick={() => yaziBoyutuDegistir(sec.id)}
-                            className={`touch-manipulation px-3 py-1.5 rounded-lg text-xs font-bold transition ${
+                            className={`touch-manipulation px-2.5 py-1 rounded-md text-[11px] font-bold transition ${
                               yaziBoyutu === sec.id
-                                ? "bg-[#141416] text-[#DFB468] shadow-xs"
-                                : "text-stone-600 hover:text-stone-900"
+                                ? "bg-[#141416] text-[#DFB468]"
+                                : "text-stone-600"
                             }`}
                           >
                             {sec.ad}
@@ -3479,102 +3374,29 @@ export default function UmreYonetimApp() {
                       </div>
                     </div>
 
-                    <div className="flex items-center justify-between p-4 bg-stone-50 rounded-xl border border-stone-200/80">
-                      <div className="flex items-center gap-3">
-                        {koyuTema ? (
-                          <Moon className="w-5 h-5 text-[#DFB468]" />
-                        ) : (
-                          <Sun className="w-5 h-5 text-[#B88B4A]" />
-                        )}
-                        <div>
-                          <p className="font-semibold text-stone-800">
-                            Koyu Tema (Obsidyen Modu)
-                          </p>
-                          <p className="text-xs text-stone-500">
-                            Cihazınıza özel koyu görünüm modu
-                          </p>
-                        </div>
-                      </div>
+                    <div className="flex items-center gap-1.5">
                       <button
                         type="button"
-                        onClick={temaDegistir}
-                        className={`touch-manipulation px-4 py-2 rounded-xl text-xs font-bold transition ${
-                          koyuTema
-                            ? "bg-[#DFB468] text-[#111113]"
-                            : "bg-[#141416] text-[#DFB468]"
+                        onClick={() => {
+                          const yeni = !animasyonAktif;
+                          setAnimasyonAktif(yeni);
+                          localStorage.setItem("nurusiyah_animasyon", String(yeni));
+                        }}
+                        className={`touch-manipulation px-2.5 py-1.5 rounded-lg text-[11px] font-bold border ${
+                          animasyonAktif
+                            ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+                            : "bg-white text-stone-500 border-stone-200"
                         }`}
                       >
-                        {koyuTema ? "Aktif" : "Aç"}
+                        Efekt: {animasyonAktif ? "Açık" : "Kapalı"}
                       </button>
-                    </div>
 
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                      <div className="flex items-center justify-between p-4 bg-stone-50 rounded-xl border border-stone-200/80">
-                        <div>
-                          <p className="font-semibold text-stone-800 text-xs md:text-sm">
-                            Geçiş Efektleri
-                          </p>
-                        </div>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            const yeni = !animasyonAktif;
-                            setAnimasyonAktif(yeni);
-                            localStorage.setItem("nurusiyah_animasyon", String(yeni));
-                            if (yeni) titresimVer(12);
-                          }}
-                          className={`touch-manipulation px-3 py-1.5 rounded-xl text-xs font-bold transition ${
-                            animasyonAktif
-                              ? "bg-emerald-600 text-white"
-                              : "bg-stone-200 text-stone-700"
-                          }`}
-                        >
-                          {animasyonAktif ? "Açık" : "Kapalı"}
-                        </button>
-                      </div>
-
-                      <div className="flex items-center justify-between p-4 bg-stone-50 rounded-xl border border-stone-200/80">
-                        <div>
-                          <p className="font-semibold text-stone-800 text-xs md:text-sm">
-                            Dokunsal Titreşim
-                          </p>
-                        </div>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            const yeni = !titresimAktif;
-                            setTitresimAktif(yeni);
-                            localStorage.setItem("nurusiyah_titresim", String(yeni));
-                            if (yeni && typeof navigator !== "undefined" && navigator.vibrate) {
-                              navigator.vibrate([25, 40, 25]);
-                            }
-                          }}
-                          className={`touch-manipulation px-3 py-1.5 rounded-xl text-xs font-bold transition ${
-                            titresimAktif
-                              ? "bg-emerald-600 text-white"
-                              : "bg-stone-200 text-stone-700"
-                          }`}
-                        >
-                          {titresimAktif ? "Açık" : "Kapalı"}
-                        </button>
-                      </div>
-                    </div>
-
-                    <div className="flex items-center justify-between p-4 bg-stone-50 rounded-xl border border-stone-200/80">
-                      <div className="flex items-center gap-2.5">
-                        <Maximize2 className="w-4 h-4 text-[#B88B4A]" />
-                        <div>
-                          <p className="font-semibold text-stone-800 text-xs md:text-sm">
-                            Tam Ekran Modu (F11)
-                          </p>
-                        </div>
-                      </div>
                       <button
                         type="button"
                         onClick={tamEkranDegistir}
-                        className="touch-manipulation px-4 py-2 rounded-xl text-xs font-bold bg-[#141416] text-[#DFB468]"
+                        className="touch-manipulation inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-[11px] font-bold bg-[#141416] text-[#DFB468]"
                       >
-                        Aç / Kapat
+                        <Maximize2 className="w-3 h-3" /> Tam Ekran
                       </button>
                     </div>
                   </div>

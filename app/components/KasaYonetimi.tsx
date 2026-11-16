@@ -130,9 +130,16 @@ export default function KasaYonetimi({
     .filter((i) => i.tip === "Gider" && i.doviz === "TL")
     .reduce((a, b) => a + b.tutar, 0);
 
+  const sarGelir = islemler
+    .filter((i) => i.tip === "Gelir" && i.doviz === "SAR")
+    .reduce((a, b) => a + b.tutar, 0);
   const sarGider = islemler
     .filter((i) => i.tip === "Gider" && i.doviz === "SAR")
     .reduce((a, b) => a + b.tutar, 0);
+
+  const netUsd = usdGelir - usdGider;
+  const netTl = tlGelir - tlGider;
+  const netSar = sarGelir - sarGider;
 
   const kategoriOzeti = Object.entries(
     islemler
@@ -148,47 +155,79 @@ export default function KasaYonetimi({
 
   return (
     <div className="space-y-6">
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-        <div className="bg-white p-5 rounded-2xl border border-stone-200 shadow-sm flex items-center justify-between">
-          <div>
-            <p className="text-xs text-stone-500 font-medium">Net Dolar (USD) Kasası</p>
-            <p className="text-2xl font-bold text-[#9E7538] mt-1">
-              {(usdGelir - usdGider).toLocaleString("tr-TR")} $
-            </p>
-            <p className="text-[11px] text-stone-400 mt-1">
-              Gelir: +{usdGelir}$ • Gider: -{usdGider}$
-            </p>
+      {/* TUTARLI 3 ANA FİNANS ÖZET KARTI: NET KASA BAKİYESİ | TOPLAM GELİR | TOPLAM GİDER */}
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+        {/* 1. KART: NET KASA DURUMU */}
+        <div className="bg-[#141416] text-white p-5 rounded-2xl border border-zinc-800 shadow-sm flex flex-col justify-between gap-3">
+          <div className="flex items-start justify-between gap-2">
+            <div>
+              <p className="text-xs text-[#DFB468] font-semibold">
+                Net Kasa Bakiyesi (Mevcut)
+              </p>
+              <p className="text-2xl font-bold text-white mt-1">
+                {netUsd.toLocaleString("tr-TR")} $
+              </p>
+            </div>
+            <div className="p-2.5 bg-[#DFB468]/15 text-[#DFB468] border border-[#DFB468]/30 rounded-xl shrink-0">
+              <Wallet className="w-5 h-5" />
+            </div>
           </div>
-          <div className="p-3 bg-[#141416] text-[#DFB468] rounded-xl">
-            <Wallet className="w-6 h-6" />
+
+          <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-zinc-800 text-[11px] font-semibold">
+            <span className="px-2 py-0.5 rounded-md bg-zinc-900 text-stone-300 border border-zinc-700/80">
+              TL: {netTl >= 0 ? "+" : ""}
+              {netTl.toLocaleString("tr-TR")} ₺
+            </span>
+            <span className="px-2 py-0.5 rounded-md bg-zinc-900 text-stone-300 border border-zinc-700/80">
+              SAR: {netSar >= 0 ? "+" : ""}
+              {netSar.toLocaleString("tr-TR")}
+            </span>
           </div>
         </div>
 
-        <div className="bg-white p-5 rounded-2xl border border-stone-200 shadow-sm flex items-center justify-between">
-          <div>
-            <p className="text-xs text-stone-500 font-medium">Net Türk Lirası (TL) Kasası</p>
-            <p className="text-2xl font-bold text-stone-800 mt-1">
-              {(tlGelir - tlGider).toLocaleString("tr-TR")} ₺
-            </p>
-            <p className="text-[11px] text-stone-400 mt-1">
-              Gelir: +{tlGelir.toLocaleString("tr-TR")}₺ • Gider: -{tlGider.toLocaleString("tr-TR")}₺
-            </p>
+        {/* 2. KART: TOPLAM GELİR & TAHSİLATLAR */}
+        <div className="bg-white p-5 rounded-2xl border border-stone-200 shadow-sm flex flex-col justify-between gap-3">
+          <div className="flex items-start justify-between gap-2">
+            <div>
+              <p className="text-xs text-stone-500 font-semibold">
+                Toplam Gelir & Tahsilat
+              </p>
+              <p className="text-2xl font-bold text-emerald-700 mt-1">
+                +{usdGelir.toLocaleString("tr-TR")} $
+              </p>
+            </div>
+            <div className="p-2.5 bg-emerald-50 text-emerald-700 border border-emerald-200 rounded-xl shrink-0">
+              <TrendingUp className="w-5 h-5" />
+            </div>
           </div>
-          <div className="p-3 bg-[#FBF6EC] text-[#B88B4A] border border-[#E6C78A] rounded-xl">
-            <TrendingUp className="w-6 h-6" />
+
+          <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-stone-100 text-[11px] font-semibold text-stone-500">
+            <span>TL Gelir: +{tlGelir.toLocaleString("tr-TR")} ₺</span>
+            {sarGelir > 0 && (
+              <span>• SAR: +{sarGelir.toLocaleString("tr-TR")}</span>
+            )}
           </div>
         </div>
 
-        <div className="bg-white p-5 rounded-2xl border border-stone-200 shadow-sm flex items-center justify-between">
-          <div>
-            <p className="text-xs text-stone-500 font-medium">Suudi Riyali (SAR) Harcamalar</p>
-            <p className="text-2xl font-bold text-red-700 mt-1">
-              -{sarGider.toLocaleString("tr-TR")} SAR
-            </p>
-            <p className="text-[11px] text-stone-400 mt-1">Otel & Hicaz Masrafları</p>
+        {/* 3. KART: TOPLAM GİDER & HARCAMALAR */}
+        <div className="bg-white p-5 rounded-2xl border border-stone-200 shadow-sm flex flex-col justify-between gap-3">
+          <div className="flex items-start justify-between gap-2">
+            <div>
+              <p className="text-xs text-stone-500 font-semibold">
+                Toplam Gider & Maliyetler
+              </p>
+              <p className="text-2xl font-bold text-red-700 mt-1">
+                -{usdGider.toLocaleString("tr-TR")} $
+              </p>
+            </div>
+            <div className="p-2.5 bg-red-50 text-red-700 border border-red-200 rounded-xl shrink-0">
+              <TrendingDown className="w-5 h-5" />
+            </div>
           </div>
-          <div className="p-3 bg-red-50 text-red-700 rounded-xl">
-            <TrendingDown className="w-6 h-6" />
+
+          <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-stone-100 text-[11px] font-semibold text-stone-500">
+            <span>TL Gider: -{tlGider.toLocaleString("tr-TR")} ₺</span>
+            <span>• SAR Gider: -{sarGider.toLocaleString("tr-TR")}</span>
           </div>
         </div>
       </div>
