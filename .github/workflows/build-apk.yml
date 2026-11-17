@@ -73,14 +73,14 @@ jobs:
       - name: APK Dosyasini Artifact Olarak Yukle
         uses: actions/upload-artifact@v4
         with:
-          name: NS-Panel-APK
+          name: Nurusiyah-Panel-APK
           path: NurusiyahTurizm.apk
 
       - name: Otomatik Guncelleme Icin GitHub Release Yayinla
         uses: softprops/action-gh-release@v2
         with:
           tag_name: latest-apk
-          name: NS Panel Guncel Surum
+          name: Nurusiyah Panel Guncel Surum
           files: NurusiyahTurizm.apk
           prerelease: false
         env:

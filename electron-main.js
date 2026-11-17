@@ -53,7 +53,7 @@ async function createWindow() {
     height: 850,
     minWidth: 1024,
     minHeight: 700,
-    title: "NS Panel",
+    title: "Nurusiyah Panel",
     icon: path.join(__dirname, "public", "icon.png"),
     autoHideMenuBar: true,
     webPreferences: {
@@ -109,7 +109,7 @@ async function createWindow() {
         .showMessageBox(mainWindow, {
           type: "info",
           title: "Güncelleme Hazır",
-          message: `NS Panel v${info.version} indirildi ve kuruluma hazır.`,
+          message: `Nurusiyah Panel v${info.version} indirildi ve kuruluma hazır.`,
           detail:
             "Uygulamayı şimdi yeniden başlatarak yeni sürüme geçmek ister misiniz?",
           buttons: ["Şimdi Yeniden Başlat ve Güncelle", "Daha Sonra"],

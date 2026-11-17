@@ -335,7 +335,7 @@ export default function ListeYazdirmaAraci({ turlar, umreciler }: Props) {
           </div>
           <div class="doc-info">
             <strong>Tur:</strong> ${aktifTurBasligi}<br/>
-            ${seciliTur?.mekkeOtel ? `<strong>Mekke Otel:</strong> ${seciliTur.mekkeOtel} • ` : ""}
+            ${seciliTur?.mekkeOtel ? `<strong>Mekke Otel:</strong> ${seciliTur.mekkeOtel}<br/>` : ""}
             ${seciliTur?.medineOtel ? `<strong>Medine Otel:</strong> ${seciliTur.medineOtel}<br/>` : ""}
             <strong>Gidiş:</strong> ${aktifTurTarihi} • <strong>Toplam Oda:</strong> ${seciliTurOdalari.length} Oda (${kafileYolculari.length} Kişi)
           </div>
@@ -594,58 +594,57 @@ export default function ListeYazdirmaAraci({ turlar, umreciler }: Props) {
         </div>
       )}
 
+      {/* 1. SEVİYE: NET 2 ANA MOD SEÇİCİ (YOLCU LİSTESİ SİYAHTA, ODA DAĞILIMI TEMA RENGİNDE) */}
+      <div className="bg-white p-1.5 rounded-2xl border border-stone-200 shadow-xs grid grid-cols-2 gap-1.5">
+        <button
+          type="button"
+          onClick={() => {
+            setCiktiModu("yolcu-listesi");
+            setBelgeBasligi("KAFİLE YOLCU İSİM LİSTESİ");
+          }}
+          className={`touch-manipulation flex items-center justify-center gap-2 py-3 px-4 rounded-xl text-xs md:text-sm font-bold transition ${
+            ciktiModu === "yolcu-listesi"
+              ? "bg-[#141416] text-[#DFB468] shadow-xs"
+              : "text-stone-600 hover:bg-stone-100"
+          }`}
+        >
+          <FileText className="w-4 h-4 shrink-0" />
+          <span>Yolcu Listesi</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => {
+            setCiktiModu("oda-dagilimi");
+            if (seciliTurId === "tumu" && turlar[0]) {
+              setSeciliTurId(String(turlar[0].id));
+            }
+            setBelgeBasligi("OTEL ODA YERLEŞİM LİSTESİ");
+          }}
+          className={`touch-manipulation flex items-center justify-center gap-2 py-3 px-4 rounded-xl text-xs md:text-sm font-bold transition ${
+            ciktiModu === "oda-dagilimi"
+              ? "bg-[var(--ns-accent,#DFB468)] text-[var(--ns-accent-fg,#111113)] shadow-xs"
+              : "text-stone-600 hover:bg-stone-100"
+          }`}
+        >
+          <BedDouble className="w-4 h-4 shrink-0" />
+          <span>Oda Dağılımı</span>
+        </button>
+      </div>
+
       {/* MOBİL VE MASAÜSTÜNDE TAŞMAYAN DERLİ TOPLU KONTROL KUTUSU */}
       <div className="bg-white p-4 md:p-5 rounded-2xl border border-stone-200 shadow-xs space-y-3.5">
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-          <div className="flex flex-col sm:flex-row sm:items-center gap-2 flex-1 min-w-0">
-            <div className="inline-flex bg-stone-100 p-1 rounded-xl border border-stone-200/70 w-full sm:w-auto">
-              <button
-                type="button"
-                onClick={() => {
-                  setCiktiModu("yolcu-listesi");
-                  setBelgeBasligi("KAFİLE YOLCU İSİM LİSTESİ");
-                }}
-                className={`touch-manipulation flex-1 sm:flex-initial flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg text-xs font-bold transition ${
-                  ciktiModu === "yolcu-listesi"
-                    ? "bg-[#141416] text-[#DFB468] shadow-xs"
-                    : "text-stone-600 hover:text-stone-900"
-                }`}
-              >
-                <FileText className="w-3.5 h-3.5 shrink-0" />
-                Yolcu Listesi
-              </button>
-
-              <button
-                type="button"
-                onClick={() => {
-                  setCiktiModu("oda-dagilimi");
-                  if (seciliTurId === "tumu" && turlar[0]) {
-                    setSeciliTurId(String(turlar[0].id));
-                  }
-                  setBelgeBasligi("OTEL ODA YERLEŞİM LİSTESİ");
-                }}
-                className={`touch-manipulation flex-1 sm:flex-initial flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg text-xs font-bold transition ${
-                  ciktiModu === "oda-dagilimi"
-                    ? "bg-[#141416] text-[#DFB468] shadow-xs"
-                    : "text-stone-600 hover:text-stone-900"
-                }`}
-              >
-                <BedDouble className="w-3.5 h-3.5 shrink-0" />
-                Oda Dağılımı
-              </button>
-            </div>
-
-            <div className="w-full sm:w-64 min-w-0">
-              <TurSecici
-                turlar={turlar}
-                umreciler={umreciler}
-                seciliDeger={seciliTurId}
-                onDegistir={(val) => setSeciliTurId(val)}
-                tumunuGoster={ciktiModu === "yolcu-listesi"}
-                tumuEtiketi={`Tüm Turlar (${umreciler.length} Kişi)`}
-                compact={true}
-              />
-            </div>
+          <div className="w-full sm:w-80 min-w-0">
+            <TurSecici
+              turlar={turlar}
+              umreciler={umreciler}
+              seciliDeger={seciliTurId}
+              onDegistir={(val) => setSeciliTurId(val)}
+              tumunuGoster={ciktiModu === "yolcu-listesi"}
+              tumuEtiketi={`Tüm Turlar (${umreciler.length} Kişi)`}
+              compact={true}
+            />
           </div>
 
           {/* Sağ aksiyon butonları mobilde tam genişlikte yan yana oturur, sağa taşmaz */}
@@ -703,7 +702,7 @@ export default function ListeYazdirmaAraci({ turlar, umreciler }: Props) {
                   type="text"
                   value={belgeBasligi}
                   onChange={(e) => setBelgeBasligi(e.target.value)}
-                  className="w-full h-9 border border-stone-300 rounded-xl px-3 text-xs font-semibold"
+                  className="w-full h-9 border border-stone-300 rounded-xl px-3 text-xs font-semibold focus:outline-none focus:border-[var(--ns-accent,#DFB468)] focus:ring-2 focus:ring-[var(--ns-accent,#DFB468)]/20 transition"
                 />
               </div>
 
@@ -716,7 +715,7 @@ export default function ListeYazdirmaAraci({ turlar, umreciler }: Props) {
                   placeholder="Örn: Kafile Görevlisi: Ahmet Hoca - 0532..."
                   value={altNot}
                   onChange={(e) => setAltNot(e.target.value)}
-                  className="w-full h-9 border border-stone-300 rounded-xl px-3 text-xs"
+                  className="w-full h-9 border border-stone-300 rounded-xl px-3 text-xs focus:outline-none focus:border-[var(--ns-accent,#DFB468)] focus:ring-2 focus:ring-[var(--ns-accent,#DFB468)]/20 transition"
                 />
               </div>
             </div>
