@@ -32,6 +32,8 @@ interface OdaGrubu {
 interface Props {
   turlar: TurPaketi[];
   umreciler: Umreci[];
+  disCiktiModu?: "yolcu-listesi" | "oda-dagilimi";
+  onCiktiModuDegistir?: (mod: "yolcu-listesi" | "oda-dagilimi") => void;
 }
 
 const turkceBaslikDuzeni = (metin: string): string => {
@@ -48,10 +50,26 @@ const turkceBaslikDuzeni = (metin: string): string => {
     .join(" ");
 };
 
-export default function ListeYazdirmaAraci({ turlar, umreciler }: Props) {
-  const [ciktiModu, setCiktiModu] = useState<"yolcu-listesi" | "oda-dagilimi">(
-    "yolcu-listesi"
+export default function ListeYazdirmaAraci({
+  turlar,
+  umreciler,
+  disCiktiModu,
+  onCiktiModuDegistir,
+}: Props) {
+  const [ciktiModu, setCiktiModuState] = useState<"yolcu-listesi" | "oda-dagilimi">(
+    disCiktiModu ?? "yolcu-listesi"
   );
+
+  const setCiktiModu = (yeni: "yolcu-listesi" | "oda-dagilimi") => {
+    setCiktiModuState(yeni);
+    if (onCiktiModuDegistir) onCiktiModuDegistir(yeni);
+  };
+
+  React.useEffect(() => {
+    if (disCiktiModu && disCiktiModu !== ciktiModu) {
+      setCiktiModuState(disCiktiModu);
+    }
+  }, [disCiktiModu]);
   const [seciliTurId, setSeciliTurId] = useState<string>(
     turlar[0]?.id ? String(turlar[0].id) : "tumu"
   );
@@ -59,7 +77,15 @@ export default function ListeYazdirmaAraci({ turlar, umreciler }: Props) {
   const [altNot, setAltNot] = useState("");
   const [bildirim, setBildirim] = useState("");
   const [ayarlarAcik, setAyarlarAcik] = useState<boolean>(false);
-
+  React.useEffect(() => {
+    if (!ayarlarAcik) return;
+    const dinle = (e: Event) => {
+      e.preventDefault();
+      setAyarlarAcik(false);
+    };
+    window.addEventListener("ns:geri-kapat-liste", dinle);
+    return () => window.removeEventListener("ns:geri-kapat-liste", dinle);
+  }, [ayarlarAcik]);
   const [sutunlar, setSutunlar] = useState({
     siraNo: true,
     adSoyad: true,
@@ -594,7 +620,7 @@ export default function ListeYazdirmaAraci({ turlar, umreciler }: Props) {
         </div>
       )}
 
-      {/* 1. SEVİYE: NET 2 ANA MOD SEÇİCİ (YOLCU LİSTESİ SİYAHTA, ODA DAĞILIMI TEMA RENGİNDE) */}
+      {/* 1. SEVİYE: NET 2 ANA MOD SEÇİCİ */}
       <div className="bg-white p-1.5 rounded-2xl border border-stone-200 shadow-xs grid grid-cols-2 gap-1.5">
         <button
           type="button"
@@ -604,7 +630,7 @@ export default function ListeYazdirmaAraci({ turlar, umreciler }: Props) {
           }}
           className={`touch-manipulation flex items-center justify-center gap-2 py-3 px-4 rounded-xl text-xs md:text-sm font-bold transition ${
             ciktiModu === "yolcu-listesi"
-              ? "bg-[#141416] text-[#DFB468] shadow-xs"
+              ? "bg-[#141416] text-[var(--ns-accent,#DFB468)] shadow-xs"
               : "text-stone-600 hover:bg-stone-100"
           }`}
         >
@@ -623,7 +649,7 @@ export default function ListeYazdirmaAraci({ turlar, umreciler }: Props) {
           }}
           className={`touch-manipulation flex items-center justify-center gap-2 py-3 px-4 rounded-xl text-xs md:text-sm font-bold transition ${
             ciktiModu === "oda-dagilimi"
-              ? "bg-[var(--ns-accent,#DFB468)] text-[var(--ns-accent-fg,#111113)] shadow-xs"
+              ? "ns-grad-btn shadow-xs"
               : "text-stone-600 hover:bg-stone-100"
           }`}
         >
@@ -632,7 +658,7 @@ export default function ListeYazdirmaAraci({ turlar, umreciler }: Props) {
         </button>
       </div>
 
-      {/* MOBİL VE MASAÜSTÜNDE TAŞMAYAN DERLİ TOPLU KONTROL KUTUSU */}
+      {/* KONTROL KUTUSU */}
       <div className="bg-white p-4 md:p-5 rounded-2xl border border-stone-200 shadow-xs space-y-3.5">
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
           <div className="w-full sm:w-80 min-w-0">
@@ -647,14 +673,13 @@ export default function ListeYazdirmaAraci({ turlar, umreciler }: Props) {
             />
           </div>
 
-          {/* Sağ aksiyon butonları mobilde tam genişlikte yan yana oturur, sağa taşmaz */}
           <div className="grid grid-cols-3 sm:flex sm:flex-wrap items-center gap-2 w-full lg:w-auto">
             <button
               type="button"
               onClick={() => setAyarlarAcik((p) => !p)}
               className="touch-manipulation inline-flex items-center justify-center gap-1 bg-stone-100 hover:bg-stone-200 text-stone-700 px-2.5 py-2.5 rounded-xl text-xs font-semibold transition"
             >
-              <SlidersHorizontal className="w-3.5 h-3.5 text-[#9E7538] shrink-0" />
+              <SlidersHorizontal className="w-3.5 h-3.5 text-[var(--ns-accent-text,#9E7538)] shrink-0" />
               <span className="truncate">Sütunlar</span>
               {ayarlarAcik ? (
                 <ChevronUp className="w-3.5 h-3.5 shrink-0" />
@@ -677,7 +702,7 @@ export default function ListeYazdirmaAraci({ turlar, umreciler }: Props) {
             <button
               type="button"
               onClick={pdfYazdir}
-              className={`touch-manipulation inline-flex items-center justify-center gap-1 bg-gradient-to-r from-[#DFB468] to-[#C59B52] hover:from-[#E7C27D] hover:to-[#CFA65E] text-[#111113] font-bold px-3 py-2.5 rounded-xl text-xs shadow-xs transition ${
+              className={`touch-manipulation inline-flex items-center justify-center gap-1 bg-gradient-to-r from-[var(--ns-accent,#DFB468)] to-[var(--ns-accent-dark,#C59B52)] text-[var(--ns-accent-fg,#111113)] font-bold px-3 py-2.5 rounded-xl text-xs shadow-xs transition hover:opacity-90 ${
                 ciktiModu === "oda-dagilimi" ? "col-span-2" : ""
               }`}
             >
@@ -730,21 +755,21 @@ export default function ListeYazdirmaAraci({ turlar, umreciler }: Props) {
                     <button
                       type="button"
                       onClick={() => hazirSablonUygula("hoca")}
-                      className="touch-manipulation text-[11px] bg-[#FBF6EC] hover:bg-[#DFB468] text-[#8C662E] hover:text-[#111113] border border-[#E6C78A] px-2.5 py-0.5 rounded-lg font-semibold transition"
+                      className="touch-manipulation text-[11px] bg-[var(--ns-accent-soft,rgba(223,180,104,0.16))] hover:bg-[var(--ns-accent,#DFB468)] text-[var(--ns-accent-text,#8C662E)] hover:text-[var(--ns-accent-fg,#111113)] border border-[var(--ns-accent,#E6C78A)] px-2.5 py-0.5 rounded-lg font-semibold transition"
                     >
                       Hoca Yoklama
                     </button>
                     <button
                       type="button"
                       onClick={() => hazirSablonUygula("otobus")}
-                      className="touch-manipulation text-[11px] bg-[#FBF6EC] hover:bg-[#DFB468] text-[#8C662E] hover:text-[#111113] border border-[#E6C78A] px-2.5 py-0.5 rounded-lg font-semibold transition"
+                      className="touch-manipulation text-[11px] bg-[var(--ns-accent-soft,rgba(223,180,104,0.16))] hover:bg-[var(--ns-accent,#DFB468)] text-[var(--ns-accent-text,#8C662E)] hover:text-[var(--ns-accent-fg,#111113)] border border-[var(--ns-accent,#E6C78A)] px-2.5 py-0.5 rounded-lg font-semibold transition"
                     >
                       Otobüs Listesi
                     </button>
                     <button
                       type="button"
                       onClick={() => hazirSablonUygula("ucak")}
-                      className="touch-manipulation text-[11px] bg-[#FBF6EC] hover:bg-[#DFB468] text-[#8C662E] hover:text-[#111113] border border-[#E6C78A] px-2.5 py-0.5 rounded-lg font-semibold transition"
+                      className="touch-manipulation text-[11px] bg-[var(--ns-accent-soft,rgba(223,180,104,0.16))] hover:bg-[var(--ns-accent,#DFB468)] text-[var(--ns-accent-text,#8C662E)] hover:text-[var(--ns-accent-fg,#111113)] border border-[var(--ns-accent,#E6C78A)] px-2.5 py-0.5 rounded-lg font-semibold transition"
                     >
                       Uçak / Pasaport
                     </button>
@@ -761,12 +786,12 @@ export default function ListeYazdirmaAraci({ turlar, umreciler }: Props) {
                         onClick={() => sutunDegistir(item.key)}
                         className={`touch-manipulation flex items-center gap-1.5 px-2.5 py-2 rounded-xl border text-[11px] font-semibold text-left transition ${
                           aktif
-                            ? "bg-[#141416] text-[#DFB468] border-[#141416]"
+                            ? "bg-[#141416] text-[var(--ns-accent,#DFB468)] border-[#141416]"
                             : "bg-stone-50 text-stone-500 border-stone-200 hover:bg-stone-100"
                         }`}
                       >
                         {aktif ? (
-                          <CheckSquare className="w-3.5 h-3.5 shrink-0 text-[#DFB468]" />
+                          <CheckSquare className="w-3.5 h-3.5 shrink-0 text-[var(--ns-accent,#DFB468)]" />
                         ) : (
                           <Square className="w-3.5 h-3.5 shrink-0 text-stone-400" />
                         )}
@@ -786,7 +811,7 @@ export default function ListeYazdirmaAraci({ turlar, umreciler }: Props) {
         <div className="bg-white p-4 md:p-5 rounded-2xl border border-stone-200 shadow-xs space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-stone-100 pb-3">
             <span className="text-xs font-bold uppercase tracking-wider text-stone-500 flex items-center gap-1.5">
-              <BedDouble className="w-4 h-4 text-[#B88B4A]" /> Oda Dağılımı (
+              <BedDouble className="w-4 h-4 text-[var(--ns-accent-text,#B88B4A)]" /> Oda Dağılımı (
               {aktifTurBasligi})
             </span>
             <span className="text-xs text-stone-400">
@@ -819,7 +844,7 @@ export default function ListeYazdirmaAraci({ turlar, umreciler }: Props) {
                             key={oda.id}
                             className="rounded-xl border border-stone-200 overflow-hidden bg-stone-50/60"
                           >
-                            <div className="bg-[#141416] text-[#DFB468] px-3 py-2 text-xs font-bold flex justify-between">
+                            <div className="bg-[#141416] text-[var(--ns-accent,#DFB468)] px-3 py-2 text-xs font-bold flex justify-between">
                               <span>
                                 Oda #{idx + 1} ({kapasite} Kişilik)
                               </span>
@@ -867,7 +892,7 @@ export default function ListeYazdirmaAraci({ turlar, umreciler }: Props) {
         <div className="bg-white p-4 md:p-5 rounded-2xl border border-stone-200 shadow-xs space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-stone-100 pb-3">
             <span className="text-xs font-bold uppercase tracking-wider text-stone-500 flex items-center gap-1.5">
-              <Users className="w-4 h-4 text-[#B88B4A]" /> Belge Önizlemesi (
+              <Users className="w-4 h-4 text-[var(--ns-accent-text,#B88B4A)]" /> Belge Önizlemesi (
               {aktifTurBasligi})
             </span>
             <span className="text-xs text-stone-400">
@@ -877,7 +902,7 @@ export default function ListeYazdirmaAraci({ turlar, umreciler }: Props) {
 
           <div className="overflow-x-auto border border-stone-200 rounded-xl">
             <table className="w-full text-left text-xs">
-              <thead className="bg-[#141416] text-[#DFB468]">
+              <thead className="bg-[#141416] text-[var(--ns-accent,#DFB468)]">
                 <tr>
                   {sutunlar.siraNo && <th className="p-3 w-12 text-center">#</th>}
                   {sutunlar.adSoyad && <th className="p-3">AD SOYAD</th>}

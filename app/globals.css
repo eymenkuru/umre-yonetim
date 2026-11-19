@@ -35,16 +35,97 @@
   --ns-card-dark: #121720;
 }
 
-/* HİCAZ BRONZU */
-.ns-accent-copper {
-  --ns-accent: #c27849;
-  --ns-accent-dark: #9e5c33;
-  --ns-accent-text: #7c4421;
+/* KIZIL VAHA */
+.ns-accent-crimson {
+  --ns-accent: #b85c5c;
+  --ns-accent-dark: #964646;
+  --ns-accent-text: #853d3d;
   --ns-accent-fg: #ffffff;
-  --ns-accent-soft: rgba(194, 120, 73, 0.15);
-  --ns-bg-light: #f8f5f2;
-  --ns-bg-dark: #110e0c;
-  --ns-card-dark: #191411;
+  --ns-accent-soft: rgba(184, 92, 92, 0.15);
+  --ns-bg-light: #f9f5f5;
+  --ns-bg-dark: #110c0d;
+  --ns-card-dark: #191214;
+}
+
+/* SİYAH BEYAZ (MONOKROM) */
+.ns-accent-monochrome {
+  --ns-accent: #ffffff;
+  --ns-accent-dark: #d4d4d8;
+  --ns-accent-text: #18181b;
+  --ns-accent-fg: #111113;
+  --ns-accent-soft: rgba(24, 24, 27, 0.12);
+  --ns-bg-light: #f4f4f5;
+  --ns-bg-dark: #0c0c0e;
+  --ns-card-dark: #151518;
+}
+
+.ns-dark.ns-accent-monochrome,
+.ns-dark .ns-accent-monochrome {
+  --ns-accent: #141416;
+  --ns-accent-dark: #09090b;
+  --ns-accent-text: #f4f4f5;
+  --ns-accent-fg: #ffffff;
+  --ns-accent-soft: rgba(255, 255, 255, 0.14);
+  --ns-bg-light: #f4f4f5;
+  --ns-bg-dark: #0d0d10;
+  --ns-card-dark: #16161a;
+}
+
+.ns-grad-btn {
+  background-image: linear-gradient(
+    90deg,
+    var(--ns-accent, #dfb468),
+    var(--ns-accent-dark, #c59b52),
+    var(--ns-accent, #dfb468)
+  ) !important;
+  background-size: 200% 100% !important;
+  background-position: left center !important;
+  color: var(--ns-accent-fg, #111113) !important;
+  transition: background-position 0.35s ease, transform 0.2s ease, opacity 0.2s ease;
+}
+
+.ns-grad-btn:hover {
+  background-position: right center !important;
+}
+
+.ns-dark.ns-accent-monochrome nav button,
+.ns-dark .ns-accent-monochrome nav button {
+  color: #ffffff;
+}
+
+/* Siyah beyaz modda aktif koyu butonların yazısı her zaman net beyaz olsun */
+.ns-accent-monochrome button.bg-\[\#141416\],
+.ns-accent-monochrome .bg-\[\#141416\] {
+  color: #ffffff !important;
+}
+
+.ns-dark.ns-accent-monochrome button.bg-\[\#141416\],
+.ns-dark .ns-accent-monochrome button.bg-\[\#141416\] {
+  color: #ffffff !important;
+}
+
+/* MOR KEHRİBAR */
+.ns-accent-amethyst {
+  --ns-accent: #8f79b8;
+  --ns-accent-dark: #6f589c;
+  --ns-accent-text: #5b4685;
+  --ns-accent-fg: #ffffff;
+  --ns-accent-soft: rgba(143, 121, 184, 0.15);
+  --ns-bg-light: #f6f4f9;
+  --ns-bg-dark: #0e0c13;
+  --ns-card-dark: #16131f;
+}
+
+/* SAFİR KUBBE */
+.ns-accent-turquoise {
+  --ns-accent: #2e9aa6;
+  --ns-accent-dark: #1e7882;
+  --ns-accent-text: #18626b;
+  --ns-accent-fg: #ffffff;
+  --ns-accent-soft: rgba(46, 154, 166, 0.15);
+  --ns-bg-light: #f2f8f9;
+  --ns-bg-dark: #0a1012;
+  --ns-card-dark: #11191c;
 }
 
 /* WEBDE KAYDIRMA ÇUBUĞU ÇIKINCA SAYFANIN SOLA KAYMASINI ÖNLER */
@@ -81,7 +162,7 @@ button:not(:disabled):active {
   transform: scale(0.98);
 }
 
-/* SAYFA ZEMİNİ */
+/* SAYFA ZEMİNİ (AÇIK & KOYU TEMA TEMAYA GÖRE KAYAR) */
 .ns-root-bg { background-color: var(--ns-bg-light) !important; }
 .ns-dark.ns-root-bg { background-color: var(--ns-bg-dark) !important; }
 
@@ -93,29 +174,46 @@ button:not(:disabled):active {
 .bg-red-50 { background-color: rgba(166, 58, 61, 0.1) !important; }
 .border-red-200 { border-color: rgba(166, 58, 61, 0.28) !important; }
 
-/* DİNAMİK TEMA RENK UYGULAYICI */
-.ns-accent-emerald .text-\[\#DFB468\], .ns-accent-emerald .text-\[\#E5BE76\],
-.ns-accent-sapphire .text-\[\#DFB468\], .ns-accent-sapphire .text-\[\#E5BE76\],
-.ns-accent-copper .text-\[\#DFB468\], .ns-accent-copper .text-\[\#E5BE76\] {
+/* DİNAMİK TEMA RENK UYGULAYICI (TÜM RENKLER İÇİN) */
+[class*="ns-accent-"] .text-\[\#DFB468\],
+[class*="ns-accent-"] .text-\[\#E5BE76\] {
   color: var(--ns-accent) !important;
 }
-.ns-accent-emerald .text-\[\#9E7538\], .ns-accent-emerald .text-\[\#8C662E\], .ns-accent-emerald .text-\[\#B88B4A\],
-.ns-accent-sapphire .text-\[\#9E7538\], .ns-accent-sapphire .text-\[\#8C662E\], .ns-accent-sapphire .text-\[\#B88B4A\],
-.ns-accent-copper .text-\[\#9E7538\], .ns-accent-copper .text-\[\#8C662E\], .ns-accent-copper .text-\[\#B88B4A\] {
+
+[class*="ns-accent-"] .text-\[\#9E7538\],
+[class*="ns-accent-"] .text-\[\#8C662E\],
+[class*="ns-accent-"] .text-\[\#B88B4A\] {
   color: var(--ns-accent-text) !important;
 }
-.ns-accent-emerald .bg-\[\#DFB468\], .ns-accent-sapphire .bg-\[\#DFB468\], .ns-accent-copper .bg-\[\#DFB468\] {
+
+[class*="ns-accent-"] .bg-\[\#DFB468\] {
   background-color: var(--ns-accent) !important;
   color: var(--ns-accent-fg) !important;
 }
-.ns-accent-emerald .from-\[\#DFB468\], .ns-accent-sapphire .from-\[\#DFB468\], .ns-accent-copper .from-\[\#DFB468\] {
+
+[class*="ns-accent-"] .from-\[\#DFB468\] {
   background-image: linear-gradient(to right, var(--ns-accent), var(--ns-accent-dark)) !important;
   color: var(--ns-accent-fg) !important;
 }
-.ns-accent-emerald .border-\[\#DFB468\], .ns-accent-emerald .border-\[\#E6C78A\],
-.ns-accent-sapphire .border-\[\#DFB468\], .ns-accent-sapphire .border-\[\#E6C78A\],
-.ns-accent-copper .border-\[\#DFB468\], .ns-accent-copper .border-\[\#E6C78A\] {
+
+[class*="ns-accent-"] .border-\[\#DFB468\],
+[class*="ns-accent-"] .border-\[\#E6C78A\] {
   border-color: var(--ns-accent) !important;
+}
+
+[class*="ns-accent-"] .hover\:border-\[\#DFB468\]:hover {
+  border-color: var(--ns-accent) !important;
+}
+
+[class*="ns-accent-"] .text-\[var\(--ns-accent\,\#DFB468\)\],
+[class*="ns-accent-"] .hover\:text-\[var\(--ns-accent\,\#DFB468\)\]:hover {
+  color: var(--ns-accent) !important;
+}
+
+[class*="ns-accent-"] .bg-\[var\(--ns-accent\,\#DFB468\)\],
+[class*="ns-accent-"] .hover\:bg-\[var\(--ns-accent\,\#DFB468\)\]:hover {
+  background-color: var(--ns-accent) !important;
+  color: var(--ns-accent-fg) !important;
 }
 
 /* ==========================================================================
@@ -186,6 +284,47 @@ button:not(:disabled):active {
   background-color: #2c2c35 !important;
 }
 
+.ns-dark .bg-\[\#FAF7F2\] {
+  background-color: #19191f !important;
+}
+
+/* Karanlık modda tur kartları ve iç bilgi/fiyat kutularının net katman ayrımı */
+.ns-dark .ns-tur-karti {
+  background-color: #141418 !important;
+  border-color: #2c2c36 !important;
+}
+
+.ns-dark .ns-tur-karti > div:first-child {
+  background-color: #1c1c24 !important;
+  border-bottom-color: #2e2e3a !important;
+}
+
+.ns-dark .ns-tur-karti:hover {
+  border-color: var(--ns-accent, #dfb468) !important;
+}
+
+.ns-dark .ns-tur-kutu {
+  background-color: #1e1e26 !important;
+  border-color: #30303c !important;
+}
+
+.ns-dark .ns-tur-kutu strong,
+.ns-dark .ns-tur-kutu .text-stone-900 {
+  color: #f7f6f2 !important;
+}
+
+.ns-dark .ns-tur-kutu .text-stone-800 {
+  color: #e7e5e4 !important;
+}
+
+.ns-dark .ns-tur-kutu .text-stone-600 {
+  color: #b8b4ac !important;
+}
+
+.ns-dark .ns-tur-kutu .text-stone-500 {
+  color: #96928a !important;
+}
+
 /* Koyu temada aktif siyah sekme butonlarını net şekilde öne çıkar */
 .ns-dark button.bg-\[\#141416\] {
   background-color: #2b2b36 !important;
@@ -194,7 +333,7 @@ button:not(:disabled):active {
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.45) !important;
 }
 
-/* Hover üzerinde bembeyaz olma sorununu kökten çözer */
+/* Hover üzerinde bembeyaz olma sorununu çözerken açılır menü seçeneklerine tema rengi yumuşak geçişi verir */
 .ns-dark .hover\:bg-stone-50:hover,
 .ns-dark .hover\:bg-stone-50\/80:hover,
 .ns-dark .hover\:bg-stone-100:hover,
@@ -202,6 +341,17 @@ button:not(:disabled):active {
 .ns-dark .hover\:bg-white:hover {
   background-color: #23232b !important;
   color: #f7f6f2 !important;
+}
+
+/* Sadece açılır seçim listelerindeki (OzelSecici / TurSecici) seçeneklerin hover stili */
+div[class*="overflow-y-auto"][class*="max-h-"] button[type="button"]:hover {
+  background-color: var(--ns-accent-soft, rgba(223, 180, 104, 0.16)) !important;
+  color: var(--ns-accent-text, #8c662e) !important;
+}
+
+.ns-dark div[class*="overflow-y-auto"][class*="max-h-"] button[type="button"]:hover {
+  background-color: var(--ns-accent-soft, rgba(223, 180, 104, 0.2)) !important;
+  color: var(--ns-accent, #dfb468) !important;
 }
 
 /* Çift / Parlak Ayırıcı Çizgileri Tekil Koyu Tona Sabitler */
@@ -256,7 +406,7 @@ button:not(:disabled):active {
   color: #34d399 !important;
 }
 
-/* Koyu Temada Silme Butonları ve Eksik Evrak Kırmızı Rozetleri (Açık Gri / Beyazlık Giderildi) */
+/* Koyu Temada Silme Butonları ve Eksik Evrak Kırmızı Rozetleri */
 .ns-dark .bg-red-50,
 .ns-dark .bg-red-50\/50,
 .ns-dark .bg-red-100 {
@@ -311,8 +461,125 @@ button:not(:disabled):active {
   background-color: #23232b !important;
 }
 
-.ns-dark input:not([type="checkbox"]), .ns-dark select, .ns-dark textarea {
+/* ==========================================================================
+   FORM INPUT & SELECT STANDARTLARI (İNCE STANDART BOYUTLU ÖZEL İMLEÇ)
+   ========================================================================== */
+
+/* Tüm projedeki sayı kutularından yukarı/aşağı artırma-azaltma oklarını kaldırır */
+input[type="number"]::-webkit-inner-spin-button,
+input[type="number"]::-webkit-outer-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+input[type="number"] {
+  -moz-appearance: textfield;
+  appearance: textfield;
+}
+
+:not(aside) > input:not([type="checkbox"]):not([type="radio"]):not([type="file"]),
+main input:not([type="checkbox"]):not([type="radio"]):not([type="file"]),
+header input:not([type="checkbox"]):not([type="radio"]):not([type="file"]),
+:not(aside) > select,
+main select,
+:not(aside) > textarea,
+main textarea {
+  color-scheme: light;
+  background-color: #ffffff !important;
+  color: #1c1917 !important;
+  border-color: #d6d3d1 !important;
+  box-sizing: border-box;
+  caret-color: #1c1917 !important;
+  cursor: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='10' height='16' viewBox='0 0 10 16'><path d='M3 1.5h4M5 1.5v13M3 14.5h4' stroke='%231c1917' stroke-width='1.1' stroke-linecap='round'/></svg>") 5 8, text !important;
+}
+
+/* Yan panel (aside) tek tip Obsidyen koyu stil — açık ve koyu modda asla beyaz olmaz */
+aside input:not([type="checkbox"]):not([type="radio"]):not([type="file"]),
+aside select,
+aside textarea,
+.ns-dark aside input:not([type="checkbox"]):not([type="radio"]):not([type="file"]),
+.ns-dark aside select,
+.ns-dark aside textarea {
+  color-scheme: dark !important;
+  background-color: #1c1c23 !important;
+  color: #f7f6f2 !important;
+  border-color: #32323e !important;
+  box-sizing: border-box;
+  caret-color: var(--ns-accent, #dfb468) !important;
+  cursor: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='10' height='16' viewBox='0 0 10 16'><path d='M3 1.5h4M5 1.5v13M3 14.5h4' stroke='%23dfb468' stroke-width='1.1' stroke-linecap='round'/></svg>") 5 8, text !important;
+}
+
+/* Tüm projedeki kutu içi örnek (placeholder) yazılarının modern ve düz tipografisi */
+input::placeholder,
+textarea::placeholder {
+  font-family: "Inter", "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif !important;
+  font-weight: 400 !important;
+  font-style: normal !important;
+  letter-spacing: 0.02em !important;
+  color: #a8a29e !important;
+  opacity: 0.85 !important;
+}
+
+aside input::placeholder,
+.ns-dark input::placeholder,
+.ns-dark textarea::placeholder {
+  color: #71717a !important;
+  opacity: 0.9 !important;
+}
+
+/* Yan panel içindeki OzelSecici buton ve açılır menü koyu uyumu */
+aside button[class*="bg-white"] {
+  background-color: #1c1c23 !important;
+  color: #f7f6f2 !important;
+  border-color: #32323e !important;
+}
+
+aside div[class*="bg-white"] {
+  background-color: #18181f !important;
+  border-color: #32323e !important;
+}
+
+aside div[class*="bg-white"] button {
+  color: #e7e5e4 !important;
+}
+
+aside div[class*="bg-white"] button:hover {
+  background-color: #262630 !important;
+}
+
+aside select,
+aside textarea {
+  color-scheme: dark;
+  background-color: #1c1c23 !important;
+  color: #f7f6f2 !important;
+  border-color: #32323e !important;
+  caret-color: var(--ns-accent, #dfb468) !important;
+  cursor: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='10' height='16' viewBox='0 0 10 16'><path d='M3 1.5h4M5 1.5v13M3 14.5h4' stroke='%23dfb468' stroke-width='1.1' stroke-linecap='round'/></svg>") 5 8, text !important;
+}
+
+.ns-dark input:not([type="checkbox"]):not([type="radio"]):not([type="file"]),
+.ns-dark select,
+.ns-dark textarea {
+  color-scheme: dark;
   background-color: #111115 !important;
   color: #f7f6f2 !important;
   border-color: #34343f !important;
+  caret-color: var(--ns-accent, #dfb468) !important;
+  cursor: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='10' height='16' viewBox='0 0 10 16'><path d='M3 1.5h4M5 1.5v13M3 14.5h4' stroke='%23f7f6f2' stroke-width='1.1' stroke-linecap='round'/></svg>") 5 8, text !important;
+}
+
+.ns-dark select,
+aside select {
+  cursor: pointer !important;
+}
+
+input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):focus,
+select:focus,
+textarea:focus {
+  outline: none !important;
+  border-color: var(--ns-accent, #dfb468) !important;
+  box-shadow: 0 0 0 3px var(--ns-accent-soft, rgba(223, 180, 104, 0.22)) !important;
+}
+
+.ns-dark button[title*="Geri Git"]:not(:disabled) {
+  color: var(--ns-accent, #dfb468) !important;
 }

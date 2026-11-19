@@ -25,6 +25,15 @@ export default function TurSecici({
   compact = false,
 }: Props) {
   const [acik, setAcik] = useState(false);
+  useEffect(() => {
+    if (!acik) return;
+    const dinle = (e: Event) => {
+      e.preventDefault();
+      setAcik(false);
+    };
+    window.addEventListener("ns:geri-kapat-liste", dinle);
+    return () => window.removeEventListener("ns:geri-kapat-liste", dinle);
+  }, [acik]);
   const kapsayiciRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -72,7 +81,7 @@ export default function TurSecici({
       </button>
 
       {acik && (
-        <div className="absolute right-0 left-0 mt-1.5 z-50 bg-white rounded-2xl border border-stone-200/90 shadow-xl py-1.5 max-h-60 overflow-y-auto">
+        <div className="absolute right-0 left-0 mt-1.5 z-50 bg-white rounded-2xl border border-stone-200/90 shadow-xl py-1.5 max-h-60 overflow-y-auto animate-ns-pop">
           {tumunuGoster && (
             <button
               type="button"
@@ -80,10 +89,10 @@ export default function TurSecici({
                 onDegistir("tumu");
                 setAcik(false);
               }}
-              className={`touch-manipulation w-full flex items-center justify-between gap-2 px-3.5 py-2 text-xs text-left transition ${
+              className={`touch-manipulation w-full flex items-center justify-between gap-2 px-3.5 py-2 text-xs text-left transition-colors ${
                 String(seciliDeger) === "tumu"
-                  ? "bg-[#FBF6EC] text-[#8C662E] font-bold"
-                  : "text-stone-700 hover:bg-stone-50 font-medium"
+                  ? "bg-[var(--ns-accent-soft,rgba(223,180,104,0.16))] text-[var(--ns-accent-text,#8C662E)] font-bold"
+                  : "text-stone-700 hover:bg-[var(--ns-accent-soft,rgba(223,180,104,0.14))] hover:text-[var(--ns-accent-text,#8C662E)] font-medium"
               }`}
             >
               <span className="truncate">{tumuEtiketi}</span>

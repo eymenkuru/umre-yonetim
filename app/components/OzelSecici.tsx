@@ -26,6 +26,16 @@ export default function OzelSecici({
   disabled = false,
 }: Props) {
   const [acik, setAcik] = useState(false);
+  useEffect(() => {
+    if (!acik) return;
+    const dinle = (e: Event) => {
+      e.preventDefault();
+      setAcik(false);
+    };
+    window.addEventListener("ns:geri-kapat-liste", dinle);
+    return () => window.removeEventListener("ns:geri-kapat-liste", dinle);
+  }, [acik]);
+  const [yukariAc, setYukariAc] = useState(false);
   const kapsayiciRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -38,6 +48,16 @@ export default function OzelSecici({
     return () => document.removeEventListener("mousedown", disariTiklandi);
   }, []);
 
+  const menuyuAcKapat = () => {
+    if (disabled) return;
+    if (!acik && kapsayiciRef.current) {
+      const rect = kapsayiciRef.current.getBoundingClientRect();
+      const alttaKalanBosluk = window.innerHeight - rect.bottom;
+      setYukariAc(alttaKalanBosluk < 240 && rect.top > 240);
+    }
+    setAcik((prev) => !prev);
+  };
+
   const seciliOge = secenekler.find((s) => s.value === seciliDeger);
 
   return (
@@ -45,14 +65,14 @@ export default function OzelSecici({
       <button
         type="button"
         disabled={disabled}
-        onClick={() => !disabled && setAcik((prev) => !prev)}
+        onClick={menuyuAcKapat}
         className={`touch-manipulation w-full flex items-center justify-between gap-2 rounded-xl border text-left transition ${
           compact ? "h-9 px-3 text-xs" : "h-10 px-3.5 text-xs md:text-sm"
         } ${
           disabled
             ? "bg-stone-100 border-stone-200 text-stone-400 cursor-not-allowed"
             : acik
-            ? "bg-white border-[#C59B52] ring-2 ring-[#DFB468]/20 text-stone-900 shadow-xs"
+            ? "bg-white border-[var(--ns-accent,#C59B52)] ring-2 ring-[var(--ns-accent,#DFB468)]/20 text-stone-900 shadow-xs"
             : "bg-white border-stone-200/90 hover:border-stone-300 text-stone-800 shadow-2xs"
         }`}
       >
@@ -61,13 +81,17 @@ export default function OzelSecici({
         </span>
         <ChevronDown
           className={`w-4 h-4 text-stone-400 shrink-0 transition-transform duration-200 ${
-            acik ? "rotate-180 text-[#9E7538]" : ""
+            acik ? "rotate-180 text-[var(--ns-accent-text,#9E7538)]" : ""
           }`}
         />
       </button>
 
       {acik && (
-        <div className="absolute right-0 left-0 mt-1.5 z-50 bg-white rounded-2xl border border-stone-200/90 shadow-xl py-1.5 max-h-60 overflow-y-auto animate-ns-pop">
+        <div
+          className={`absolute right-0 left-0 z-50 bg-white rounded-2xl border border-stone-200/90 shadow-xl py-1.5 max-h-60 overflow-y-auto animate-ns-pop ${
+            yukariAc ? "bottom-full mb-1.5" : "top-full mt-1.5"
+          }`}
+        >
           {secenekler.map((sec) => {
             const secili = sec.value === seciliDeger;
             return (
@@ -78,14 +102,16 @@ export default function OzelSecici({
                   onDegistir(sec.value);
                   setAcik(false);
                 }}
-                className={`touch-manipulation w-full flex items-center justify-between gap-2 px-3.5 py-2 text-xs text-left transition ${
+                className={`touch-manipulation w-full flex items-center justify-between gap-2 px-3.5 py-2 text-xs text-left transition-colors ${
                   secili
-                    ? "bg-[#FBF6EC] text-[#8C662E] font-bold"
-                    : "text-stone-700 hover:bg-stone-50 font-medium"
+                    ? "bg-[var(--ns-accent-soft,rgba(223,180,104,0.16))] text-[var(--ns-accent-text,#8C662E)] font-bold"
+                    : "text-stone-700 hover:bg-[var(--ns-accent-soft,rgba(223,180,104,0.14))] hover:text-[var(--ns-accent-text,#8C662E)] font-medium"
                 }`}
               >
                 <span className="truncate">{sec.label}</span>
-                {secili && <Check className="w-3.5 h-3.5 text-[#9E7538] shrink-0" />}
+                {secili && (
+                  <Check className="w-3.5 h-3.5 text-[var(--ns-accent-text,#9E7538)] shrink-0" />
+                )}
               </button>
             );
           })}
@@ -94,3 +120,5 @@ export default function OzelSecici({
     </div>
   );
 }
+
+ 

@@ -20,7 +20,7 @@ const MIME_TYPES = {
   ".woff2": "font/woff2",
 };
 
-function startLocalServer() {
+function startLocalServer(port = 45912) {
   return new Promise((resolve) => {
     const server = http.createServer((req, res) => {
       let cleanUrl = (req.url || "/").split("?")[0];
@@ -38,8 +38,11 @@ function startLocalServer() {
       fs.createReadStream(filePath).pipe(res);
     });
 
-    server.listen(0, "127.0.0.1", () => {
-      const port = server.address().port;
+    server.on("error", () => {
+      resolve(startLocalServer(port + 1));
+    });
+
+    server.listen(port, "127.0.0.1", () => {
       resolve(`http://127.0.0.1:${port}`);
     });
   });
@@ -129,3 +132,5 @@ app.whenReady().then(createWindow);
 app.on("window-all-closed", () => {
   if (process.platform !== "darwin") app.quit();
 });
+
+ 
