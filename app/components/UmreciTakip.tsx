@@ -15,7 +15,6 @@ import {
   DollarSign,
   Users,
   ScanLine,
-  CreditCard,
   BedDouble,
   RotateCcw,
   Tag,
@@ -23,7 +22,7 @@ import {
   ChevronUp,
   Plane,
 } from "lucide-react";
-import { TurPaketi, Umreci, TaksitKalemi } from "./TurHesaplayici";
+import { TurPaketi, Umreci, TaksitKalemi, turGecmisMi } from "./TurHesaplayici";
 import PasaportTarayici from "./PasaportTarayici";
 import TurSecici from "./TurSecici";
 import OzelSecici from "./OzelSecici";
@@ -50,7 +49,6 @@ interface Props {
 type DurumFiltresi = "tumu" | "eksik" | "borclu" | "tamam";
 
 export default function UmreciTakip({
-  aktifSekme,
   disAnaMod,
   onAnaModDegistir,
   turlar,
@@ -78,6 +76,7 @@ export default function UmreciTakip({
       setAnaModState(disAnaMod);
     }
   }, [disAnaMod]);
+
   const [kayitYontemi, setKayitYontemi] = useState<"pasaport-tara" | "manuel-ekle">(
     "pasaport-tara"
   );
@@ -87,6 +86,7 @@ export default function UmreciTakip({
   const [filtrePaneliAcik, setFiltrePaneliAcik] = useState<boolean>(
     Boolean(varsayilanSadeceEksikler)
   );
+
   useEffect(() => {
     if (!filtrePaneliAcik) return;
     const dinle = (e: Event) => {
@@ -96,9 +96,11 @@ export default function UmreciTakip({
     window.addEventListener("ns:geri-kapat-liste", dinle);
     return () => window.removeEventListener("ns:geri-kapat-liste", dinle);
   }, [filtrePaneliAcik]);
+
   const [durumFiltresi, setDurumFiltresi] = useState<DurumFiltresi>(
     varsayilanSadeceEksikler ? "eksik" : "tumu"
   );
+  const [gecmisTurlariGoster, setGecmisTurlariGoster] = useState<boolean>(false);
   const [kapaliTurlar, setKapaliTurlar] = useState<Record<number, boolean>>({});
   const [kayitBasariliMesaj, setKayitBasariliMesaj] = useState<string>("");
   const [manuelKayitBalonu, setManuelKayitBalonu] = useState<{
@@ -116,6 +118,17 @@ export default function UmreciTakip({
       setDurumFiltresi("tumu");
     }
   }, [varsayilanSadeceEksikler]);
+
+  const aktifTurIdSet = new Set(
+    turlar.filter((t) => !turGecmisMi(t)).map((t) => t.id)
+  );
+  const gecmisTurSayisi = turlar.filter((t) => turGecmisMi(t)).length;
+  const gosterilenTurlar = gecmisTurlariGoster
+    ? turlar
+    : turlar.filter((t) => !turGecmisMi(t));
+  const aktifTabanUmreciler = gecmisTurlariGoster
+    ? umreciler
+    : umreciler.filter((u) => aktifTurIdSet.has(u.turId));
 
   // Manuel Kayıt Form State'leri
   const [adSoyad, setAdSoyad] = useState("");
@@ -382,13 +395,13 @@ export default function UmreciTakip({
     });
   };
 
-  const eksikSayisi = umreciler.filter(
+  const eksikSayisi = aktifTabanUmreciler.filter(
     (u) => !u.pasaportTeslim || u.vizeDurumu !== "Onaylandı"
   ).length;
-  const borcluSayisi = umreciler.filter(
+  const borcluSayisi = aktifTabanUmreciler.filter(
     (u) => !u.ucretsizMi && u.toplamTutar - u.odenenTutar > 0
   ).length;
-  const tamamlananSayisi = umreciler.filter(
+  const tamamlananSayisi = aktifTabanUmreciler.filter(
     (u) =>
       u.pasaportTeslim &&
       u.vizeDurumu === "Onaylandı" &&
@@ -408,6 +421,10 @@ export default function UmreciTakip({
       (u.referansHoca || "").toLowerCase().includes(q);
 
     const turUyumu = turFiltreId === "tumu" ? true : u.turId === Number(turFiltreId);
+    const aktiflikUyumu =
+      turFiltreId !== "tumu" ||
+      gecmisTurlariGoster ||
+      aktifTurIdSet.has(u.turId);
 
     const kalan = Math.max(0, u.toplamTutar - u.odenenTutar);
     const evrakTamam = u.pasaportTeslim && u.vizeDurumu === "Onaylandı";
@@ -421,13 +438,13 @@ export default function UmreciTakip({
         ? !u.ucretsizMi && kalan > 0
         : evrakTamam && (u.ucretsizMi || kalan <= 0);
 
-    return aramaUyumu && turUyumu && durumUyumu;
+    return aramaUyumu && turUyumu && aktiflikUyumu && durumUyumu;
   });
 
   const gruplanmisKafileler = (() => {
     const gruplar: { turId: number; turAdi: string; tarih: string; yolcular: Umreci[] }[] = [];
 
-    turlar.forEach((tur) => {
+    gosterilenTurlar.forEach((tur) => {
       const kisiler = filtrelenmisListe.filter((u) => u.turId === tur.id);
       if (kisiler.length > 0 || Number(turFiltreId) === tur.id) {
         gruplar.push({
@@ -439,15 +456,17 @@ export default function UmreciTakip({
       }
     });
 
-    const bilinenTurIds = new Set(turlar.map((t) => t.id));
-    const digerleri = filtrelenmisListe.filter((u) => !bilinenTurIds.has(u.turId));
-    if (digerleri.length > 0) {
-      gruplar.push({
-        turId: -1,
-        turAdi: "Diğer / Arşiv Kafile Kayıtları",
-        tarih: "-",
-        yolcular: digerleri,
-      });
+    if (gecmisTurlariGoster) {
+      const bilinenTurIds = new Set(turlar.map((t) => t.id));
+      const digerleri = filtrelenmisListe.filter((u) => !bilinenTurIds.has(u.turId));
+      if (digerleri.length > 0) {
+        gruplar.push({
+          turId: -1,
+          turAdi: "Diğer / Arşiv Kafile Kayıtları",
+          tarih: "-",
+          yolcular: digerleri,
+        });
+      }
     }
 
     return gruplar;
@@ -1215,7 +1234,7 @@ export default function UmreciTakip({
           }`}
         >
           <Users className="w-4 h-4 shrink-0" />
-          <span>Kayıtlı Umreciler ({umreciler.length})</span>
+          <span>Kayıtlı Umreciler ({aktifTabanUmreciler.length})</span>
         </button>
 
         <button
@@ -1243,7 +1262,8 @@ export default function UmreciTakip({
                   filtrePaneliAcik ||
                   arama.trim() !== "" ||
                   turFiltreId !== "tumu" ||
-                  durumFiltresi !== "tumu"
+                  durumFiltresi !== "tumu" ||
+                  gecmisTurlariGoster
                     ? "bg-[#141416] text-[var(--ns-accent,#DFB468)]"
                     : "bg-stone-50 text-stone-700 hover:bg-stone-100"
                 }`}
@@ -1253,7 +1273,8 @@ export default function UmreciTakip({
                   <span>Ara &amp; Filtrele</span>
                   {(arama.trim() !== "" ||
                     turFiltreId !== "tumu" ||
-                    durumFiltresi !== "tumu") && (
+                    durumFiltresi !== "tumu" ||
+                    gecmisTurlariGoster) && (
                     <span className="px-2 py-0.5 rounded-md bg-[var(--ns-accent,#DFB468)] text-[var(--ns-accent-fg,#111113)] text-[10px] font-extrabold">
                       Aktif
                     </span>
@@ -1268,13 +1289,15 @@ export default function UmreciTakip({
 
               {(arama.trim() !== "" ||
                 turFiltreId !== "tumu" ||
-                durumFiltresi !== "tumu") && (
+                durumFiltresi !== "tumu" ||
+                gecmisTurlariGoster) && (
                 <button
                   type="button"
                   onClick={() => {
                     setArama("");
                     setTurFiltreId("tumu");
                     setDurumFiltresi("tumu");
+                    setGecmisTurlariGoster(false);
                   }}
                   className="touch-manipulation h-10 px-3 rounded-xl bg-red-50 text-red-700 border border-red-200 text-xs font-bold shrink-0"
                 >
@@ -1299,24 +1322,28 @@ export default function UmreciTakip({
 
                   <div>
                     <TurSecici
-                      turlar={turlar}
-                      umreciler={umreciler}
+                      turlar={gosterilenTurlar}
+                      umreciler={aktifTabanUmreciler}
                       seciliDeger={turFiltreId}
                       onDegistir={(val) => setTurFiltreId(val)}
                       tumunuGoster={true}
-                      tumuEtiketi={`Tüm Kafileler (${umreciler.length} Yolcu)`}
+                      tumuEtiketi={`Tüm Kafileler (${aktifTabanUmreciler.length} Yolcu)`}
                       compact={true}
                     />
                   </div>
                 </div>
 
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
+                <div
+                  className={`grid gap-1 ${
+                    gecmisTurSayisi > 0 ? "grid-cols-5" : "grid-cols-4"
+                  }`}
+                >
                   {(
                     [
-                      { id: "tumu", ad: "Tümü", sayi: umreciler.length },
-                      { id: "eksik", ad: "Eksik Evrak", sayi: eksikSayisi },
-                      { id: "borclu", ad: "Bakiyesi Kalan", sayi: borcluSayisi },
-                      { id: "tamam", ad: "Tamamlanan", sayi: tamamlananSayisi },
+                      { id: "tumu", ad: "Tümü", sayi: aktifTabanUmreciler.length },
+                      { id: "eksik", ad: "Eksik", sayi: eksikSayisi },
+                      { id: "borclu", ad: "Borçlu", sayi: borcluSayisi },
+                      { id: "tamam", ad: "Tamam", sayi: tamamlananSayisi },
                     ] as const
                   ).map((tab) => {
                     const aktif = durumFiltresi === tab.id;
@@ -1325,7 +1352,7 @@ export default function UmreciTakip({
                         key={tab.id}
                         type="button"
                         onClick={() => setDurumFiltresi(tab.id)}
-                        className={`touch-manipulation flex items-center justify-between px-3 py-2 rounded-xl text-xs font-bold border transition ${
+                        className={`touch-manipulation flex items-center justify-between px-1.5 sm:px-3 py-2 rounded-xl text-[10px] sm:text-xs font-bold border transition min-w-0 ${
                           aktif
                             ? "bg-[#141416] text-[var(--ns-accent,#DFB468)] border-[#141416] shadow-2xs"
                             : "bg-stone-50 text-stone-600 border-stone-200 hover:bg-stone-100"
@@ -1333,7 +1360,7 @@ export default function UmreciTakip({
                       >
                         <span className="truncate">{tab.ad}</span>
                         <span
-                          className={`ml-1.5 px-1.5 py-0.5 rounded-md text-[10px] shrink-0 ${
+                          className={`ml-1 px-1 sm:px-1.5 py-0.5 rounded-md text-[9px] sm:text-[10px] shrink-0 ${
                             aktif
                               ? "bg-[var(--ns-accent-soft,rgba(223,180,104,0.2))] text-[var(--ns-accent,#DFB468)]"
                               : "bg-white text-stone-500 border border-stone-200"
@@ -1344,6 +1371,32 @@ export default function UmreciTakip({
                       </button>
                     );
                   })}
+
+                  {gecmisTurSayisi > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setGecmisTurlariGoster((p) => !p);
+                        setTurFiltreId("tumu");
+                      }}
+                      className={`touch-manipulation flex items-center justify-between px-1.5 sm:px-3 py-2 rounded-xl text-[10px] sm:text-xs font-bold border transition min-w-0 ${
+                        gecmisTurlariGoster
+                          ? "bg-[#141416] text-[var(--ns-accent,#DFB468)] border-[#141416] shadow-2xs"
+                          : "bg-stone-50 text-stone-600 border-stone-200 hover:bg-stone-100"
+                      }`}
+                    >
+                      <span className="truncate">Geçmiş</span>
+                      <span
+                        className={`ml-1 px-1 sm:px-1.5 py-0.5 rounded-md text-[9px] sm:text-[10px] shrink-0 ${
+                          gecmisTurlariGoster
+                            ? "bg-[var(--ns-accent-soft,rgba(223,180,104,0.2))] text-[var(--ns-accent,#DFB468)]"
+                            : "bg-white text-stone-500 border border-stone-200"
+                        }`}
+                      >
+                        {gecmisTurSayisi}
+                      </span>
+                    </button>
+                  )}
                 </div>
               </div>
             )}
@@ -1511,7 +1564,7 @@ export default function UmreciTakip({
 
               <div className="space-y-3">
                 <h4 className="text-xs font-bold uppercase tracking-wider text-stone-400">
-                  1. Yolcu Kimlik &amp; İletişim Bilgileri
+1. Yolcu Kimlik &amp; İletişim Bilgileri
                 </h4>
                 <div className="grid grid-cols-2 gap-2.5 sm:gap-4">
                   <div>
@@ -1580,7 +1633,7 @@ export default function UmreciTakip({
 
               <div className="space-y-4 pt-3 border-t border-stone-100">
                 <h4 className="text-xs font-bold uppercase tracking-wider text-stone-400">
-                  2. Kafile &amp; Konaklama Oda Tercihi
+2. Kafile &amp; Konaklama Oda Tercihi
                 </h4>
 
                 <div>

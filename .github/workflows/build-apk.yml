@@ -40,7 +40,7 @@ jobs:
       - name: Capacitor, Android Klasoru ve App Ikonunu Hazirla
         run: |
           if [ ! -f "capacitor.config.ts" ] && [ ! -f "capacitor.config.json" ]; then
-            npx cap init "NS Panel" "com.nurusiyah.turizm" --web-dir=out
+            npx cap init "Nurusiyah Panel" "com.nurusiyah.turizm" --web-dir=out
           fi
           if [ ! -d "android" ]; then
             npx cap add android
@@ -48,8 +48,8 @@ jobs:
             npx cap sync android
           fi
           if [ -f "android/app/src/main/res/values/strings.xml" ]; then
-            sed -i 's/<string name="app_name">.*<\/string>/<string name="app_name">NS Panel<\/string>/g' android/app/src/main/res/values/strings.xml
-            sed -i 's/<string name="title_activity_main">.*<\/string>/<string name="title_activity_main">NS Panel<\/string>/g' android/app/src/main/res/values/strings.xml
+            sed -i 's/<string name="app_name">.*<\/string>/<string name="app_name">Nurusiyah Panel<\/string>/g' android/app/src/main/res/values/strings.xml
+            sed -i 's/<string name="title_activity_main">.*<\/string>/<string name="title_activity_main">Nurusiyah Panel<\/string>/g' android/app/src/main/res/values/strings.xml
           fi
           if [ -f "public/icon.png" ]; then
             mkdir -p assets

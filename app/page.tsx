@@ -46,7 +46,11 @@ import {
   Trash2,
   History,
 } from "lucide-react";
-import TurHesaplayici, { TurPaketi, Umreci } from "./components/TurHesaplayici";
+import TurHesaplayici, {
+  TurPaketi,
+  Umreci,
+  turGecmisMi,
+} from "./components/TurHesaplayici";
 import TurDetay from "./components/TurDetay";
 import UmreciTakip from "./components/UmreciTakip";
 import KasaYonetimi, { Islem } from "./components/KasaYonetimi";
@@ -152,7 +156,7 @@ interface OtomatikYedekNoktasi {
 interface NavigasyonDurumu {
   sekme: string;
   turDetayId: number | null;
-  turAlt: "aktif" | "yeni" | "arsiv";
+  turAlt: "aktif" | "gecmis" | "yeni" | "arsiv";
   kasaAlt: "rapor" | "hareketler" | "islem-ekle";
   umreciMod: "liste" | "kayit-al";
   ayarlarAlt: "menu" | "gorunum" | "operasyon" | "veri-bulut" | "kilavuz";
@@ -192,7 +196,9 @@ export default function UmreYonetimApp() {
   >("menu");
 
   const [seciliTurDetayId, setSeciliTurDetayId] = useState<number | null>(null);
-  const [turAltSekme, setTurAltSekme] = useState<"aktif" | "yeni" | "arsiv">("aktif");
+  const [turAltSekme, setTurAltSekme] = useState<
+    "aktif" | "gecmis" | "yeni" | "arsiv"
+  >("aktif");
   const [kasaAltSekme, setKasaAltSekme] = useState<"rapor" | "hareketler" | "islem-ekle">(
     "rapor"
   );
@@ -1764,8 +1770,12 @@ export default function UmreYonetimApp() {
     setTimeout(() => setYedekMesaji(""), 4000);
   };
 
-  const toplamKontenjan = turlar.reduce((acc, t) => acc + t.kontenjan, 0);
-  const eksikEvrakListesi = umreciler.filter(
+  const aktifTurlar = turlar.filter((t) => !turGecmisMi(t));
+  const aktifTurIdSet = new Set(aktifTurlar.map((t) => t.id));
+  const aktifUmreciler = umreciler.filter((u) => aktifTurIdSet.has(u.turId));
+
+  const toplamKontenjan = aktifTurlar.reduce((acc, t) => acc + t.kontenjan, 0);
+  const eksikEvrakListesi = aktifUmreciler.filter(
     (u) => !u.pasaportTeslim || u.vizeDurumu !== "Onaylandı"
   );
   const eksikEvrakSayisi = eksikEvrakListesi.length;
@@ -1779,10 +1789,10 @@ export default function UmreYonetimApp() {
       : 0;
 
   const yaklasanTurBilgisi = (() => {
-    if (turlar.length === 0) return null;
+    if (aktifTurlar.length === 0) return null;
     const bugun = new Date();
     bugun.setHours(0, 0, 0, 0);
-    const sirali = [...turlar].sort(
+    const sirali = [...aktifTurlar].sort(
       (a, b) =>
         new Date(a.baslangicTarihi).getTime() - new Date(b.baslangicTarihi).getTime()
     );
@@ -3544,7 +3554,7 @@ export default function UmreYonetimApp() {
                     >
                       <Plane className="w-6 h-6 text-[var(--ns-accent-text,#9E7538)] transition-transform duration-200 group-hover:scale-110" />
                       <p className="text-lg font-bold text-stone-800">
-                        {turlar.length} Aktif Tur
+                        {aktifTurlar.length} Aktif Tur
                       </p>
                       <p className="text-xs text-stone-500">Kafile ve odalama yönetimi →</p>
                     </button>
@@ -3556,7 +3566,7 @@ export default function UmreYonetimApp() {
                     >
                       <Users className="w-6 h-6 text-[var(--ns-accent-text,#9E7538)] transition-transform duration-200 group-hover:scale-110" />
                       <p className="text-lg font-bold text-stone-800">
-                        {umreciler.length} Yolcu
+                        {aktifUmreciler.length} Yolcu
                       </p>
                       <p className="text-xs text-stone-500">Pasaport ve kayıt listesi →</p>
                     </button>
