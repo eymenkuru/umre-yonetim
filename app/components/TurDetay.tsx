@@ -5,7 +5,6 @@ import {
   Users,
   BedDouble,
   Plane,
-  UserPlus,
   Calendar,
   Phone,
   CheckCircle2,
@@ -13,29 +12,29 @@ import {
   Clock,
   DollarSign,
   Trash2,
-  Sparkles,
   Award,
   Wallet,
   Lock,
   Unlock,
   Shuffle,
   Check,
+  AlertTriangle,
 } from "lucide-react";
 import { TurPaketi, Umreci } from "./TurHesaplayici";
-import PasaportTarayici from "./PasaportTarayici";
 import OzelSecici from "./OzelSecici";
 
 interface Props {
   tur: TurPaketi;
-  turlar: TurPaketi[];
+  turlar?: TurPaketi[];
   umreciler: Umreci[];
   onGeriDon: () => void;
-  onUmreciEkle: (yeni: Umreci) => void;
-  onTopluUmreciEkle: (
+  onTurSil?: (turId: number) => void;
+  onUmreciEkle?: (yeni: Umreci) => void;
+  onTopluUmreciEkle?: (
     yeniler: Umreci[],
     guncellenecekler: { id: number; pasaportNo: string; tcNo: string }[]
   ) => void;
-  onUmreciGuncelle: (guncel: Umreci) => void;
+  onUmreciGuncelle?: (guncel: Umreci) => void;
   onTopluPnrAta: (turId: number, pnrKodu: string) => void;
   onOdemeEkle: (umreciId: number, tutarUsd: number) => void;
   onUmreciSil: (id: number) => void;
@@ -51,11 +50,8 @@ interface OdaKarti {
 
 export default function TurDetay({
   tur,
-  turlar,
   umreciler,
-  onUmreciEkle,
-  onTopluUmreciEkle,
-  onUmreciGuncelle,
+  onTurSil,
   onTopluPnrAta,
   onOdemeEkle,
   onUmreciSil,
@@ -63,11 +59,12 @@ export default function TurDetay({
   onVizeDegistir,
 }: Props) {
   const [altSekme, setAltSekme] = useState<
-    "kayit" | "odalar" | "ucus" | "hoca-prim" | "ekle"
+    "kayit" | "odalar" | "ucus" | "hoca-prim"
   >("kayit");
   const [odaFilterTip, setOdaFilterTip] = useState<
     "Tümü" | "2 Kişilik" | "3 Kişilik" | "4 Kişilik"
   >("Tümü");
+  const [silmeOnayiAcik, setSilmeOnayiAcik] = useState<boolean>(false);
 
   const [manuelOdalar, setManuelOdalar] = useState<OdaKarti[] | null>(null);
   const [kilitliOdalar, setKilitliOdalar] = useState<Record<number, boolean>>({});
@@ -80,16 +77,7 @@ export default function TurDetay({
   const [suruklenenUmreciId, setSuruklenenUmreciId] = useState<number | null>(null);
   const [hedefOdaNo, setHedefOdaNo] = useState<number | null>(null);
 
-  const [adSoyad, setAdSoyad] = useState("");
-  const [tcNo, setTcNo] = useState("");
-  const [telefon, setTelefon] = useState("");
-  const [odaTipi, setOdaTipi] = useState<"2 Kişilik" | "3 Kişilik" | "4 Kişilik">(
-    "2 Kişilik"
-  );
-  const [pasaportNo, setPasaportNo] = useState("");
-  const [pnrKodu, setPnrKodu] = useState("");
   const [topluPnr, setTopluPnr] = useState("");
-  const [detayKayitBildirimi, setDetayKayitBildirimi] = useState<string>("");
 
   const [odemeGirilenId, setOdemeGirilenId] = useState<number | null>(null);
   const [girilenOdemeTutari, setGirilenOdemeTutari] = useState<string>("");
@@ -105,46 +93,8 @@ export default function TurDetay({
   const toplamTahsilat = turYolculari.reduce((acc, u) => acc + u.odenenTutar, 0);
   const dolulukOrani = Math.min(
     100,
-    Math.round((turYolculari.length / tur.kontenjan) * 100)
+    Math.round((turYolculari.length / Math.max(1, tur.kontenjan)) * 100)
   );
-
-  const hizliEkle = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!adSoyad.trim()) return;
-
-    const fiyat =
-      odaTipi === "2 Kişilik"
-        ? tur.fiyat2Li
-        : odaTipi === "3 Kişilik"
-        ? tur.fiyat3Lu
-        : tur.fiyat4Lu;
-
-    const eklenenIsim = adSoyad.toLocaleUpperCase("tr-TR");
-
-    onUmreciEkle({
-      id: Date.now(),
-      adSoyad: eklenenIsim,
-      tcNo,
-      telefon,
-      turId: tur.id,
-      odaTipi,
-      pasaportNo: pasaportNo.toUpperCase(),
-      pasaportTeslim: pasaportNo.trim().length > 0,
-      vizeDurumu: "Başvurulmadı",
-      pnrKodu: pnrKodu.toUpperCase(),
-      toplamTutar: fiyat,
-      odenenTutar: 0,
-    });
-
-    setAdSoyad("");
-    setTcNo("");
-    setTelefon("");
-    setPasaportNo("");
-    setPnrKodu("");
-    setAltSekme("kayit");
-    setDetayKayitBildirimi(`${eklenenIsim} kafileye kaydedildi ✓`);
-    setTimeout(() => setDetayKayitBildirimi(""), 4000);
-  };
 
   const odemeOnayla = (id: number) => {
     const miktar = Number(girilenOdemeTutari);
@@ -448,28 +398,32 @@ export default function TurDetay({
 
   return (
     <div className="space-y-6">
-      {detayKayitBildirimi && (
-        <div className="flex justify-end">
-          <div className="inline-flex items-center gap-2.5 bg-[#141416] text-emerald-300 border-2 border-emerald-500 px-4 py-3 rounded-2xl shadow-lg text-xs sm:text-sm font-bold animate-ns-pop">
-            <CheckCircle2 className="w-5 h-5 text-emerald-400 shrink-0" />
-            <span>{detayKayitBildirimi}</span>
-          </div>
-        </div>
-      )}
-
-      {/* ÜST TUR ÖZET KARTI (İÇERİDEKİ ESKİ GERİ BUTONU KALDIRILDI; ÜST BARDAKİ EVRENSEL GERİ OKU KULLANILIR) */}
-      <div className="bg-[#141416] text-white p-6 rounded-2xl border border-zinc-800 shadow-sm space-y-4">
+      {/* ÜST TUR ÖZET KARTI */}
+      <div className="bg-[#141416] text-white p-5 sm:p-6 rounded-2xl border border-zinc-800 shadow-sm space-y-4">
         <div className="flex flex-wrap justify-between items-start gap-4">
-          <div>
-            <span className="inline-block px-2.5 py-0.5 rounded-md bg-zinc-800 text-[#DFB468] text-[11px] font-bold tracking-wider uppercase mb-1.5">
-              Aktif Kafile Detayı
-            </span>
+          <div className="space-y-1.5 min-w-0 flex-1">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="inline-block px-2.5 py-0.5 rounded-md bg-zinc-800 text-[var(--ns-accent,#DFB468)] text-[11px] font-bold tracking-wider uppercase">
+                Aktif Kafile Detayı
+              </span>
+              {onTurSil && (
+                <button
+                  type="button"
+                  onClick={() => setSilmeOnayiAcik((prev) => !prev)}
+                  className="touch-manipulation inline-flex items-center gap-1 px-2.5 py-0.5 rounded-md bg-white/[0.06] hover:bg-red-500/20 text-stone-400 hover:text-red-300 border border-white/10 hover:border-red-500/40 text-[11px] font-semibold transition"
+                >
+                  <Trash2 className="w-3 h-3" />
+                  <span>Turu Sil</span>
+                </button>
+              )}
+            </div>
+
             <h2 className="text-xl md:text-2xl font-bold text-white uppercase">
               {tur.ad.toLocaleUpperCase("tr-TR")}
             </h2>
-            <div className="flex flex-wrap items-center gap-4 text-xs text-stone-400 mt-1.5">
+            <div className="flex flex-wrap items-center gap-4 text-xs text-stone-400 pt-0.5">
               <span className="flex items-center gap-1">
-                <Calendar className="w-3.5 h-3.5 text-[#DFB468]" /> Gidiş:{" "}
+                <Calendar className="w-3.5 h-3.5 text-[var(--ns-accent,#DFB468)]" /> Gidiş:{" "}
                 {tur.baslangicTarihi}
               </span>
               <span>
@@ -485,7 +439,7 @@ export default function TurDetay({
           <div className="grid grid-cols-3 gap-2.5 text-center w-full sm:w-auto">
             <div className="bg-zinc-900/90 border border-zinc-800 px-4 py-2.5 rounded-xl">
               <p className="text-[11px] text-stone-400">Doluluk</p>
-              <p className="text-base font-bold text-[#DFB468]">
+              <p className="text-base font-bold text-[var(--ns-accent,#DFB468)]">
                 {turYolculari.length} / {tur.kontenjan}
               </p>
             </div>
@@ -504,16 +458,48 @@ export default function TurDetay({
           </div>
         </div>
 
+        {/* İKİ AŞAMALI ŞIK SİLME ONAY KUTUSU */}
+        {silmeOnayiAcik && onTurSil && (
+          <div className="p-3.5 rounded-xl bg-zinc-900/95 border border-red-500/40 flex flex-wrap items-center justify-between gap-3 animate-ns-pop">
+            <div className="flex items-center gap-2.5 text-xs">
+              <AlertTriangle className="w-4 h-4 text-red-400 shrink-0" />
+              <span className="text-stone-200">
+                <strong>{tur.ad}</strong> turunu silmek istediğinize emin misiniz?{" "}
+                <span className="text-stone-400">(Silinenler arşivinden geri yüklenebilir)</span>
+              </span>
+            </div>
+            <div className="flex items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={() => setSilmeOnayiAcik(false)}
+                className="touch-manipulation px-3 py-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-stone-300 text-xs font-semibold transition"
+              >
+                Vazgeç
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setSilmeOnayiAcik(false);
+                  onTurSil(tur.id);
+                }}
+                className="touch-manipulation px-3.5 py-1.5 rounded-lg bg-red-600 hover:bg-red-700 text-white text-xs font-bold transition"
+              >
+                Evet, Turu Sil
+              </button>
+            </div>
+          </div>
+        )}
+
         <div className="w-full bg-zinc-800 h-2 rounded-full overflow-hidden">
           <div
-            className="bg-gradient-to-r from-[#DFB468] to-[#C59B52] h-full rounded-full transition-all"
+            className="bg-gradient-to-r from-[var(--ns-accent,#DFB468)] to-[var(--ns-accent-dark,#C59B52)] h-full rounded-full transition-all"
             style={{ width: `${dolulukOrani}%` }}
           />
         </div>
       </div>
 
       {/* ALT SEKMELER */}
-      <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
         {(
           [
             {
@@ -532,7 +518,6 @@ export default function TurDetay({
               ikon: Award,
             },
             { id: "ucus", ad: "Uçuş & PNR", ikon: Plane },
-            { id: "ekle", ad: "+ Pasaport / Yolcu Ekle", ikon: UserPlus },
           ] as const
         ).map((tab) => {
           const Ikon = tab.ikon;
@@ -544,7 +529,7 @@ export default function TurDetay({
               onClick={() => setAltSekme(tab.id)}
               className={`touch-manipulation flex items-center justify-center gap-2 px-3 py-3 rounded-xl text-xs font-semibold border transition ${
                 secili
-                  ? "bg-[#141416] text-[#DFB468] border-[#141416] shadow-xs"
+                  ? "bg-[#141416] text-[var(--ns-accent,#DFB468)] border-[#141416] shadow-xs"
                   : "bg-white text-stone-600 border-stone-200 hover:bg-stone-50"
               }`}
             >
@@ -561,13 +546,6 @@ export default function TurDetay({
             <h3 className="font-bold text-stone-800 text-sm">
               Bu Tura Kayıtlı Yolcular ({turYolculari.length})
             </h3>
-            <button
-              type="button"
-              onClick={() => setAltSekme("ekle")}
-              className="touch-manipulation text-xs font-bold text-[#9E7538] hover:underline"
-            >
-              + Yeni Yolcu Ekle
-            </button>
           </div>
 
           <div className="overflow-x-auto">
@@ -598,7 +576,7 @@ export default function TurDetay({
                           <div className="font-bold text-stone-800 flex items-center gap-1.5 flex-wrap">
                             <span>{u.adSoyad}</span>
                             {u.hocaMi && (
-                              <span className="px-1.5 py-0.5 rounded bg-[#141416] text-[#DFB468] text-[10px]">
+                              <span className="px-1.5 py-0.5 rounded bg-[#141416] text-[var(--ns-accent,#DFB468)] text-[10px]">
                                 Hoca
                               </span>
                             )}
@@ -614,8 +592,8 @@ export default function TurDetay({
                             </span>
                             {u.tcNo && <span>• TC: {u.tcNo}</span>}
                             {u.referansHoca && (
-                              <span className="text-[#9E7538] font-semibold">
-                                • Ref: {u.referansHoca}
+                              <span className="text-[var(--ns-accent-text,#9E7538)] font-semibold">
+                                - Ref: {u.referansHoca}
                               </span>
                             )}
                           </div>
@@ -653,7 +631,7 @@ export default function TurDetay({
                             onClick={() => onVizeDegistir(u.id)}
                             className={`touch-manipulation flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold border ${
                               u.vizeDurumu === "Onaylandı"
-                                ? "bg-[#141416] text-[#DFB468] border-[#141416]"
+                                ? "bg-[#141416] text-[var(--ns-accent,#DFB468)] border-[#141416]"
                                 : u.vizeDurumu === "Bekliyor"
                                 ? "bg-amber-50 text-amber-800 border-amber-200"
                                 : "bg-stone-100 text-stone-600 border-stone-200"
@@ -689,13 +667,13 @@ export default function TurDetay({
                                 onKeyDown={(e) => {
                                   if (e.key === "Enter") odemeOnayla(u.id);
                                 }}
-                                className="w-20 border border-[#DFB468] rounded-lg px-2 py-1 text-xs font-bold"
+                                className="w-20 border border-[var(--ns-accent,#DFB468)] rounded-lg px-2 py-1 text-xs font-bold"
                                 autoFocus
                               />
                               <button
                                 type="button"
                                 onClick={() => odemeOnayla(u.id)}
-                                className="bg-[#141416] text-[#DFB468] px-2 py-1 rounded-lg text-xs font-bold"
+                                className="bg-[#141416] text-[var(--ns-accent,#DFB468)] px-2 py-1 rounded-lg text-xs font-bold"
                               >
                                 OK
                               </button>
@@ -722,7 +700,7 @@ export default function TurDetay({
                                   setOdemeGirilenId(u.id);
                                   setGirilenOdemeTutari(kalan > 0 ? String(kalan) : "");
                                 }}
-                                className="p-1.5 rounded-lg bg-[#141416] text-[#DFB468]"
+                                className="p-1.5 rounded-lg bg-[#141416] text-[var(--ns-accent,#DFB468)]"
                               >
                                 <DollarSign className="w-3.5 h-3.5" />
                               </button>
@@ -767,12 +745,12 @@ export default function TurDetay({
                 onClick={otomatikKaristirVeYerlestir}
                 className="touch-manipulation inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-stone-100 hover:bg-stone-200 text-stone-800 text-xs font-bold transition"
               >
-                <Shuffle className="w-3.5 h-3.5 text-[#9E7538]" /> Otomatik Dağıt
+                <Shuffle className="w-3.5 h-3.5 text-[var(--ns-accent-text,#9E7538)]" /> Otomatik Dağıt
               </button>
               <button
                 type="button"
                 onClick={() => bosYeniOdaAc("2 Kişilik")}
-                className="touch-manipulation px-3 py-1.5 rounded-xl bg-[#141416] text-[#DFB468] text-xs font-bold"
+                className="touch-manipulation px-3 py-1.5 rounded-xl bg-[#141416] text-[var(--ns-accent,#DFB468)] text-xs font-bold"
               >
                 + Yeni Oda Aç
               </button>
@@ -784,7 +762,7 @@ export default function TurDetay({
                     onClick={() => setOdaFilterTip(tip)}
                     className={`touch-manipulation px-3 py-1.5 rounded-xl text-xs font-semibold border transition ${
                       odaFilterTip === tip
-                        ? "bg-[#141416] text-[#DFB468] border-[#141416]"
+                        ? "bg-[#141416] text-[var(--ns-accent,#DFB468)] border-[#141416]"
                         : "bg-stone-50 text-stone-600 border-stone-200 hover:bg-stone-100"
                     }`}
                   >
@@ -796,8 +774,8 @@ export default function TurDetay({
           </div>
 
           {Object.values(seciliOdaUyeler).some(Boolean) && (
-            <div className="bg-[#141416] text-white p-3.5 rounded-2xl border border-[#DFB468] flex flex-wrap items-center justify-between gap-2 animate-ns-pop">
-              <span className="text-xs font-bold text-[#DFB468]">
+            <div className="bg-[#141416] text-white p-3.5 rounded-2xl border border-[var(--ns-accent,#DFB468)] flex flex-wrap items-center justify-between gap-2 animate-ns-pop">
+              <span className="text-xs font-bold text-[var(--ns-accent,#DFB468)]">
                 {Object.values(seciliOdaUyeler).filter(Boolean).length} yolcu seçildi — Tek
                 odada birleştir ve kilitle:
               </span>
@@ -807,7 +785,7 @@ export default function TurDetay({
                     key={t}
                     type="button"
                     onClick={() => seciliUyeleriYeniOdayaTasi(t)}
-                    className="touch-manipulation px-3 py-1.5 rounded-xl bg-[#DFB468] text-[#111113] text-xs font-bold"
+                    className="touch-manipulation px-3 py-1.5 rounded-xl bg-[var(--ns-accent,#DFB468)] text-[var(--ns-accent-fg,#111113)] text-xs font-bold"
                   >
                     {t} Odaya Al
                   </button>
@@ -856,7 +834,7 @@ export default function TurDetay({
                     }}
                     className={`p-4 rounded-2xl border transition-all space-y-3 ${
                       uzerinde
-                        ? "bg-[#FBF6EC] border-[#DFB468] ring-2 ring-[#DFB468]/40"
+                        ? "bg-[var(--ns-accent-soft,rgba(223,180,104,0.16))] border-[var(--ns-accent,#DFB468)] ring-2 ring-[var(--ns-accent,#DFB468)]/40"
                         : kilitli
                         ? "bg-stone-50 border-[#141416]"
                         : "bg-stone-50 border-stone-200/90"
@@ -878,7 +856,7 @@ export default function TurDetay({
                           title={kilitli ? "Oda Kilidini Aç" : "Odayı Sabitle / Kilitle"}
                           className={`p-1 rounded-lg transition ${
                             kilitli
-                              ? "bg-[#141416] text-[#DFB468]"
+                              ? "bg-[#141416] text-[var(--ns-accent,#DFB468)]"
                               : "text-stone-400 hover:text-stone-700"
                           }`}
                         >
@@ -892,7 +870,7 @@ export default function TurDetay({
                       <span
                         className={`text-[11px] font-bold px-2 py-0.5 rounded-md ${
                           bosYatak === 0
-                            ? "bg-[#141416] text-[#DFB468]"
+                            ? "bg-[#141416] text-[var(--ns-accent,#DFB468)]"
                             : "bg-amber-100 text-amber-800"
                         }`}
                       >
@@ -918,7 +896,7 @@ export default function TurDetay({
                             className={`flex items-center justify-between gap-2 px-3 py-2 rounded-xl border text-xs cursor-grab active:cursor-grabbing transition ${
                               secili
                                 ? "bg-[#141416] text-white border-[#141416]"
-                                : "bg-white border-stone-200/70 hover:border-[#DFB468]"
+                                : "bg-white border-stone-200/70 hover:border-[var(--ns-accent,#DFB468)]"
                             }`}
                           >
                             <div className="flex items-center gap-2 min-w-0">
@@ -932,7 +910,7 @@ export default function TurDetay({
                                 }
                                 className={`w-4 h-4 rounded border flex items-center justify-center shrink-0 ${
                                   secili
-                                    ? "bg-[#DFB468] border-[#DFB468] text-[#111113]"
+                                    ? "bg-[var(--ns-accent,#DFB468)] border-[var(--ns-accent,#DFB468)] text-[var(--ns-accent-fg,#111113)]"
                                     : "border-stone-300"
                                 }`}
                               >
@@ -944,7 +922,7 @@ export default function TurDetay({
                             </div>
                             <span
                               className={`text-[10px] shrink-0 ${
-                                secili ? "text-[#DFB468]" : "text-stone-400"
+                                secili ? "text-[var(--ns-accent,#DFB468)]" : "text-stone-400"
                               }`}
                             >
                               {uye.odaTipi}
@@ -960,7 +938,7 @@ export default function TurDetay({
                             setSecilenYolcuId("");
                             setOdaDuzenleModal({ odaNo: oda.odaNo, tip: oda.tip });
                           }}
-                          className="w-full text-left px-3 py-2 rounded-xl border border-dashed border-stone-300 hover:border-[#DFB468] hover:bg-[#FBF6EC] text-xs text-stone-500 hover:text-[#8C662E] font-medium transition"
+                          className="w-full text-left px-3 py-2 rounded-xl border border-dashed border-stone-300 hover:border-[var(--ns-accent,#DFB468)] hover:bg-[var(--ns-accent-soft,rgba(223,180,104,0.16))] text-xs text-stone-500 hover:text-[var(--ns-accent-text,#8C662E)] font-medium transition"
                         >
                           + Boş Yatak (Tıkla veya Yolcu Sürükle)
                         </button>
@@ -1030,7 +1008,7 @@ export default function TurDetay({
                       }
                       setOdaDuzenleModal(null);
                     }}
-                    className="px-4 py-2 rounded-xl bg-[#141416] text-[#DFB468] text-xs font-bold"
+                    className="px-4 py-2 rounded-xl bg-[#141416] text-[var(--ns-accent,#DFB468)] text-xs font-bold"
                   >
                     Odaya Yerleştir
                   </button>
@@ -1053,7 +1031,7 @@ export default function TurDetay({
           <div className="bg-white p-5 md:p-6 rounded-2xl border border-stone-200 shadow-xs flex flex-wrap items-center justify-between gap-4">
             <div>
               <h3 className="font-bold text-stone-800 text-base flex items-center gap-2">
-                <Award className="w-5 h-5 text-[#B88B4A]" /> Kafile Hocaları &amp; Referans
+                <Award className="w-5 h-5 text-[var(--ns-accent-text,#B88B4A)]" /> Kafile Hocaları &amp; Referans
                 Prim Hakedişi
               </h3>
               <p className="text-xs text-stone-500 mt-0.5">
@@ -1078,7 +1056,7 @@ export default function TurDetay({
               <div className="h-9 w-px bg-stone-200" />
               <div>
                 <span className="block text-[11px] text-stone-500">Toplam Prim</span>
-                <span className="text-base font-bold text-[#9E7538]">
+                <span className="text-base font-bold text-[var(--ns-accent-text,#9E7538)]">
                   {toplamDagıtılacakPrim.toLocaleString("tr-TR")} $
                 </span>
               </div>
@@ -1106,7 +1084,7 @@ export default function TurDetay({
                             {hoca.hocaAdi}
                           </h4>
                           {hoca.kendiKayitMi && (
-                            <span className="px-2 py-0.5 rounded-md bg-[#141416] text-[#DFB468] text-[10px] font-bold">
+                            <span className="px-2 py-0.5 rounded-md bg-[#141416] text-[var(--ns-accent,#DFB468)] text-[10px] font-bold">
                               Kafile Hocası
                             </span>
                           )}
@@ -1137,7 +1115,7 @@ export default function TurDetay({
                             <span className="font-semibold text-stone-700 truncate">
                               {idx + 1}. {yolcu.adSoyad} ({yolcu.odaTipi})
                             </span>
-                            <span className="font-bold text-[#9E7538] shrink-0">
+                            <span className="font-bold text-[var(--ns-accent-text,#9E7538)] shrink-0">
                               +{primTutari} $
                             </span>
                           </div>
@@ -1161,7 +1139,7 @@ export default function TurDetay({
                               hoca.yolcular.length
                             )
                           }
-                          className="touch-manipulation inline-flex items-center gap-1.5 bg-[#141416] hover:bg-zinc-800 disabled:opacity-40 text-[#DFB468] px-4 py-2 rounded-xl text-xs font-bold transition"
+                          className="touch-manipulation inline-flex items-center gap-1.5 bg-[#141416] hover:bg-zinc-800 disabled:opacity-40 text-[var(--ns-accent,#DFB468)] px-4 py-2 rounded-xl text-xs font-bold transition"
                         >
                           <Wallet className="w-3.5 h-3.5" /> Primi Kasaya Gider Olarak İşle
                         </button>
@@ -1203,7 +1181,7 @@ export default function TurDetay({
                     setTopluPnr("");
                   }
                 }}
-                className="touch-manipulation bg-[#141416] text-[#DFB468] px-4 py-2 rounded-xl text-xs font-bold"
+                className="touch-manipulation bg-[#141416] text-[var(--ns-accent,#DFB468)] px-4 py-2 rounded-xl text-xs font-bold"
               >
                 Tümüne Ata
               </button>
@@ -1222,139 +1200,12 @@ export default function TurDetay({
                     Pasaport: {u.pasaportNo || "Yok"}
                   </p>
                 </div>
-                <span className="px-2.5 py-1 rounded-lg bg-[#141416] text-[#DFB468] font-mono font-bold">
+                <span className="px-2.5 py-1 rounded-lg bg-[#141416] text-[var(--ns-accent,#DFB468)] font-mono font-bold">
                   {u.pnrKodu || "PNR YOK"}
                 </span>
               </div>
             ))}
           </div>
-        </div>
-      )}
-
-      {altSekme === "ekle" && (
-        <div className="space-y-6">
-          <PasaportTarayici
-            turlar={turlar}
-            umreciler={umreciler}
-            varsayilanTurId={tur.id}
-            onTopluKaydet={(yeniler, guncellenenler) => {
-              onTopluUmreciEkle(yeniler, guncellenenler);
-              const toplam = yeniler.length + guncellenenler.length;
-              setAltSekme("kayit");
-              if (toplam > 0) {
-                setDetayKayitBildirimi(
-                  `${toplam} pasaport kaydı kafileye eklendi ✓`
-                );
-                setTimeout(() => setDetayKayitBildirimi(""), 4000);
-              }
-            }}
-          />
-
-          <form
-            onSubmit={hizliEkle}
-            className="bg-white p-6 rounded-2xl border border-stone-200 shadow-xs space-y-4"
-          >
-            <h3 className="font-bold text-stone-800 text-base flex items-center gap-2">
-              <Sparkles className="w-4 h-4 text-[#B88B4A]" /> Tekli Manuel Yolcu Kaydı
-            </h3>
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-sm">
-              <div>
-                <label className="block text-xs font-semibold text-stone-600 mb-1">
-                  Ad Soyad *
-                </label>
-                <input
-                  type="text"
-                  placeholder="MEHMET DEMİR"
-                  value={adSoyad}
-                  onChange={(e) => setAdSoyad(e.target.value)}
-                  className="w-full border border-stone-300 rounded-xl p-2.5 uppercase font-semibold"
-                  required
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-semibold text-stone-600 mb-1">
-                  T.C. Kimlik No
-                </label>
-                <input
-                  type="text"
-                  maxLength={11}
-                  placeholder="12345678901"
-                  value={tcNo}
-                  onChange={(e) => setTcNo(e.target.value)}
-                  className="w-full border border-stone-300 rounded-xl p-2.5 font-mono"
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-semibold text-stone-600 mb-1">
-                  Telefon
-                </label>
-                <input
-                  type="text"
-                  placeholder="0555 000 00 00"
-                  value={telefon}
-                  onChange={(e) => setTelefon(e.target.value)}
-                  className="w-full border border-stone-300 rounded-xl p-2.5"
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-semibold text-stone-600 mb-1">
-                  Oda Tipi
-                </label>
-                <OzelSecici
-                  secenekler={[
-                    {
-                      value: "2 Kişilik",
-                      label: `2 Kişilik (${tur.fiyat2Li}$)`,
-                    },
-                    {
-                      value: "3 Kişilik",
-                      label: `3 Kişilik (${tur.fiyat3Lu}$)`,
-                    },
-                    {
-                      value: "4 Kişilik",
-                      label: `4 Kişilik (${tur.fiyat4Lu}$)`,
-                    },
-                  ]}
-                  seciliDeger={odaTipi}
-                  onDegistir={(val) =>
-                    setOdaTipi(val as "2 Kişilik" | "3 Kişilik" | "4 Kişilik")
-                  }
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-semibold text-stone-600 mb-1">
-                  Pasaport No
-                </label>
-                <input
-                  type="text"
-                  placeholder="U12345678"
-                  value={pasaportNo}
-                  onChange={(e) => setPasaportNo(e.target.value)}
-                  className="w-full border border-stone-300 rounded-xl p-2.5 font-mono uppercase"
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-semibold text-stone-600 mb-1">
-                  Uçuş PNR
-                </label>
-                <input
-                  type="text"
-                  placeholder="TK892A"
-                  value={pnrKodu}
-                  onChange={(e) => setPnrKodu(e.target.value)}
-                  className="w-full border border-stone-300 rounded-xl p-2.5 font-mono uppercase"
-                />
-              </div>
-            </div>
-            <div className="flex justify-end pt-2">
-              <button
-                type="submit"
-                className="touch-manipulation bg-gradient-to-r from-[#DFB468] to-[#C59B52] text-[#111113] font-bold py-2.5 px-6 rounded-xl text-sm shadow-xs"
-              >
-                + Bu Tura Kaydet
-              </button>
-            </div>
-          </form>
         </div>
       )}
     </div>

@@ -57,7 +57,7 @@ import Logo from "./components/Logo";
 const SUPABASE_URL = "https://qujpptzycjoiesrmuhmw.supabase.co";
 const SUPABASE_KEY = "sb_publishable_vHKonYCTIWcLekgvLi-RaA_0QvVtmJw";
 
-const MEVCUT_SURUM = "1.3.0";
+const MEVCUT_SURUM = "1.3.1";
 const SURUM_KONTROL_URL =
   "https://raw.githubusercontent.com/eymenkuru/umre-yonetim/main/public/version.json";
 
@@ -224,10 +224,6 @@ export default function UmreYonetimApp() {
 
   const gecmisYigini = navGecmis.yigin;
   const gecmisIndeks = navGecmis.indeks;
-  const [cikisOnayUyari, setCikisOnayUyari] = useState<boolean>(false);
-  const cikisOnayZamanlayiciRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const cikisOnayAktifRef = useRef<boolean>(false);
-  const tarayiciGeriSenkronRef = useRef<boolean>(false);
 
   const [sekmeHafizasi, setSekmeHafizasi] = useState<{
     turlar: boolean;
@@ -268,6 +264,7 @@ export default function UmreYonetimApp() {
   const pagerDeltaXRef = useRef<number>(0);
   const rafIdRef = useRef<number | null>(null);
 
+  const [temaHazir, setTemaHazir] = useState<boolean>(false);
   const [altBarStili, setAltBarStili] = useState<AltBarStili>("cam-kapsul");
   const [yanPanelModu, setYanPanelModu] = useState<YanPanelModu>("doviz");
   const [koyuTema, setKoyuTema] = useState<boolean>(false);
@@ -294,6 +291,10 @@ export default function UmreYonetimApp() {
 
   const [kayitliPin, setKayitliPin] = useState<string>("");
   const [ekranKilitli, setEkranKilitli] = useState<boolean>(false);
+  const [cikisUyarisiGoster, setCikisUyarisiGoster] = useState<boolean>(false);
+  const sonGeriBasmaZamaniRef = useRef<number>(0);
+  const cikisUyariZamanlayiciRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const geriIsleyiciRef = useRef<() => void>(() => {});
   const [pinGiris, setPinGiris] = useState<string>("");
   const [yeniPinInput, setYeniPinInput] = useState<string>("");
 
@@ -514,17 +515,40 @@ export default function UmreYonetimApp() {
     });
   }, []);
 
-  const geriGit = useCallback(() => {
+  const acikArayuzKapatildiMi = useCallback((): boolean => {
+    if (hizliAramaAcik) {
+      setHizliAramaAcik(false);
+      titresimVer(10);
+      return true;
+    }
+    if (menuAcik) {
+      setMenuAcik(false);
+      titresimVer(10);
+      return true;
+    }
     if (typeof window !== "undefined") {
       const kapatmaOlayi = new CustomEvent("ns:geri-kapat-liste", {
         cancelable: true,
       });
-      const kapatildi = !window.dispatchEvent(kapatmaOlayi);
-      if (kapatildi) {
+      const listeKapandi = !window.dispatchEvent(kapatmaOlayi);
+      if (listeKapandi) {
         titresimVer(10);
-        return;
+        return true;
+      }
+      const acikOverlay = document.querySelector<HTMLElement>(
+        "[data-ns-modal-backdrop='true'], .fixed.inset-0.z-50"
+      );
+      if (acikOverlay) {
+        acikOverlay.click();
+        titresimVer(10);
+        return true;
       }
     }
+    return false;
+  }, [hizliAramaAcik, menuAcik, titresimVer]);
+
+  const geriGit = useCallback(() => {
+    if (acikArayuzKapatildiMi()) return;
 
     setNavGecmis((prev) => {
       if (prev.indeks <= 0) return prev;
@@ -559,102 +583,142 @@ export default function UmreYonetimApp() {
         indeks: yeniIndeks,
       };
     });
-  }, [titresimVer]);
+  }, [acikArayuzKapatildiMi, titresimVer]);
 
-  useEffect(() => {
-    if (typeof window === "undefined") return;
-
-    try {
-      window.history.replaceState({ nsNavIndex: 0 }, "", window.location.href);
-    } catch {
-      // Sessiz gec
-    }
-
-    const handlePopState = (event: PopStateEvent) => {
-      if (tarayiciGeriSenkronRef.current) {
-        tarayiciGeriSenkronRef.current = false;
+  // Her render'da en güncel ekran durumunu ref içine yazar (Stale Closure imkansız hale gelir)
+  geriIsleyiciRef.current = () => {
+    if (!ekranKilitli) {
+      if (acikArayuzKapatildiMi()) {
+        setCikisUyarisiGoster(false);
         return;
       }
 
       if (gecmisIndeks > 0) {
-        cikisOnayAktifRef.current = false;
-        setCikisOnayUyari(false);
+        setCikisUyarisiGoster(false);
         geriGit();
-        try {
-          window.history.pushState({ nsKeepAlive: true }, "", window.location.href);
-        } catch {
-          // Sessiz gec
-        }
         return;
       }
 
-      if (!cikisOnayAktifRef.current) {
-        cikisOnayAktifRef.current = true;
-        setCikisOnayUyari(true);
-        titresimVer(18);
-
-        try {
-          window.history.pushState({ nsNavIndex: 0 }, "", window.location.href);
-        } catch {
-          // Sessiz gec
-        }
-
-        if (cikisOnayZamanlayiciRef.current) {
-          clearTimeout(cikisOnayZamanlayiciRef.current);
-        }
-        cikisOnayZamanlayiciRef.current = setTimeout(() => {
-          cikisOnayAktifRef.current = false;
-          setCikisOnayUyari(false);
-        }, 2200);
-      } else {
-        cikisOnayAktifRef.current = false;
-        setCikisOnayUyari(false);
-        if (cikisOnayZamanlayiciRef.current) {
-          clearTimeout(cikisOnayZamanlayiciRef.current);
-        }
-        tarayiciGeriSenkronRef.current = true;
-        window.removeEventListener("popstate", handlePopState);
-        if (window.history.length > 2) {
-          window.history.go(-2);
-        } else {
-          window.history.back();
-          setTimeout(() => {
-            try {
-              window.close();
-            } catch {
-              // Sessiz gec
-            }
-          }, 120);
-        }
+      if (aktifSekme === "turlar" && seciliTurDetayId !== null) {
+        setCikisUyarisiGoster(false);
+        navigasyonKaydet({ turDetayId: null });
+        titresimVer(10);
+        return;
       }
-    };
 
-    window.addEventListener("popstate", handlePopState);
-    return () => {
-      window.removeEventListener("popstate", handlePopState);
-      if (cikisOnayZamanlayiciRef.current) {
-        clearTimeout(cikisOnayZamanlayiciRef.current);
+      if (aktifSekme === "ayarlar" && ayarlarAltSekme !== "menu") {
+        setCikisUyarisiGoster(false);
+        navigasyonKaydet({ ayarlarAlt: "menu" });
+        titresimVer(10);
+        return;
       }
-    };
-  }, [gecmisIndeks, geriGit, titresimVer]);
 
-  useEffect(() => {
-    if (typeof window === "undefined") return;
-    if (gecmisIndeks > 0) {
-      try {
-        const mevcutState = window.history.state;
-        if (!mevcutState || mevcutState.nsNavIndex !== gecmisIndeks) {
-          window.history.pushState(
-            { nsNavIndex: gecmisIndeks },
-            "",
-            window.location.href
-          );
-        }
-      } catch {
-        // Sessiz gec
+      if (aktifSekme === "umreciler" && (umreciEksikFiltresi || umreciAnaMod !== "liste")) {
+        setCikisUyarisiGoster(false);
+        navigasyonKaydet({ umreciMod: "liste", eksikFiltre: false });
+        titresimVer(10);
+        return;
+      }
+
+      if (aktifSekme !== acilisSekmesi && aktifSekme !== "genel-bakis") {
+        setCikisUyarisiGoster(false);
+        navigasyonKaydet({
+          sekme: acilisSekmesi || "genel-bakis",
+          turDetayId: null,
+          ayarlarAlt: "menu",
+          umreciMod: "liste",
+          eksikFiltre: false,
+        });
+        titresimVer(10);
+        return;
       }
     }
-  }, [gecmisIndeks]);
+
+    const simdi = Date.now();
+    if (simdi - sonGeriBasmaZamaniRef.current < 2000) {
+      if (cikisUyariZamanlayiciRef.current) {
+        clearTimeout(cikisUyariZamanlayiciRef.current);
+      }
+      setCikisUyarisiGoster(false);
+
+      import("@capacitor/app")
+        .then(({ App }) => {
+          App.exitApp();
+        })
+        .catch(() => {
+          if (typeof window !== "undefined") window.close();
+        });
+      return;
+    }
+
+    sonGeriBasmaZamaniRef.current = simdi;
+    setCikisUyarisiGoster(true);
+    titresimVer(15);
+
+    if (cikisUyariZamanlayiciRef.current) {
+      clearTimeout(cikisUyariZamanlayiciRef.current);
+    }
+    cikisUyariZamanlayiciRef.current = setTimeout(() => {
+      setCikisUyarisiGoster(false);
+    }, 2000);
+  };
+
+  useEffect(() => {
+    let iptalEdildi = false;
+    let capacitorListenerTemizle: (() => Promise<void>) | null = null;
+    let webPopstateTemizle: (() => void) | null = null;
+
+    const geriDinleyiciKur = async () => {
+      try {
+        const [{ Capacitor }, { App }] = await Promise.all([
+          import("@capacitor/core"),
+          import("@capacitor/app"),
+        ]);
+
+        if (iptalEdildi) return;
+
+        if (Capacitor.isNativePlatform()) {
+          const handle = await App.addListener("backButton", () => {
+            geriIsleyiciRef.current();
+          });
+
+          if (iptalEdildi) {
+            await handle.remove();
+          } else {
+            capacitorListenerTemizle = () => handle.remove();
+          }
+          return;
+        }
+      } catch {
+        // Web tarayıcı ortamına düşer
+      }
+
+      if (!iptalEdildi && typeof window !== "undefined") {
+        window.history.pushState({ nsRoot: true }, "", window.location.href);
+        const onPopState = () => {
+          window.history.pushState({ nsRoot: true }, "", window.location.href);
+          geriIsleyiciRef.current();
+        };
+        window.addEventListener("popstate", onPopState);
+        webPopstateTemizle = () => window.removeEventListener("popstate", onPopState);
+      }
+    };
+
+    geriDinleyiciKur();
+
+    return () => {
+      iptalEdildi = true;
+      if (capacitorListenerTemizle) {
+        capacitorListenerTemizle().catch(() => {});
+      }
+      if (webPopstateTemizle) {
+        webPopstateTemizle();
+      }
+      if (cikisUyariZamanlayiciRef.current) {
+        clearTimeout(cikisUyariZamanlayiciRef.current);
+      }
+    };
+  }, []);
 
   useEffect(() => {
     if (typeof window !== "undefined") {
@@ -789,6 +853,8 @@ export default function UmreYonetimApp() {
         setKayitliPin(pin);
         setEkranKilitli(true);
       }
+
+      setTemaHazir(true);
     }
   }, []);
 
@@ -1300,6 +1366,46 @@ export default function UmreYonetimApp() {
     yatayKaydirmaKilitRef.current = null;
   };
 
+  const handleFormEnterGecis = (e: React.KeyboardEvent<HTMLDivElement>) => {
+    if (e.key !== "Enter" || e.defaultPrevented) return;
+    const hedef = e.target as HTMLElement;
+    if (!hedef || hedef.tagName !== "INPUT") return;
+
+    const inputEl = hedef as HTMLInputElement;
+    if (
+      inputEl.type === "submit" ||
+      inputEl.type === "button" ||
+      inputEl.type === "checkbox" ||
+      inputEl.type === "radio" ||
+      inputEl.type === "file"
+    ) {
+      return;
+    }
+
+    const form = inputEl.closest("form");
+    if (!form) return;
+
+    const kutular = Array.from(
+      form.querySelectorAll<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>(
+        "input:not([type='hidden']):not([type='checkbox']):not([type='radio']):not([type='file']):not([type='submit']):not([type='button']):not(:disabled), select:not(:disabled), textarea:not(:disabled)"
+      )
+    ).filter((el) => el.offsetParent !== null);
+
+    const suAnkiIndeks = kutular.indexOf(inputEl);
+    if (suAnkiIndeks > -1 && suAnkiIndeks < kutular.length - 1) {
+      e.preventDefault();
+      const sonraki = kutular[suAnkiIndeks + 1];
+      sonraki.focus();
+      if ("select" in sonraki && typeof sonraki.select === "function") {
+        try {
+          sonraki.select();
+        } catch {
+          // Date gibi inputlarda select desteklenmez, sessiz geç
+        }
+      }
+    }
+  };
+
   const handleTurKaydet = (paket: TurPaketi, duzenlemeMi: boolean) => {
     if (duzenlemeMi) {
       setTurlar(turlar.map((t) => (t.id === paket.id ? paket : t)));
@@ -1513,12 +1619,23 @@ export default function UmreYonetimApp() {
     const yeni = !koyuTema;
     setKoyuTema(yeni);
     localStorage.setItem("nurusiyah_koyu_tema", String(yeni));
+    if (typeof document !== "undefined") {
+      document.documentElement.classList.toggle("ns-dark", yeni);
+    }
   };
 
   const vurguRengiDegistir = (renk: VurguRengi) => {
     titresimVer(10);
     setVurguRengi(renk);
     localStorage.setItem("nurusiyah_vurgu_rengi", renk);
+    if (typeof document !== "undefined") {
+      const root = document.documentElement;
+      root.className = root.className
+        .split(" ")
+        .filter((c) => !c.startsWith("ns-accent-"))
+        .concat(`ns-accent-${renk}`)
+        .join(" ");
+    }
   };
 
   const yaziBoyutuDegistir = (boyut: YaziBoyutuSecenegi) => {
@@ -2041,6 +2158,7 @@ export default function UmreYonetimApp() {
 
   return (
     <div
+      onKeyDown={handleFormEnterGecis}
       onTouchStart={handleTouchStart}
       onTouchMove={handleTouchMove}
       onTouchEnd={handleTouchEnd}
@@ -2059,8 +2177,8 @@ export default function UmreYonetimApp() {
           }`}
         >
           <div
-            style={{ color: koyuArkaPlanLogoRengi }}
-            className="relative flex flex-col items-center justify-center transition-colors duration-300"
+            style={{ color: "var(--ns-accent, #DFB468)" }}
+            className="relative flex flex-col items-center justify-center animate-ns-splash"
           >
             <Logo className="w-72 h-48 sm:w-80 sm:h-52 md:w-96 md:h-64 relative z-10" />
           </div>
@@ -2220,10 +2338,13 @@ export default function UmreYonetimApp() {
           <span>{yedekMesaji}</span>
         </div>
       )}
-      {cikisOnayUyari && (
-        <div className="fixed bottom-24 inset-x-0 z-[80] flex justify-center px-4 pointer-events-none">
-          <div className="pointer-events-auto bg-[#141416] text-[var(--ns-accent,#DFB468)] border border-[var(--ns-accent,#DFB468)]/70 px-4 py-2.5 rounded-2xl shadow-2xl text-xs sm:text-sm font-bold animate-ns-pop">
-            Çıkmak için bir daha geri basın
+      {cikisUyarisiGoster && (
+        <div
+          style={{ bottom: "calc(env(safe-area-inset-bottom, 0px) + 5.25rem)" }}
+          className="fixed left-1/2 -translate-x-1/2 z-[110] pointer-events-none px-4 w-full max-w-xs flex justify-center animate-ns-toast"
+        >
+          <div className="bg-[#141416] text-white border border-[var(--ns-accent,#DFB468)]/60 px-4 py-2.5 rounded-2xl shadow-2xl text-xs font-semibold tracking-wide text-center whitespace-nowrap">
+            Çıkmak için geri tuşuna tekrar basın
           </div>
         </div>
       )}
@@ -2743,7 +2864,7 @@ export default function UmreYonetimApp() {
             className="h-full shrink-0 overflow-y-auto overscroll-contain px-3 md:px-6 lg:px-8 border-r border-stone-200/40 pb-32"
           >
             <div className="max-w-7xl mx-auto w-full space-y-5 pt-1">
-              {genelBakisStili === "vitrin" && (
+{genelBakisStili === "vitrin" && (
                 <div className="space-y-5 animate-ns-enter">
                   {/* 1. BÖLÜM: HIZLI AKSİYON KARTLARI */}
                   <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
@@ -2756,16 +2877,14 @@ export default function UmreYonetimApp() {
                           umreciMod: "kayit-al",
                         })
                       }
-                      className="touch-manipulation flex items-center gap-3 p-4 rounded-2xl bg-[#141416] text-white border border-zinc-800 hover:border-[var(--ns-accent,#DFB468)] shadow-xs text-left transition-all group"
+                      className="touch-manipulation flex items-center gap-3.5 p-4 rounded-2xl bg-white border border-stone-200/90 hover:border-[var(--ns-accent,#DFB468)] hover:-translate-y-0.5 hover:shadow-md shadow-xs text-left transition-all duration-200 group"
                     >
-                      <div className="w-10 h-10 rounded-xl bg-[var(--ns-accent,#DFB468)] text-[var(--ns-accent-fg,#111113)] flex items-center justify-center shrink-0 transition-transform group-hover:scale-105">
-                        <UserPlus className="w-4 h-4" />
-                      </div>
+                      <UserPlus className="w-5 h-5 text-[var(--ns-accent-text,#9E7538)] shrink-0 transition-transform duration-200 group-hover:scale-110" />
                       <div className="min-w-0">
-                        <p className="text-xs sm:text-sm font-bold text-white truncate">
+                        <p className="text-xs sm:text-sm font-bold text-stone-800 truncate">
                           + Yolcu Kaydı
                         </p>
-                        <p className="text-[11px] text-stone-400 truncate mt-0.5">
+                        <p className="text-[11px] text-stone-500 truncate mt-0.5">
                           Pasaport OCR veya manuel
                         </p>
                       </div>
@@ -2776,11 +2895,9 @@ export default function UmreYonetimApp() {
                       onClick={() =>
                         navigasyonKaydet({ sekme: "turlar", turDetayId: null, turAlt: "yeni" })
                       }
-                      className="touch-manipulation flex items-center gap-3 p-4 rounded-2xl bg-white border border-stone-200/90 hover:border-[var(--ns-accent,#DFB468)] shadow-xs text-left transition-all group"
+                      className="touch-manipulation flex items-center gap-3.5 p-4 rounded-2xl bg-white border border-stone-200/90 hover:border-[var(--ns-accent,#DFB468)] hover:-translate-y-0.5 hover:shadow-md shadow-xs text-left transition-all duration-200 group"
                     >
-                      <div className="w-10 h-10 rounded-xl bg-stone-100 text-[var(--ns-accent-text,#9E7538)] flex items-center justify-center shrink-0 transition-transform group-hover:scale-105">
-                        <Plane className="w-4 h-4" />
-                      </div>
+                      <Plane className="w-5 h-5 text-[var(--ns-accent-text,#9E7538)] shrink-0 transition-transform duration-200 group-hover:scale-110" />
                       <div className="min-w-0">
                         <p className="text-xs sm:text-sm font-bold text-stone-800 truncate">
                           Yeni Tur Planla
@@ -2800,11 +2917,9 @@ export default function UmreYonetimApp() {
                           kasaAlt: "islem-ekle",
                         })
                       }
-                      className="touch-manipulation flex items-center gap-3 p-4 rounded-2xl bg-white border border-stone-200/90 hover:border-[var(--ns-accent,#DFB468)] shadow-xs text-left transition-all group"
+                      className="touch-manipulation flex items-center gap-3.5 p-4 rounded-2xl bg-white border border-stone-200/90 hover:border-[var(--ns-accent,#DFB468)] hover:-translate-y-0.5 hover:shadow-md shadow-xs text-left transition-all duration-200 group"
                     >
-                      <div className="w-10 h-10 rounded-xl bg-stone-100 text-[var(--ns-accent-text,#9E7538)] flex items-center justify-center shrink-0 transition-transform group-hover:scale-105">
-                        <PlusCircle className="w-4 h-4" />
-                      </div>
+                      <PlusCircle className="w-5 h-5 text-[var(--ns-accent-text,#9E7538)] shrink-0 transition-transform duration-200 group-hover:scale-110" />
                       <div className="min-w-0">
                         <p className="text-xs sm:text-sm font-bold text-stone-800 truncate">
                           Kasa Hareketi
@@ -2818,11 +2933,9 @@ export default function UmreYonetimApp() {
                     <button
                       type="button"
                       onClick={() => sekmeyeGec("yazdir")}
-                      className="touch-manipulation flex items-center gap-3 p-4 rounded-2xl bg-white border border-stone-200/90 hover:border-[var(--ns-accent,#DFB468)] shadow-xs text-left transition-all group"
+                      className="touch-manipulation flex items-center gap-3.5 p-4 rounded-2xl bg-white border border-stone-200/90 hover:border-[var(--ns-accent,#DFB468)] hover:-translate-y-0.5 hover:shadow-md shadow-xs text-left transition-all duration-200 group"
                     >
-                      <div className="w-10 h-10 rounded-xl bg-stone-100 text-[var(--ns-accent-text,#9E7538)] flex items-center justify-center shrink-0 transition-transform group-hover:scale-105">
-                        <ScanLine className="w-4 h-4" />
-                      </div>
+                      <ScanLine className="w-5 h-5 text-[var(--ns-accent-text,#9E7538)] shrink-0 transition-transform duration-200 group-hover:scale-110" />
                       <div className="min-w-0">
                         <p className="text-xs sm:text-sm font-bold text-stone-800 truncate">
                           Excel &amp; PDF Çıktı
@@ -2838,19 +2951,19 @@ export default function UmreYonetimApp() {
                   <div className="grid grid-cols-2 xl:grid-cols-4 gap-3 md:gap-4">
                     <div
                       onClick={() => sekmeyeGec("turlar")}
-                      className="bg-white p-4 md:p-5 rounded-2xl border border-stone-200/90 hover:border-[var(--ns-accent,#DFB468)] shadow-xs cursor-pointer group transition-all flex flex-col justify-between gap-3"
+                      className="bg-white p-4 md:p-5 rounded-2xl border border-stone-200/90 hover:border-[var(--ns-accent,#DFB468)] hover:-translate-y-0.5 hover:shadow-md shadow-xs cursor-pointer group transition-all duration-200 flex flex-col justify-between gap-3"
                     >
                       <div className="flex items-center justify-between">
                         <span className="text-xs font-semibold text-stone-500">
                           Aktif Kafile
                         </span>
-                        <ArrowUpRight className="w-4 h-4 text-stone-400 group-hover:text-[var(--ns-accent-text,#B88B4A)] transition" />
+                        <ArrowUpRight className="w-4 h-4 text-[var(--ns-accent-text,#9E7538)] transition-transform duration-200 group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
                       </div>
                       <p className="text-2xl font-bold text-stone-800">
                         {turlar.length} Tur
                       </p>
                       {yaklasanTurBilgisi ? (
-                        <span className="inline-flex items-center text-[11px] font-bold bg-[#141416] text-[var(--ns-accent,#DFB468)] px-2.5 py-1 rounded-lg w-fit">
+                        <span className="inline-flex items-center text-[11px] font-bold bg-[var(--ns-accent-soft,rgba(223,180,104,0.16))] text-[var(--ns-accent-text,#9E7538)] px-2.5 py-1 rounded-lg w-fit">
                           {yaklasanTurBilgisi.kalanGun >= 0
                             ? `Uçuşa ${yaklasanTurBilgisi.kalanGun} gün`
                             : "Seferler aktif"}
@@ -2862,13 +2975,13 @@ export default function UmreYonetimApp() {
 
                     <div
                       onClick={() => sekmeyeGec("umreciler")}
-                      className="bg-white p-4 md:p-5 rounded-2xl border border-stone-200/90 hover:border-[var(--ns-accent,#DFB468)] shadow-xs cursor-pointer group transition-all flex flex-col justify-between gap-3"
+                      className="bg-white p-4 md:p-5 rounded-2xl border border-stone-200/90 hover:border-[var(--ns-accent,#DFB468)] hover:-translate-y-0.5 hover:shadow-md shadow-xs cursor-pointer group transition-all duration-200 flex flex-col justify-between gap-3"
                     >
                       <div className="flex items-center justify-between">
                         <span className="text-xs font-semibold text-stone-500">
                           Toplam Yolcu
                         </span>
-                        <ArrowUpRight className="w-4 h-4 text-stone-400 group-hover:text-[var(--ns-accent-text,#B88B4A)] transition" />
+                        <ArrowUpRight className="w-4 h-4 text-[var(--ns-accent-text,#9E7538)] transition-transform duration-200 group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
                       </div>
                       <p className="text-2xl font-bold text-stone-800">
                         {umreciler.length}{" "}
@@ -2899,14 +3012,14 @@ export default function UmreYonetimApp() {
                           eksikFiltre: true,
                         })
                       }
-                      className="bg-white p-4 md:p-5 rounded-2xl border border-stone-200/90 hover:border-[var(--ns-accent,#DFB468)] shadow-xs cursor-pointer group transition-all flex flex-col justify-between gap-3"
+                      className="bg-white p-4 md:p-5 rounded-2xl border border-stone-200/90 hover:border-[var(--ns-accent,#DFB468)] hover:-translate-y-0.5 hover:shadow-md shadow-xs cursor-pointer group transition-all duration-200 flex flex-col justify-between gap-3"
                     >
                       <div className="flex items-center justify-between">
                         <span className="text-xs font-semibold text-stone-500 inline-flex items-center gap-1">
-                          <AlertCircle className="w-3.5 h-3.5 text-amber-500 shrink-0" />
+                          <AlertCircle className="w-3.5 h-3.5 text-[var(--ns-accent-text,#9E7538)] shrink-0" />
                           Eksik Evrak
                         </span>
-                        <ArrowUpRight className="w-4 h-4 text-stone-400 group-hover:text-[var(--ns-accent-text,#B88B4A)] transition" />
+                        <ArrowUpRight className="w-4 h-4 text-[var(--ns-accent-text,#9E7538)] transition-transform duration-200 group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
                       </div>
                       <p className="text-2xl font-bold text-stone-800">
                         {eksikEvrakSayisi} Kişi
@@ -2924,13 +3037,13 @@ export default function UmreYonetimApp() {
 
                     <div
                       onClick={() => sekmeyeGec("kasa")}
-                      className="bg-white p-4 md:p-5 rounded-2xl border border-stone-200/90 hover:border-[var(--ns-accent,#DFB468)] shadow-xs cursor-pointer group transition-all flex flex-col justify-between gap-3"
+                      className="bg-white p-4 md:p-5 rounded-2xl border border-stone-200/90 hover:border-[var(--ns-accent,#DFB468)] hover:-translate-y-0.5 hover:shadow-md shadow-xs cursor-pointer group transition-all duration-200 flex flex-col justify-between gap-3"
                     >
                       <div className="flex items-center justify-between">
                         <span className="text-xs font-semibold text-stone-500">
                           Kalan Alacak
                         </span>
-                        <ArrowUpRight className="w-4 h-4 text-stone-400 group-hover:text-[var(--ns-accent-text,#B88B4A)] transition" />
+                        <ArrowUpRight className="w-4 h-4 text-[var(--ns-accent-text,#9E7538)] transition-transform duration-200 group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
                       </div>
                       <p className="text-2xl font-bold text-[var(--ns-accent-text,#9E7538)]">
                         {kalanToplamAlacak.toLocaleString("tr-TR")} $
@@ -2941,7 +3054,7 @@ export default function UmreYonetimApp() {
                     </div>
                   </div>
 
-                  {/* 3. BÖLÜM: AKTİF KAFİLELER + TAHSİLAT ÖZETİ (EŞİT GENİŞLİK & YÜKSEKLİK) */}
+                  {/* 3. BÖLÜM: AKTİF KAFİLELER + TAHSİLAT ÖZETİ */}
                   <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 items-stretch">
                     <div className="bg-white p-5 rounded-2xl border border-stone-200/90 shadow-xs space-y-4 h-full flex flex-col justify-between">
                       <div className="space-y-4">
@@ -2980,7 +3093,7 @@ export default function UmreYonetimApp() {
                                 onClick={() =>
                                   navigasyonKaydet({ sekme: "turlar", turDetayId: tur.id })
                                 }
-                                className="p-4 rounded-2xl border border-stone-200/80 bg-stone-50/70 hover:border-[var(--ns-accent,#DFB468)] hover:bg-stone-50 cursor-pointer transition-all space-y-3"
+                                className="p-4 rounded-2xl border border-stone-200/80 bg-stone-50/70 hover:border-[var(--ns-accent,#DFB468)] hover:-translate-y-0.5 hover:shadow-sm cursor-pointer transition-all duration-200 space-y-3"
                               >
                                 <div className="flex flex-wrap items-start justify-between gap-2">
                                   <div className="min-w-0">
@@ -2997,7 +3110,7 @@ export default function UmreYonetimApp() {
                                     <span className="text-[11px] font-semibold px-2.5 py-1 rounded-lg bg-white border border-stone-200 text-stone-700">
                                       Evrak: {tamEvrakSayisi}/{turYolculari.length}
                                     </span>
-                                    <span className="text-xs font-bold px-2.5 py-1 rounded-lg bg-[#141416] text-[var(--ns-accent,#DFB468)]">
+                                    <span className="text-xs font-bold px-2.5 py-1 rounded-lg bg-[var(--ns-accent-soft,rgba(223,180,104,0.16))] text-[var(--ns-accent-text,#9E7538)]">
                                       {turYolculari.length}/{tur.kontenjan} Kişi
                                     </span>
                                   </div>
@@ -3025,7 +3138,7 @@ export default function UmreYonetimApp() {
                       </div>
                     </div>
 
-                    <div className="bg-white p-5 rounded-2xl border border-stone-200/90 shadow-xs space-y-4 h-full flex flex-col justify-between">
+                    <div className="bg-white p-5 rounded-2xl border border-stone-200/90 hover:border-[var(--ns-accent,#DFB468)] transition-all duration-200 shadow-xs space-y-4 h-full flex flex-col justify-between">
                       <div className="space-y-4">
                         <div className="flex items-center justify-between border-b border-stone-100 pb-3">
                           <div>
@@ -3070,7 +3183,7 @@ export default function UmreYonetimApp() {
                         </div>
                         <div className="w-full bg-stone-200/80 h-2.5 rounded-full overflow-hidden">
                           <div
-                            className="bg-gradient-to-r from-emerald-500 to-[var(--ns-accent,#DFB468)] h-full rounded-full transition-all"
+                            className="bg-gradient-to-r from-[var(--ns-accent,#DFB468)] to-[var(--ns-accent-dark,#C59B52)] h-full rounded-full transition-all"
                             style={{ width: `${tahsilatOrani}%` }}
                           />
                         </div>
@@ -3078,11 +3191,11 @@ export default function UmreYonetimApp() {
                     </div>
                   </div>
 
-                  {/* 4. BÖLÜM: EVRAK BEKLEYENLER (TAM GENİŞLİK) */}
+                  {/* 4. BÖLÜM: EVRAK BEKLEYENLER */}
                   <div className="bg-white p-5 rounded-2xl border border-stone-200/90 shadow-xs space-y-3.5 w-full">
                     <div className="flex items-center justify-between border-b border-stone-100 pb-3">
                       <h3 className="font-bold text-stone-800 text-sm inline-flex items-center gap-1.5">
-                        <FileWarning className="w-4 h-4 text-[var(--ns-accent-text,#B88B4A)]" />
+                        <FileWarning className="w-4 h-4 text-[var(--ns-accent-text,#9E7538)]" />
                         Evrak Bekleyenler ({eksikEvrakSayisi})
                       </h3>
                       {eksikEvrakSayisi > 0 && (
@@ -3127,7 +3240,7 @@ export default function UmreYonetimApp() {
                           return (
                             <div
                               key={u.id}
-                              className="p-3 rounded-xl bg-stone-50 border border-stone-200/80 flex items-center justify-between gap-2"
+                              className="p-3 rounded-xl bg-stone-50 border border-stone-200/80 hover:border-[var(--ns-accent,#DFB468)] transition-all duration-200 flex items-center justify-between gap-2"
                             >
                               <div className="min-w-0">
                                 <p className="font-bold text-stone-800 text-xs truncate">
@@ -3179,7 +3292,7 @@ export default function UmreYonetimApp() {
               )}
 
               {genelBakisStili === "minimal" && (
-                <div className="space-y-6">
+                <div className="space-y-6 animate-ns-enter">
                   <div className="bg-white p-7 rounded-3xl border border-stone-200 shadow-xs flex flex-wrap items-center justify-between gap-6">
                     <div>
                       <span className="text-xs font-bold uppercase tracking-widest text-[var(--ns-accent-text,#9E7538)]">
@@ -3211,9 +3324,9 @@ export default function UmreYonetimApp() {
                   <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                     <div
                       onClick={() => sekmeyeGec("turlar")}
-                      className="bg-white p-6 rounded-2xl border border-stone-200 hover:border-[var(--ns-accent,#DFB468)] cursor-pointer transition space-y-2"
+                      className="group bg-white p-6 rounded-2xl border border-stone-200 hover:border-[var(--ns-accent,#DFB468)] hover:-translate-y-0.5 hover:shadow-md cursor-pointer transition-all duration-200 space-y-2.5"
                     >
-                      <Plane className="w-5 h-5 text-[var(--ns-accent-text,#B88B4A)]" />
+                      <Plane className="w-6 h-6 text-[var(--ns-accent-text,#9E7538)] transition-transform duration-200 group-hover:scale-110" />
                       <h4 className="font-bold text-stone-800 text-base">
                         Aktif Turlar ({turlar.length})
                       </h4>
@@ -3223,9 +3336,9 @@ export default function UmreYonetimApp() {
                     </div>
                     <div
                       onClick={() => sekmeyeGec("umreciler")}
-                      className="bg-white p-6 rounded-2xl border border-stone-200 hover:border-[var(--ns-accent,#DFB468)] cursor-pointer transition space-y-2"
+                      className="group bg-white p-6 rounded-2xl border border-stone-200 hover:border-[var(--ns-accent,#DFB468)] hover:-translate-y-0.5 hover:shadow-md cursor-pointer transition-all duration-200 space-y-2.5"
                     >
-                      <Users className="w-5 h-5 text-[var(--ns-accent-text,#B88B4A)]" />
+                      <Users className="w-6 h-6 text-[var(--ns-accent-text,#9E7538)] transition-transform duration-200 group-hover:scale-110" />
                       <h4 className="font-bold text-stone-800 text-base">
                         Yolcu &amp; Evrak Arşivi
                       </h4>
@@ -3233,9 +3346,9 @@ export default function UmreYonetimApp() {
                     </div>
                     <div
                       onClick={() => sekmeyeGec("kasa")}
-                      className="bg-white p-6 rounded-2xl border border-stone-200 hover:border-[var(--ns-accent,#DFB468)] cursor-pointer transition space-y-2"
+                      className="group bg-white p-6 rounded-2xl border border-stone-200 hover:border-[var(--ns-accent,#DFB468)] hover:-translate-y-0.5 hover:shadow-md cursor-pointer transition-all duration-200 space-y-2.5"
                     >
-                      <Wallet className="w-5 h-5 text-[var(--ns-accent-text,#B88B4A)]" />
+                      <Wallet className="w-6 h-6 text-[var(--ns-accent-text,#9E7538)] transition-transform duration-200 group-hover:scale-110" />
                       <h4 className="font-bold text-stone-800 text-base">Kasa &amp; Finans</h4>
                       <p className="text-xs text-stone-500">
                         Gelir, gider ve tur net kâr raporu
@@ -3246,17 +3359,23 @@ export default function UmreYonetimApp() {
               )}
 
               {genelBakisStili === "aksiyon" && (
-                <div className="space-y-6">
-                  <div className="bg-[#141416] text-white p-6 rounded-2xl border border-zinc-800 flex items-center justify-between gap-4">
+                <div className="space-y-6 animate-ns-enter">
+                  <div className="bg-white p-6 rounded-2xl border border-stone-200 shadow-xs flex items-center justify-between gap-4">
                     <div>
-                      <span className="text-xs font-bold text-[var(--ns-accent,#DFB468)] uppercase tracking-wider">
+                      <span className="text-xs font-bold text-[var(--ns-accent-text,#9E7538)] uppercase tracking-wider">
                         Öncelikli Operasyon Görevleri
                       </span>
-                      <h3 className="text-lg font-bold text-white mt-0.5">
+                      <h3 className="text-lg font-bold text-stone-800 mt-0.5">
                         Bugün İlgilenilmesi Gereken İşlemler
                       </h3>
                     </div>
-                    <span className="px-3 py-1 rounded-xl bg-red-500/20 text-red-300 border border-red-500/30 text-xs font-bold">
+                    <span
+                      className={`px-3 py-1.5 rounded-xl text-xs font-bold border ${
+                        eksikEvrakSayisi > 0
+                          ? "bg-red-50 text-red-700 border-red-200"
+                          : "bg-emerald-50 text-emerald-700 border-emerald-200"
+                      }`}
+                    >
                       {eksikEvrakSayisi} Eksik Evrak
                     </span>
                   </div>
@@ -3277,7 +3396,7 @@ export default function UmreYonetimApp() {
                           return (
                             <div
                               key={u.id}
-                              className="p-3.5 rounded-xl border border-stone-200 bg-stone-50 flex items-center justify-between gap-2"
+                              className="p-3.5 rounded-xl border border-stone-200 bg-stone-50 hover:border-[var(--ns-accent,#DFB468)] hover:-translate-y-0.5 hover:shadow-xs transition-all duration-200 flex items-center justify-between gap-2"
                             >
                               <div>
                                 <p className="font-bold text-stone-800 text-xs">{u.adSoyad}</p>
@@ -3313,9 +3432,12 @@ export default function UmreYonetimApp() {
               )}
 
               {genelBakisStili === "finans" && (
-                <div className="space-y-6">
+                <div className="space-y-6 animate-ns-enter">
                   <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                    <div className="bg-white p-6 rounded-2xl border border-stone-200 shadow-xs">
+                    <div
+                      onClick={() => sekmeyeGec("kasa")}
+                      className="bg-white p-6 rounded-2xl border border-stone-200 hover:border-[var(--ns-accent,#DFB468)] hover:-translate-y-0.5 hover:shadow-md cursor-pointer transition-all duration-200 shadow-xs"
+                    >
                       <span className="text-xs text-stone-500 font-medium">
                         Toplam Sözleşme Cirosu
                       </span>
@@ -3328,7 +3450,10 @@ export default function UmreYonetimApp() {
                         </span>
                       )}
                     </div>
-                    <div className="bg-white p-6 rounded-2xl border border-stone-200 shadow-xs">
+                    <div
+                      onClick={() => sekmeyeGec("kasa")}
+                      className="bg-white p-6 rounded-2xl border border-stone-200 hover:border-[var(--ns-accent,#DFB468)] hover:-translate-y-0.5 hover:shadow-md cursor-pointer transition-all duration-200 shadow-xs"
+                    >
                       <span className="text-xs text-stone-500 font-medium">
                         Tahsil Edilen Tutar
                       </span>
@@ -3339,11 +3464,14 @@ export default function UmreYonetimApp() {
                         Tahsilat Oranı: %{tahsilatOrani}
                       </span>
                     </div>
-                    <div className="bg-[#141416] text-white p-6 rounded-2xl border border-zinc-800 shadow-xs">
-                      <span className="text-xs text-[var(--ns-accent,#DFB468)] font-medium">
+                    <div
+                      onClick={() => sekmeyeGec("kasa")}
+                      className="bg-white p-6 rounded-2xl border border-stone-200 hover:border-[var(--ns-accent,#DFB468)] hover:-translate-y-0.5 hover:shadow-md cursor-pointer transition-all duration-200 shadow-xs"
+                    >
+                      <span className="text-xs text-stone-500 font-medium">
                         Kalan Toplam Alacak
                       </span>
-                      <p className="text-2xl font-bold text-[var(--ns-accent,#DFB468)] mt-1">
+                      <p className="text-2xl font-bold text-[var(--ns-accent-text,#9E7538)] mt-1">
                         {kalanToplamAlacak.toLocaleString("tr-TR")} $
                       </p>
                       {tlKarsiligiGoster && (
@@ -3381,7 +3509,10 @@ export default function UmreYonetimApp() {
                         return (
                           <div
                             key={t.id}
-                            className="p-4 rounded-xl border border-stone-200 bg-stone-50 space-y-2"
+                            onClick={() =>
+                              navigasyonKaydet({ sekme: "turlar", turDetayId: t.id })
+                            }
+                            className="p-4 rounded-xl border border-stone-200 bg-stone-50 hover:border-[var(--ns-accent,#DFB468)] hover:-translate-y-0.5 hover:shadow-sm cursor-pointer transition-all duration-200 space-y-2"
                           >
                             <div className="flex justify-between items-center text-sm font-bold text-stone-800">
                               <span>{t.ad}</span>
@@ -3404,24 +3535,26 @@ export default function UmreYonetimApp() {
               )}
 
               {genelBakisStili === "kompakt-kart" && (
-                <div className="space-y-4">
+                <div className="space-y-4 animate-ns-enter">
                   <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
                     <button
                       type="button"
                       onClick={() => sekmeyeGec("turlar")}
-                      className="p-5 rounded-2xl bg-[#141416] text-white border border-zinc-800 text-left space-y-2 shadow-xs"
+                      className="group p-5 rounded-2xl bg-white border border-stone-200/90 hover:border-[var(--ns-accent,#DFB468)] hover:-translate-y-0.5 hover:shadow-md text-left space-y-2 shadow-xs transition-all duration-200"
                     >
-                      <Plane className="w-6 h-6 text-[var(--ns-accent,#DFB468)]" />
-                      <p className="text-lg font-bold">{turlar.length} Aktif Tur</p>
-                      <p className="text-xs text-stone-400">Kafile ve odalama yönetimi →</p>
+                      <Plane className="w-6 h-6 text-[var(--ns-accent-text,#9E7538)] transition-transform duration-200 group-hover:scale-110" />
+                      <p className="text-lg font-bold text-stone-800">
+                        {turlar.length} Aktif Tur
+                      </p>
+                      <p className="text-xs text-stone-500">Kafile ve odalama yönetimi →</p>
                     </button>
 
                     <button
                       type="button"
                       onClick={() => sekmeyeGec("umreciler")}
-                      className="p-5 rounded-2xl bg-white border border-stone-200 text-left space-y-2 shadow-xs"
+                      className="group p-5 rounded-2xl bg-white border border-stone-200/90 hover:border-[var(--ns-accent,#DFB468)] hover:-translate-y-0.5 hover:shadow-md text-left space-y-2 shadow-xs transition-all duration-200"
                     >
-                      <Users className="w-6 h-6 text-[var(--ns-accent-text,#9E7538)]" />
+                      <Users className="w-6 h-6 text-[var(--ns-accent-text,#9E7538)] transition-transform duration-200 group-hover:scale-110" />
                       <p className="text-lg font-bold text-stone-800">
                         {umreciler.length} Yolcu
                       </p>
@@ -3438,9 +3571,9 @@ export default function UmreYonetimApp() {
                           eksikFiltre: true,
                         })
                       }
-                      className="p-5 rounded-2xl bg-white border border-stone-200 text-left space-y-2 shadow-xs"
+                      className="group p-5 rounded-2xl bg-white border border-stone-200/90 hover:border-[var(--ns-accent,#DFB468)] hover:-translate-y-0.5 hover:shadow-md text-left space-y-2 shadow-xs transition-all duration-200"
                     >
-                      <AlertCircle className="w-6 h-6 text-amber-500" />
+                      <AlertCircle className="w-6 h-6 text-[var(--ns-accent-text,#9E7538)] transition-transform duration-200 group-hover:scale-110" />
                       <p className="text-lg font-bold text-stone-800">
                         {eksikEvrakSayisi} Eksik Evrak
                       </p>
@@ -3450,9 +3583,9 @@ export default function UmreYonetimApp() {
                     <button
                       type="button"
                       onClick={() => sekmeyeGec("kasa")}
-                      className="p-5 rounded-2xl bg-white border border-stone-200 text-left space-y-2 shadow-xs"
+                      className="group p-5 rounded-2xl bg-white border border-stone-200/90 hover:border-[var(--ns-accent,#DFB468)] hover:-translate-y-0.5 hover:shadow-md text-left space-y-2 shadow-xs transition-all duration-200"
                     >
-                      <Wallet className="w-6 h-6 text-emerald-600" />
+                      <Wallet className="w-6 h-6 text-[var(--ns-accent-text,#9E7538)] transition-transform duration-200 group-hover:scale-110" />
                       <p className="text-lg font-bold text-stone-800">
                         {kalanToplamAlacak.toLocaleString("tr-TR")} $
                       </p>
@@ -3462,9 +3595,9 @@ export default function UmreYonetimApp() {
                     <button
                       type="button"
                       onClick={() => sekmeyeGec("yazdir")}
-                      className="p-5 rounded-2xl bg-white border border-stone-200 text-left space-y-2 shadow-xs"
+                      className="group p-5 rounded-2xl bg-white border border-stone-200/90 hover:border-[var(--ns-accent,#DFB468)] hover:-translate-y-0.5 hover:shadow-md text-left space-y-2 shadow-xs transition-all duration-200"
                     >
-                      <Printer className="w-6 h-6 text-[var(--ns-accent-text,#9E7538)]" />
+                      <Printer className="w-6 h-6 text-[var(--ns-accent-text,#9E7538)] transition-transform duration-200 group-hover:scale-110" />
                       <p className="text-lg font-bold text-stone-800">Excel &amp; PDF</p>
                       <p className="text-xs text-stone-500">Yolcu ve oda çıktısı al →</p>
                     </button>
@@ -3472,9 +3605,9 @@ export default function UmreYonetimApp() {
                     <button
                       type="button"
                       onClick={() => sekmeyeGec("ayarlar")}
-                      className="p-5 rounded-2xl bg-white border border-stone-200 text-left space-y-2 shadow-xs"
+                      className="group p-5 rounded-2xl bg-white border border-stone-200/90 hover:border-[var(--ns-accent,#DFB468)] hover:-translate-y-0.5 hover:shadow-md text-left space-y-2 shadow-xs transition-all duration-200"
                     >
-                      <Settings className="w-6 h-6 text-stone-600" />
+                      <Settings className="w-6 h-6 text-[var(--ns-accent-text,#9E7538)] transition-transform duration-200 group-hover:scale-110" />
                       <p className="text-lg font-bold text-stone-800">Ayarlar</p>
                       <p className="text-xs text-stone-500">Tema, yedek ve güvenlik →</p>
                     </button>
@@ -3483,13 +3616,13 @@ export default function UmreYonetimApp() {
               )}
 
               {genelBakisStili === "takvim-odakli" && (
-                <div className="space-y-4">
-                  <div className="bg-[#141416] text-white p-5 rounded-2xl border border-zinc-800 flex items-center justify-between gap-3">
+                <div className="space-y-4 animate-ns-enter">
+                  <div className="bg-white p-5 rounded-2xl border border-stone-200 shadow-xs flex items-center justify-between gap-3">
                     <div>
-                      <span className="text-[11px] font-bold uppercase tracking-wider text-[var(--ns-accent,#DFB468)]">
+                      <span className="text-[11px] font-bold uppercase tracking-wider text-[var(--ns-accent-text,#9E7538)]">
                         Sefer &amp; Uçuş Takvimi
                       </span>
-                      <h3 className="text-base md:text-lg font-bold mt-0.5">
+                      <h3 className="text-base md:text-lg font-bold text-stone-800 mt-0.5">
                         {yaklasanTurBilgisi
                           ? `Sıradaki Kafile: ${yaklasanTurBilgisi.tur.ad}`
                           : "Planlanmış Kafile Bulunmuyor"}
@@ -3523,10 +3656,10 @@ export default function UmreYonetimApp() {
                               onClick={() =>
                                 navigasyonKaydet({ sekme: "turlar", turDetayId: tur.id })
                               }
-                              className="p-3.5 rounded-xl bg-stone-50 border border-stone-200 hover:border-[var(--ns-accent,#DFB468)] flex items-center justify-between gap-3 cursor-pointer"
+                              className="group p-3.5 rounded-xl bg-stone-50 border border-stone-200 hover:border-[var(--ns-accent,#DFB468)] hover:-translate-y-0.5 hover:shadow-sm flex items-center justify-between gap-3 cursor-pointer transition-all duration-200"
                             >
                               <div className="flex items-center gap-3 min-w-0">
-                                <span className="px-2.5 py-1.5 rounded-lg bg-[#141416] text-[var(--ns-accent,#DFB468)] font-mono text-xs font-bold shrink-0">
+                                <span className="px-2.5 py-1.5 rounded-lg bg-[var(--ns-accent-soft,rgba(223,180,104,0.16))] text-[var(--ns-accent-text,#9E7538)] font-mono text-xs font-bold shrink-0">
                                   {tur.baslangicTarihi}
                                 </span>
                                 <div className="min-w-0">
@@ -3538,7 +3671,7 @@ export default function UmreYonetimApp() {
                                   </p>
                                 </div>
                               </div>
-                              <span className="text-xs font-bold text-stone-700 shrink-0">
+                              <span className="text-xs font-bold text-[var(--ns-accent-text,#9E7538)] shrink-0 transition-transform duration-200 group-hover:translate-x-0.5">
                                 {kisi}/{tur.kontenjan} Yolcu →
                               </span>
                             </div>
@@ -3564,6 +3697,10 @@ export default function UmreYonetimApp() {
                     turlar={turlar}
                     umreciler={umreciler}
                     onGeriDon={() => navigasyonKaydet({ turDetayId: null })}
+                    onTurSil={(id) => {
+                      handleTurSil(id);
+                      navigasyonKaydet({ turDetayId: null });
+                    }}
                     onUmreciEkle={handleUmreciEkle}
                     onTopluUmreciEkle={handleTopluUmreciEkle}
                     onUmreciGuncelle={handleUmreciGuncelle}
@@ -3665,12 +3802,10 @@ export default function UmreYonetimApp() {
                     <button
                       type="button"
                       onClick={() => navigasyonKaydet({ ayarlarAlt: "gorunum" })}
-                      className="touch-manipulation w-full p-4 md:p-5 flex items-center justify-between gap-3 hover:bg-stone-50 text-left transition"
+                      className="group touch-manipulation w-full py-4 px-5 md:py-5 md:px-6 flex items-center justify-between gap-4 hover:bg-stone-50 text-left transition"
                     >
-                      <div className="flex items-center gap-3.5 min-w-0">
-                        <div className="w-10 h-10 rounded-xl bg-[var(--ns-accent-soft,rgba(223,180,104,0.16))] border border-stone-200 flex items-center justify-center shrink-0">
-                          <Sparkles className="w-5 h-5 text-[var(--ns-accent-text,#9E7538)]" />
-                        </div>
+                      <div className="flex items-center gap-4 md:gap-5 min-w-0">
+                        <Sparkles className="w-6 h-6 text-[var(--ns-accent-text,#9E7538)] shrink-0 transition-transform duration-200 group-hover:scale-110" />
                         <div className="min-w-0">
                           <p className="font-bold text-stone-800 text-sm md:text-base">
                             Görünüm, Tema &amp; Yazı Ölçeği
@@ -3680,18 +3815,16 @@ export default function UmreYonetimApp() {
                           </p>
                         </div>
                       </div>
-                      <ChevronRight className="w-5 h-5 text-[var(--ns-accent-text,#9E7538)] shrink-0" />
+                      <ChevronRight className="w-5 h-5 text-[var(--ns-accent-text,#9E7538)] shrink-0 transition-transform duration-200 group-hover:translate-x-0.5" />
                     </button>
 
                     <button
                       type="button"
                       onClick={() => navigasyonKaydet({ ayarlarAlt: "operasyon" })}
-                      className="touch-manipulation w-full p-4 md:p-5 flex items-center justify-between gap-3 hover:bg-stone-50 text-left transition"
+                      className="group touch-manipulation w-full py-4 px-5 md:py-5 md:px-6 flex items-center justify-between gap-4 hover:bg-stone-50 text-left transition"
                     >
-                      <div className="flex items-center gap-3.5 min-w-0">
-                        <div className="w-10 h-10 rounded-xl bg-[var(--ns-accent-soft,rgba(223,180,104,0.16))] border border-stone-200 flex items-center justify-center shrink-0">
-                          <Zap className="w-5 h-5 text-[var(--ns-accent-text,#9E7538)]" />
-                        </div>
+                      <div className="flex items-center gap-4 md:gap-5 min-w-0">
+                        <Zap className="w-6 h-6 text-[var(--ns-accent-text,#9E7538)] shrink-0 transition-transform duration-200 group-hover:scale-110" />
                         <div className="min-w-0">
                           <p className="font-bold text-stone-800 text-sm md:text-base">
                             Operasyon, Döviz &amp; Güvenlik Kilidi
@@ -3701,18 +3834,16 @@ export default function UmreYonetimApp() {
                           </p>
                         </div>
                       </div>
-                      <ChevronRight className="w-5 h-5 text-[var(--ns-accent-text,#9E7538)] shrink-0" />
+                      <ChevronRight className="w-5 h-5 text-[var(--ns-accent-text,#9E7538)] shrink-0 transition-transform duration-200 group-hover:translate-x-0.5" />
                     </button>
 
                     <button
                       type="button"
                       onClick={() => navigasyonKaydet({ ayarlarAlt: "veri-bulut" })}
-                      className="touch-manipulation w-full p-4 md:p-5 flex items-center justify-between gap-3 hover:bg-stone-50 text-left transition"
+                      className="group touch-manipulation w-full py-4 px-5 md:py-5 md:px-6 flex items-center justify-between gap-4 hover:bg-stone-50 text-left transition"
                     >
-                      <div className="flex items-center gap-3.5 min-w-0">
-                        <div className="w-10 h-10 rounded-xl bg-[var(--ns-accent-soft,rgba(223,180,104,0.16))] border border-stone-200 flex items-center justify-center shrink-0">
-                          <Database className="w-5 h-5 text-[var(--ns-accent-text,#9E7538)]" />
-                        </div>
+                      <div className="flex items-center gap-4 md:gap-5 min-w-0">
+                        <Database className="w-6 h-6 text-[var(--ns-accent-text,#9E7538)] shrink-0 transition-transform duration-200 group-hover:scale-110" />
                         <div className="min-w-0">
                           <p className="font-bold text-stone-800 text-sm md:text-base">
                             Veri Yedekleme, Bulut &amp; Sürüm
@@ -3722,18 +3853,16 @@ export default function UmreYonetimApp() {
                           </p>
                         </div>
                       </div>
-                      <ChevronRight className="w-5 h-5 text-[var(--ns-accent-text,#9E7538)] shrink-0" />
+                      <ChevronRight className="w-5 h-5 text-[var(--ns-accent-text,#9E7538)] shrink-0 transition-transform duration-200 group-hover:translate-x-0.5" />
                     </button>
 
                     <button
                       type="button"
                       onClick={() => navigasyonKaydet({ ayarlarAlt: "kilavuz" })}
-                      className="touch-manipulation w-full p-4 md:p-5 flex items-center justify-between gap-3 hover:bg-stone-50 text-left transition"
+                      className="group touch-manipulation w-full py-4 px-5 md:py-5 md:px-6 flex items-center justify-between gap-4 hover:bg-stone-50 text-left transition"
                     >
-                      <div className="flex items-center gap-3.5 min-w-0">
-                        <div className="w-10 h-10 rounded-xl bg-[var(--ns-accent-soft,rgba(223,180,104,0.16))] border border-stone-200 flex items-center justify-center shrink-0">
-                          <BookOpen className="w-5 h-5 text-[var(--ns-accent-text,#9E7538)]" />
-                        </div>
+                      <div className="flex items-center gap-4 md:gap-5 min-w-0">
+                        <BookOpen className="w-6 h-6 text-[var(--ns-accent-text,#9E7538)] shrink-0 transition-transform duration-200 group-hover:scale-110" />
                         <div className="min-w-0">
                           <p className="font-bold text-stone-800 text-sm md:text-base">
                             Kullanım Kılavuzu &amp; İpuçları
@@ -3743,7 +3872,7 @@ export default function UmreYonetimApp() {
                           </p>
                         </div>
                       </div>
-                      <ChevronRight className="w-5 h-5 text-[var(--ns-accent-text,#9E7538)] shrink-0" />
+                      <ChevronRight className="w-5 h-5 text-[var(--ns-accent-text,#9E7538)] shrink-0 transition-transform duration-200 group-hover:translate-x-0.5" />
                     </button>
                   </div>
 
@@ -3798,7 +3927,7 @@ export default function UmreYonetimApp() {
                             { id: "gold", ad: "Klasik Altın", hex: "#DFB468" },
                             { id: "emerald", ad: "Zümrüt Vaha", hex: "#2A9D7C" },
                             { id: "sapphire", ad: "Gece Mavisi", hex: "#4B7EA8" },
-                            { id: "crimson", ad: "Kızıl Vaha", hex: "#C84B4B" },
+                            { id: "crimson", ad: "Kızıl Vaha", hex: "#B85C5C" },
                             { id: "monochrome", ad: "Siyah Beyaz", hex: "#71717A" },
                             { id: "amethyst", ad: "Mor Kehribar", hex: "#8B5CF6" },
                             { id: "turquoise", ad: "Safir Kubbe", hex: "#2E9AA6" },

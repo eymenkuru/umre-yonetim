@@ -26,17 +26,19 @@ export default function OzelSecici({
   disabled = false,
 }: Props) {
   const [acik, setAcik] = useState(false);
+  const [yukariAc, setYukariAc] = useState(false);
+  const kapsayiciRef = useRef<HTMLDivElement>(null);
+
   useEffect(() => {
     if (!acik) return;
     const dinle = (e: Event) => {
+      if (e.defaultPrevented) return;
       e.preventDefault();
       setAcik(false);
     };
     window.addEventListener("ns:geri-kapat-liste", dinle);
     return () => window.removeEventListener("ns:geri-kapat-liste", dinle);
   }, [acik]);
-  const [yukariAc, setYukariAc] = useState(false);
-  const kapsayiciRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     const disariTiklandi = (e: MouseEvent) => {
@@ -120,5 +122,3 @@ export default function OzelSecici({
     </div>
   );
 }
-
- 

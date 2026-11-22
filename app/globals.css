@@ -3,7 +3,7 @@
 :root {
   --ns-accent: #dfb468;
   --ns-accent-dark: #c59b52;
-  --ns-accent-text: #8c662e;
+  --ns-accent-text: #a37b3b;
   --ns-accent-fg: #111113;
   --ns-accent-soft: rgba(223, 180, 104, 0.16);
   --ns-bg-light: #f7f6f2;
@@ -15,7 +15,7 @@
 .ns-accent-emerald {
   --ns-accent: #2a9d7c;
   --ns-accent-dark: #1f7a60;
-  --ns-accent-text: #165c48;
+  --ns-accent-text: #1f7a60;
   --ns-accent-fg: #ffffff;
   --ns-accent-soft: rgba(42, 157, 124, 0.15);
   --ns-bg-light: #f3f7f5;
@@ -27,7 +27,7 @@
 .ns-accent-sapphire {
   --ns-accent: #4b7ea8;
   --ns-accent-dark: #376287;
-  --ns-accent-text: #274a68;
+  --ns-accent-text: #376287;
   --ns-accent-fg: #ffffff;
   --ns-accent-soft: rgba(75, 126, 168, 0.15);
   --ns-bg-light: #f3f6f9;
@@ -35,11 +35,11 @@
   --ns-card-dark: #121720;
 }
 
-/* KIZIL VAHA */
+/* KIZIL VAHA (YUMUŞAK) */
 .ns-accent-crimson {
   --ns-accent: #b85c5c;
   --ns-accent-dark: #964646;
-  --ns-accent-text: #853d3d;
+  --ns-accent-text: #964646;
   --ns-accent-fg: #ffffff;
   --ns-accent-soft: rgba(184, 92, 92, 0.15);
   --ns-bg-light: #f9f5f5;
@@ -49,11 +49,11 @@
 
 /* SİYAH BEYAZ (MONOKROM) */
 .ns-accent-monochrome {
-  --ns-accent: #ffffff;
-  --ns-accent-dark: #d4d4d8;
+  --ns-accent: #18181b;
+  --ns-accent-dark: #3f3f46;
   --ns-accent-text: #18181b;
-  --ns-accent-fg: #111113;
-  --ns-accent-soft: rgba(24, 24, 27, 0.12);
+  --ns-accent-fg: #ffffff;
+  --ns-accent-soft: rgba(24, 24, 27, 0.1);
   --ns-bg-light: #f4f4f5;
   --ns-bg-dark: #0c0c0e;
   --ns-card-dark: #151518;
@@ -61,54 +61,55 @@
 
 .ns-dark.ns-accent-monochrome,
 .ns-dark .ns-accent-monochrome {
-  --ns-accent: #141416;
-  --ns-accent-dark: #09090b;
-  --ns-accent-text: #f4f4f5;
-  --ns-accent-fg: #ffffff;
-  --ns-accent-soft: rgba(255, 255, 255, 0.14);
+  --ns-accent: #ffffff;
+  --ns-accent-dark: #d4d4d8;
+  --ns-accent-text: #ffffff;
+  --ns-accent-fg: #111113;
+  --ns-accent-soft: rgba(255, 255, 255, 0.16);
   --ns-bg-light: #f4f4f5;
-  --ns-bg-dark: #0d0d10;
-  --ns-card-dark: #16161a;
+  --ns-bg-dark: #0b0b0d;
+  --ns-card-dark: #151518;
 }
 
-.ns-grad-btn {
-  background-image: linear-gradient(
-    90deg,
-    var(--ns-accent, #dfb468),
-    var(--ns-accent-dark, #c59b52),
-    var(--ns-accent, #dfb468)
-  ) !important;
-  background-size: 200% 100% !important;
-  background-position: left center !important;
-  color: var(--ns-accent-fg, #111113) !important;
-  transition: background-position 0.35s ease, transform 0.2s ease, opacity 0.2s ease;
-}
-
-.ns-grad-btn:hover {
-  background-position: right center !important;
-}
-
-.ns-dark.ns-accent-monochrome nav button,
-.ns-dark .ns-accent-monochrome nav button {
-  color: #ffffff;
-}
-
-/* Siyah beyaz modda aktif koyu butonların yazısı her zaman net beyaz olsun */
-.ns-accent-monochrome button.bg-\[\#141416\],
-.ns-accent-monochrome .bg-\[\#141416\] {
+/* Monokrom açık modda koyu butonların yazısı beyaz */
+.ns-accent-monochrome:not(.ns-dark) button.bg-\[\#141416\],
+.ns-accent-monochrome:not(.ns-dark) .bg-\[\#141416\] {
   color: #ffffff !important;
 }
 
+/* Monokrom koyu modda seçili butonlar (Ayarlar, Sekmeler vb.) net beyaz zemin + siyah yazı ile öne çıkar */
 .ns-dark.ns-accent-monochrome button.bg-\[\#141416\],
 .ns-dark .ns-accent-monochrome button.bg-\[\#141416\] {
-  color: #ffffff !important;
+  background-color: #ffffff !important;
+  color: #111113 !important;
+  border-color: #ffffff !important;
+  box-shadow: 0 2px 10px rgba(255, 255, 255, 0.14) !important;
 }
 
-/* MOR KEHRİBAR */
+.ns-dark.ns-accent-monochrome button.bg-\[\#141416\] svg,
+.ns-dark .ns-accent-monochrome button.bg-\[\#141416\] svg {
+  color: #111113 !important;
+}
+
+/* Yan paneldeki USD / SAR / TRY gibi beyaz arka planlı aktif butonlarda yazı kesin siyah olsun */
+.ns-dark.ns-accent-monochrome aside button[class*="bg-[var(--ns-accent"],
+.ns-dark .ns-accent-monochrome aside button[class*="bg-[var(--ns-accent"],
+aside button[class*="bg-[var(--ns-accent"] {
+  background-color: var(--ns-accent, #dfb468) !important;
+  color: var(--ns-accent-fg, #111113) !important;
+}
+
+/* Alt bar kapsülünde aktif sekme siyah-beyaz koyu modda net zıtlıkta kalsın */
+.ns-dark.ns-accent-monochrome nav button[class*="bg-[var(--ns-accent"] {
+  background-color: #ffffff !important;
+  color: #111113 !important;
+}
+
+/* MOR KEHRİBAR (YUMUŞAK) */
 .ns-accent-amethyst {
   --ns-accent: #8f79b8;
   --ns-accent-dark: #6f589c;
-  --ns-accent-text: #5b4685;
+  --ns-accent-text: #6f589c;
   --ns-accent-fg: #ffffff;
   --ns-accent-soft: rgba(143, 121, 184, 0.15);
   --ns-bg-light: #f6f4f9;
@@ -120,7 +121,7 @@
 .ns-accent-turquoise {
   --ns-accent: #2e9aa6;
   --ns-accent-dark: #1e7882;
-  --ns-accent-text: #18626b;
+  --ns-accent-text: #1e7882;
   --ns-accent-fg: #ffffff;
   --ns-accent-soft: rgba(46, 154, 166, 0.15);
   --ns-bg-light: #f2f8f9;
@@ -148,9 +149,23 @@
   to { opacity: 1; transform: translateY(0) scale(1); }
 }
 
+@keyframes nsSplashLogo {
+  0% {
+    opacity: 0;
+    transform: scale(0.92) translateY(6px);
+    filter: blur(4px);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+    filter: blur(0);
+  }
+}
+
 .animate-ns-enter { animation: nsPageEnter 0.22s cubic-bezier(0.22, 1, 0.36, 1) both; }
 .animate-ns-pop { animation: nsPopIn 0.16s cubic-bezier(0.22, 1, 0.36, 1) both; }
 .animate-ns-toast { animation: nsToastSlide 0.22s cubic-bezier(0.22, 1, 0.36, 1) both; }
+.animate-ns-splash { animation: nsSplashLogo 0.55s cubic-bezier(0.16, 1, 0.3, 1) both; }
 
 .ns-no-anim .animate-ns-enter,
 .ns-no-anim .animate-ns-pop,
@@ -160,6 +175,24 @@
 
 button:not(:disabled):active {
   transform: scale(0.98);
+}
+
+/* ORTAK SOLDAN SAĞA GRADYAN BUTON SINIFI */
+.ns-grad-btn {
+  background-image: linear-gradient(
+    90deg,
+    var(--ns-accent, #dfb468),
+    var(--ns-accent-dark, #c59b52),
+    var(--ns-accent, #dfb468)
+  ) !important;
+  background-size: 200% 100% !important;
+  background-position: left center !important;
+  color: var(--ns-accent-fg, #111113) !important;
+  transition: background-position 0.35s ease, transform 0.2s ease, opacity 0.2s ease;
+}
+
+.ns-grad-btn:hover {
+  background-position: right center !important;
 }
 
 /* SAYFA ZEMİNİ (AÇIK & KOYU TEMA TEMAYA GÖRE KAYAR) */
@@ -175,45 +208,38 @@ button:not(:disabled):active {
 .border-red-200 { border-color: rgba(166, 58, 61, 0.28) !important; }
 
 /* DİNAMİK TEMA RENK UYGULAYICI (TÜM RENKLER İÇİN) */
-[class*="ns-accent-"] .text-\[\#DFB468\],
-[class*="ns-accent-"] .text-\[\#E5BE76\] {
+[class*="ns-accent-"] .text-[\#DFB468],
+[class*="ns-accent-"] .text-[\#E5BE76],
+[class*="ns-accent-"] .text-[var\(--ns-accent\,\#DFB468\)],
+[class*="ns-accent-"] .hover\:text-[var\(--ns-accent\,\#DFB468\)]:hover {
   color: var(--ns-accent) !important;
 }
 
-[class*="ns-accent-"] .text-\[\#9E7538\],
-[class*="ns-accent-"] .text-\[\#8C662E\],
-[class*="ns-accent-"] .text-\[\#B88B4A\] {
+[class*="ns-accent-"] .text-[\#9E7538],
+[class*="ns-accent-"] .text-[\#8C662E],
+[class*="ns-accent-"] .text-[\#B88B4A] {
   color: var(--ns-accent-text) !important;
 }
 
-[class*="ns-accent-"] .bg-\[\#DFB468\] {
+[class*="ns-accent-"] .bg-[\#DFB468],
+[class*="ns-accent-"] .bg-[var\(--ns-accent\,\#DFB468\)],
+[class*="ns-accent-"] .hover\:bg-[var\(--ns-accent\,\#DFB468\)]:hover {
   background-color: var(--ns-accent) !important;
   color: var(--ns-accent-fg) !important;
 }
 
-[class*="ns-accent-"] .from-\[\#DFB468\] {
+[class*="ns-accent-"] .from-[\#DFB468] {
   background-image: linear-gradient(to right, var(--ns-accent), var(--ns-accent-dark)) !important;
   color: var(--ns-accent-fg) !important;
 }
 
-[class*="ns-accent-"] .border-\[\#DFB468\],
-[class*="ns-accent-"] .border-\[\#E6C78A\] {
+[class*="ns-accent-"] .border-[\#DFB468],
+[class*="ns-accent-"] .border-[\#E6C78A] {
   border-color: var(--ns-accent) !important;
 }
 
-[class*="ns-accent-"] .hover\:border-\[\#DFB468\]:hover {
+[class*="ns-accent-"] .hover\:border-[\#DFB468]:hover {
   border-color: var(--ns-accent) !important;
-}
-
-[class*="ns-accent-"] .text-\[var\(--ns-accent\,\#DFB468\)\],
-[class*="ns-accent-"] .hover\:text-\[var\(--ns-accent\,\#DFB468\)\]:hover {
-  color: var(--ns-accent) !important;
-}
-
-[class*="ns-accent-"] .bg-\[var\(--ns-accent\,\#DFB468\)\],
-[class*="ns-accent-"] .hover\:bg-\[var\(--ns-accent\,\#DFB468\)\]:hover {
-  background-color: var(--ns-accent) !important;
-  color: var(--ns-accent-fg) !important;
 }
 
 /* ==========================================================================
@@ -224,7 +250,6 @@ button:not(:disabled):active {
   color-scheme: dark;
 }
 
-/* Yatay & Dikey Kaydırma Çubuklarının Beyaz Görünmesini Engeller */
 .ns-dark * {
   scrollbar-width: thin;
   scrollbar-color: #343440 #141418;
@@ -284,11 +309,10 @@ button:not(:disabled):active {
   background-color: #2c2c35 !important;
 }
 
-.ns-dark .bg-\[\#FAF7F2\] {
+.ns-dark .bg-[\#FAF7F2] {
   background-color: #19191f !important;
 }
 
-/* Karanlık modda tur kartları ve iç bilgi/fiyat kutularının net katman ayrımı */
 .ns-dark .ns-tur-karti {
   background-color: #141418 !important;
   border-color: #2c2c36 !important;
@@ -325,15 +349,13 @@ button:not(:disabled):active {
   color: #96928a !important;
 }
 
-/* Koyu temada aktif siyah sekme butonlarını net şekilde öne çıkar */
-.ns-dark button.bg-\[\#141416\] {
+.ns-dark button.bg-[\#141416] {
   background-color: #2b2b36 !important;
   color: #ffffff !important;
   border: 1.5px solid var(--ns-accent) !important;
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.45) !important;
 }
 
-/* Hover üzerinde bembeyaz olma sorununu çözerken açılır menü seçeneklerine tema rengi yumuşak geçişi verir */
 .ns-dark .hover\:bg-stone-50:hover,
 .ns-dark .hover\:bg-stone-50\/80:hover,
 .ns-dark .hover\:bg-stone-100:hover,
@@ -343,7 +365,6 @@ button:not(:disabled):active {
   color: #f7f6f2 !important;
 }
 
-/* Sadece açılır seçim listelerindeki (OzelSecici / TurSecici) seçeneklerin hover stili */
 div[class*="overflow-y-auto"][class*="max-h-"] button[type="button"]:hover {
   background-color: var(--ns-accent-soft, rgba(223, 180, 104, 0.16)) !important;
   color: var(--ns-accent-text, #8c662e) !important;
@@ -354,7 +375,6 @@ div[class*="overflow-y-auto"][class*="max-h-"] button[type="button"]:hover {
   color: var(--ns-accent, #dfb468) !important;
 }
 
-/* Çift / Parlak Ayırıcı Çizgileri Tekil Koyu Tona Sabitler */
 .ns-dark .border,
 .ns-dark .border-b,
 .ns-dark .border-t,
@@ -381,14 +401,16 @@ div[class*="overflow-y-auto"][class*="max-h-"] button[type="button"]:hover {
   border-top-width: 0 !important;
 }
 
-/* Metin Kontrastları */
 .ns-dark .text-stone-900, .ns-dark .text-stone-800 { color: #f7f6f2 !important; }
 .ns-dark .text-stone-700, .ns-dark .text-stone-600 { color: #dad7d0 !important; }
 .ns-dark .text-stone-500 { color: #aba79e !important; }
 .ns-dark .text-stone-400 { color: #8f8b82 !important; }
-.ns-dark .text-\[\#8C662E\], .ns-dark .text-\[\#9E7538\] { color: var(--ns-accent) !important; }
+.ns-dark .text-[\#8C662E],
+.ns-dark .text-[\#9E7538],
+.ns-dark .text-[var\(--ns-accent-text\,\#9E7538\)] {
+  color: var(--ns-accent) !important;
+}
 
-/* Koyu Temada Canlı & Yüksek Kontrastlı Yeşil (Pasaport Teslim & Net Kâr) */
 .ns-dark .bg-emerald-50,
 .ns-dark .bg-emerald-50\/70,
 .ns-dark .bg-emerald-100 {
@@ -406,7 +428,6 @@ div[class*="overflow-y-auto"][class*="max-h-"] button[type="button"]:hover {
   color: #34d399 !important;
 }
 
-/* Koyu Temada Silme Butonları ve Eksik Evrak Kırmızı Rozetleri */
 .ns-dark .bg-red-50,
 .ns-dark .bg-red-50\/50,
 .ns-dark .bg-red-100 {
@@ -428,7 +449,6 @@ div[class*="overflow-y-auto"][class*="max-h-"] button[type="button"]:hover {
   color: #f87171 !important;
 }
 
-/* Koyu Temada Bekliyor / Uyarı (Amber) Rozetleri */
 .ns-dark .bg-amber-50,
 .ns-dark .bg-amber-100 {
   background-color: rgba(245, 158, 11, 0.16) !important;
@@ -445,7 +465,6 @@ div[class*="overflow-y-auto"][class*="max-h-"] button[type="button"]:hover {
   color: #fbbf24 !important;
 }
 
-/* Tablolar ve Çıktı Önizleme Zebra Satırları */
 .ns-dark table { border-color: #2b2b34 !important; color: #e4e2dc !important; }
 .ns-dark thead, .ns-dark thead th { background-color: #141416 !important; color: var(--ns-accent) !important; border-color: #2b2b34 !important; }
 .ns-dark th, .ns-dark td { border-color: #2b2b34 !important; }
@@ -462,10 +481,9 @@ div[class*="overflow-y-auto"][class*="max-h-"] button[type="button"]:hover {
 }
 
 /* ==========================================================================
-   FORM INPUT & SELECT STANDARTLARI (İNCE STANDART BOYUTLU ÖZEL İMLEÇ)
+   FORM INPUT & SELECT STANDARTLARI
    ========================================================================== */
 
-/* Tüm projedeki sayı kutularından yukarı/aşağı artırma-azaltma oklarını kaldırır */
 input[type="number"]::-webkit-inner-spin-button,
 input[type="number"]::-webkit-outer-spin-button {
   -webkit-appearance: none;
@@ -492,7 +510,6 @@ main textarea {
   cursor: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='10' height='16' viewBox='0 0 10 16'><path d='M3 1.5h4M5 1.5v13M3 14.5h4' stroke='%231c1917' stroke-width='1.1' stroke-linecap='round'/></svg>") 5 8, text !important;
 }
 
-/* Yan panel (aside) tek tip Obsidyen koyu stil — açık ve koyu modda asla beyaz olmaz */
 aside input:not([type="checkbox"]):not([type="radio"]):not([type="file"]),
 aside select,
 aside textarea,
@@ -508,7 +525,6 @@ aside textarea,
   cursor: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='10' height='16' viewBox='0 0 10 16'><path d='M3 1.5h4M5 1.5v13M3 14.5h4' stroke='%23dfb468' stroke-width='1.1' stroke-linecap='round'/></svg>") 5 8, text !important;
 }
 
-/* Tüm projedeki kutu içi örnek (placeholder) yazılarının modern ve düz tipografisi */
 input::placeholder,
 textarea::placeholder {
   font-family: "Inter", "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif !important;
@@ -526,7 +542,6 @@ aside input::placeholder,
   opacity: 0.9 !important;
 }
 
-/* Yan panel içindeki OzelSecici buton ve açılır menü koyu uyumu */
 aside button[class*="bg-white"] {
   background-color: #1c1c23 !important;
   color: #f7f6f2 !important;
@@ -582,4 +597,25 @@ textarea:focus {
 
 .ns-dark button[title*="Geri Git"]:not(:disabled) {
   color: var(--ns-accent, #dfb468) !important;
+}
+/* ==========================================================================
+   TUR KARTLARI YUMUŞAK & LÜKS TİPOGRAFİ
+   ========================================================================== */
+.ns-kart-tipografi {
+  font-family: var(--font-jakarta), "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  letter-spacing: 0.015em;
+}
+
+.ns-kart-baslik {
+  font-family: var(--font-jakarta), "Plus Jakarta Sans", sans-serif;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  line-height: 1.35;
+}
+
+.ns-kart-fiyat {
+  font-family: var(--font-jakarta), "Plus Jakarta Sans", sans-serif;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.01em;
 }

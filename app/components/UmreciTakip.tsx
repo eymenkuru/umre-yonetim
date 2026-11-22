@@ -1433,91 +1433,53 @@ export default function UmreciTakip({
 
       {anaMod === "kayit-al" && (
         <div className="space-y-4">
-          <div className="bg-stone-100/80 p-1.5 rounded-2xl border border-stone-200/90 grid grid-cols-2 gap-2">
+          <div className="bg-white p-1.5 rounded-2xl border border-stone-200 shadow-xs grid grid-cols-2 gap-1.5">
             <button
               type="button"
               onClick={() => setKayitYontemi("pasaport-tara")}
-              className={`touch-manipulation p-3 sm:p-4 rounded-xl border-2 text-left transition flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2.5 ${
+              className={`touch-manipulation h-12 px-3.5 rounded-xl flex items-center gap-2.5 text-left transition ${
                 kayitYontemi === "pasaport-tara"
-                  ? "bg-[#141416] text-white border-[var(--ns-accent,#DFB468)] shadow-sm"
-                  : "bg-white text-stone-700 border-transparent hover:border-stone-300"
+                  ? "bg-[#141416] text-[var(--ns-accent,#DFB468)] shadow-xs"
+                  : "text-stone-600 hover:bg-stone-100"
               }`}
             >
-              <div className="flex flex-col sm:flex-row items-start sm:items-center gap-2.5 min-w-0">
-                <div
-                  className={`w-9 h-9 sm:w-11 sm:h-11 rounded-xl flex items-center justify-center shrink-0 ${
-                    kayitYontemi === "pasaport-tara"
-                      ? "bg-[var(--ns-accent,#DFB468)] text-[var(--ns-accent-fg,#111113)]"
-                      : "bg-stone-100 text-[var(--ns-accent-text,#9E7538)]"
+              <ScanLine className="w-4 h-4 shrink-0" />
+              <div className="min-w-0 flex-1">
+                <p className="text-xs font-bold truncate leading-tight">
+                  Pasaport Tara (OCR)
+                </p>
+                <p
+                  className={`text-[10px] truncate hidden sm:block ${
+                    kayitYontemi === "pasaport-tara" ? "text-stone-300" : "text-stone-400"
                   }`}
                 >
-                  <ScanLine className="w-4 h-4 sm:w-5 sm:h-5" />
-                </div>
-                <div className="min-w-0">
-                  <p
-                    className={`text-xs sm:text-sm font-bold leading-snug ${
-                      kayitYontemi === "pasaport-tara"
-                        ? "text-[var(--ns-accent,#DFB468)]"
-                        : "text-stone-800"
-                    }`}
-                  >
-                    Pasaport Tara (OCR)
-                  </p>
-                  <p
-                    className={`text-[10px] sm:text-xs mt-0.5 line-clamp-2 ${
-                      kayitYontemi === "pasaport-tara" ? "text-stone-300" : "text-stone-500"
-                    }`}
-                  >
-                    Pasaport görsellerinden toplu ve hızlı kayıt
-                  </p>
-                </div>
+                  Görselden toplu ve hızlı kayıt
+                </p>
               </div>
-              {kayitYontemi === "pasaport-tara" && (
-                <ChevronDown className="w-4 h-4 text-[var(--ns-accent,#DFB468)] shrink-0 self-end sm:self-center" />
-              )}
             </button>
 
             <button
               type="button"
               onClick={() => setKayitYontemi("manuel-ekle")}
-              className={`touch-manipulation p-3 sm:p-4 rounded-xl border-2 text-left transition flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2.5 ${
+              className={`touch-manipulation h-12 px-3.5 rounded-xl flex items-center gap-2.5 text-left transition ${
                 kayitYontemi === "manuel-ekle"
-                  ? "bg-[#141416] text-white border-[var(--ns-accent,#DFB468)] shadow-sm"
-                  : "bg-white text-stone-700 border-transparent hover:border-stone-300"
+                  ? "bg-[#141416] text-[var(--ns-accent,#DFB468)] shadow-xs"
+                  : "text-stone-600 hover:bg-stone-100"
               }`}
             >
-              <div className="flex flex-col sm:flex-row items-start sm:items-center gap-2.5 min-w-0">
-                <div
-                  className={`w-9 h-9 sm:w-11 sm:h-11 rounded-xl flex items-center justify-center shrink-0 ${
-                    kayitYontemi === "manuel-ekle"
-                      ? "bg-[var(--ns-accent,#DFB468)] text-[var(--ns-accent-fg,#111113)]"
-                      : "bg-stone-100 text-[var(--ns-accent-text,#9E7538)]"
+              <UserPlus className="w-4 h-4 shrink-0" />
+              <div className="min-w-0 flex-1">
+                <p className="text-xs font-bold truncate leading-tight">
+                  Manuel Yolcu Formu
+                </p>
+                <p
+                  className={`text-[10px] truncate hidden sm:block ${
+                    kayitYontemi === "manuel-ekle" ? "text-stone-300" : "text-stone-400"
                   }`}
                 >
-                  <UserPlus className="w-4 h-4 sm:w-5 sm:h-5" />
-                </div>
-                <div className="min-w-0">
-                  <p
-                    className={`text-xs sm:text-sm font-bold leading-snug ${
-                      kayitYontemi === "manuel-ekle"
-                        ? "text-[var(--ns-accent,#DFB468)]"
-                        : "text-stone-800"
-                    }`}
-                  >
-                    Manuel Yolcu Formu
-                  </p>
-                  <p
-                    className={`text-[10px] sm:text-xs mt-0.5 line-clamp-2 ${
-                      kayitYontemi === "manuel-ekle" ? "text-stone-300" : "text-stone-500"
-                    }`}
-                  >
-                    Tekli kayıt, hoca veya indirim gir
-                  </p>
-                </div>
+                  Tekli kayıt, hoca veya indirim gir
+                </p>
               </div>
-              {kayitYontemi === "manuel-ekle" && (
-                <ChevronDown className="w-4 h-4 text-[var(--ns-accent,#DFB468)] shrink-0 self-end sm:self-center" />
-              )}
             </button>
           </div>
 
@@ -1541,22 +1503,10 @@ export default function UmreciTakip({
               onSubmit={kayitEkle}
               className="bg-white p-4 md:p-7 rounded-2xl border border-stone-200 shadow-xs max-w-4xl mx-auto space-y-5"
             >
-              <div className="flex flex-wrap justify-between items-center gap-3 border-b border-stone-100 pb-4">
-                <div>
-                  <h3 className="font-bold text-stone-800 flex items-center gap-2 text-base">
-                    <UserPlus className="w-5 h-5 text-[var(--ns-accent-text,#B88B4A)]" /> Yeni Umreci Kayıt Formu
-                  </h3>
-                  <p className="text-xs text-stone-500 mt-0.5">
-                    Kutular arasında <strong>Enter</strong> tuşuyla hızlıca ilerleyip
-                    kaydedebilirsiniz.
-                  </p>
-                </div>
-                <div className="bg-[#141416] text-[var(--ns-accent,#DFB468)] px-4 py-2 rounded-xl text-xs font-bold flex items-center gap-2">
-                  <CreditCard className="w-4 h-4" />
-                  {ucretsizMi
-                    ? "Ücretsiz / Görevli Katılım: 0 $"
-                    : `Paket Tutarı: ${otomatikFiyat} $`}
-                </div>
+              <div className="border-b border-stone-100 pb-3">
+                <h3 className="font-bold text-stone-800 flex items-center gap-2 text-sm sm:text-base">
+                  <UserPlus className="w-4 h-4 sm:w-5 sm:h-5 text-[var(--ns-accent-text,#B88B4A)]" /> Yeni Umreci Kayıt Formu
+                </h3>
               </div>
 
               <div className="space-y-3">

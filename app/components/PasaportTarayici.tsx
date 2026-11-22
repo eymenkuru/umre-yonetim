@@ -834,29 +834,29 @@ export default function PasaportTarayici({
           document.body
         )}
 
-      <div className="bg-[#141416] text-stone-100 p-5 rounded-2xl border border-zinc-800 flex flex-wrap items-center justify-between gap-4 shadow-sm">
-        <div className="flex items-start gap-3.5 min-w-[220px] flex-1">
-          <div className="p-3 rounded-xl bg-[#1E1E22] text-[var(--ns-accent,#DFB468)] border border-zinc-700 shrink-0">
-            <ScanLine className="w-6 h-6" />
+      <div className="bg-white p-3.5 sm:p-4 rounded-2xl border border-stone-200/90 flex flex-wrap items-center justify-between gap-3 shadow-xs">
+        <div className="flex items-center gap-3 min-w-[200px] flex-1">
+          <div className="w-10 h-10 rounded-xl bg-[var(--ns-accent-soft,rgba(223,180,104,0.16))] text-[var(--ns-accent-text,#9E7538)] flex items-center justify-center shrink-0">
+            <ScanLine className="w-5 h-5" />
           </div>
-          <div>
-            <h4 className="text-base font-bold text-[var(--ns-accent,#DFB468)]">
-              Toplu Pasaport Tarama &amp; Otomatik Kayıt
+          <div className="min-w-0">
+            <h4 className="text-xs sm:text-sm font-bold text-stone-800 truncate">
+              Toplu Pasaport Tarama (OCR)
             </h4>
-            <p className="text-xs text-stone-400 mt-0.5 leading-relaxed">
-              Pasaport görsellerinden ad-soyad, pasaport ve T.C. kimlik bilgilerini okuyarak doğrulama, yaş grubu ve oda tipi atamasıyla hızlıca kafileye ekleyin.
+            <p className="text-[11px] text-stone-500 truncate mt-0.5">
+              Ad-soyad, pasaport ve T.C. bilgilerini otomatik okuyup oda tipiyle ekler
             </p>
           </div>
         </div>
 
-        <label className="touch-manipulation cursor-pointer inline-flex items-center justify-center gap-2 bg-gradient-to-r from-[var(--ns-accent,#DFB468)] to-[var(--ns-accent-dark,#C59B52)] text-[var(--ns-accent-fg,#111113)] font-bold px-5 py-3 rounded-xl text-xs transition shrink-0 shadow-sm hover:opacity-95">
+        <label className="touch-manipulation cursor-pointer inline-flex items-center justify-center gap-2 ns-grad-btn font-bold px-4 py-2.5 rounded-xl text-xs transition shrink-0 shadow-xs">
           {taraniyor ? (
             <>
               <Loader2 className="w-4 h-4 animate-spin" /> {ilerleme}
             </>
           ) : (
             <>
-              <Upload className="w-4 h-4" /> Çoklu Pasaport Seç
+              <Upload className="w-4 h-4" /> Pasaport Seç
             </>
           )}
           <input
