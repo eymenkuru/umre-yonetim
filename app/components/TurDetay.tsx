@@ -19,9 +19,11 @@ import {
   Shuffle,
   Check,
   AlertTriangle,
+  X,
 } from "lucide-react";
-import { TurPaketi, Umreci } from "./TurHesaplayici";
+import { TurPaketi, Umreci, TaksitKalemi } from "./TurHesaplayici";
 import OzelSecici from "./OzelSecici";
+import SilOnayBalonu from "./SilOnayBalonu";
 
 interface Props {
   tur: TurPaketi;
@@ -52,6 +54,7 @@ export default function TurDetay({
   tur,
   umreciler,
   onTurSil,
+  onUmreciGuncelle,
   onTopluPnrAta,
   onOdemeEkle,
   onUmreciSil,
@@ -65,6 +68,7 @@ export default function TurDetay({
     "Tümü" | "2 Kişilik" | "3 Kişilik" | "4 Kişilik"
   >("Tümü");
   const [silmeOnayiAcik, setSilmeOnayiAcik] = useState<boolean>(false);
+  const [silinecekYolcu, setSilinecekYolcu] = useState<Umreci | null>(null);
 
   const [manuelOdalar, setManuelOdalar] = useState<OdaKarti[] | null>(null);
   const [kilitliOdalar, setKilitliOdalar] = useState<Record<number, boolean>>({});
@@ -80,7 +84,9 @@ export default function TurDetay({
   const [topluPnr, setTopluPnr] = useState("");
 
   const [odemeGirilenId, setOdemeGirilenId] = useState<number | null>(null);
+  const [odemeModu, setOdemeModu] = useState<"tek-odeme" | "taksit">("tek-odeme");
   const [girilenOdemeTutari, setGirilenOdemeTutari] = useState<string>("");
+  const [yeniTaksitSayisi, setYeniTaksitSayisi] = useState<number>(3);
 
   const [varsayilanPrimUsd, setVarsayilanPrimUsd] = useState<number>(
     Number(tur.hocaPrimUsd) || 50
@@ -105,6 +111,57 @@ export default function TurDetay({
     setGirilenOdemeTutari("");
   };
 
+  const taksitPlaniOlustur = (yolcu: Umreci) => {
+    if (!onUmreciGuncelle) return;
+    const kalan = Math.max(0, yolcu.toplamTutar - yolcu.odenenTutar);
+    if (kalan <= 0 || yeniTaksitSayisi < 2) return;
+
+    const taksitBasi = Math.floor(kalan / yeniTaksitSayisi);
+    const kusurat = kalan - taksitBasi * yeniTaksitSayisi;
+    const bugun = new Date();
+
+    const plan: TaksitKalemi[] = Array.from({ length: yeniTaksitSayisi }).map(
+      (_, idx) => {
+        const vade = new Date(bugun);
+        vade.setMonth(bugun.getMonth() + idx + 1);
+        return {
+          id: Date.now() + idx,
+          vadeTarihi: vade.toLocaleDateString("tr-TR"),
+          tutar: idx === 0 ? taksitBasi + kusurat : taksitBasi,
+          odendi: false,
+        };
+      }
+    );
+
+    onUmreciGuncelle({ ...yolcu, taksitPlani: plan });
+  };
+
+  const taksitOde = (yolcu: Umreci, taksitId: number) => {
+    if (!onUmreciGuncelle) return;
+    const plan = yolcu.taksitPlani || [];
+    const hedefTaksit = plan.find((t) => t.id === taksitId);
+    if (!hedefTaksit || hedefTaksit.odendi) return;
+
+    const guncelPlan = plan.map((t) =>
+      t.id === taksitId ? { ...t, odendi: true } : t
+    );
+
+    onUmreciGuncelle({
+      ...yolcu,
+      odenenTutar: Math.min(yolcu.toplamTutar, yolcu.odenenTutar + hedefTaksit.tutar),
+      taksitPlani: guncelPlan,
+    });
+    onOdemeEkle(yolcu.id, hedefTaksit.tutar);
+  };
+
+  const taksitPlaniniKaldir = (yolcu: Umreci) => {
+    if (!onUmreciGuncelle) return;
+    onUmreciGuncelle({ ...yolcu, taksitPlani: [] });
+  };
+
+  const odaKapasitesi = (tip: "2 Kişilik" | "3 Kişilik" | "4 Kişilik"): number =>
+    tip === "2 Kişilik" ? 2 : tip === "3 Kişilik" ? 3 : 4;
+
   const otomatikOdaOlustur = (): OdaKarti[] => {
     const tipler: ("2 Kişilik" | "3 Kişilik" | "4 Kişilik")[] = [
       "2 Kişilik",
@@ -115,9 +172,10 @@ export default function TurDetay({
     let odaNoSayaci = 1;
 
     tipler.forEach((tip) => {
-      const kapasite = tip === "2 Kişilik" ? 2 : tip === "3 Kişilik" ? 3 : 4;
+      const kapasite = odaKapasitesi(tip);
       const gruptakiler = turYolculari.filter((u) => u.odaTipi === tip);
 
+      // Sadece aynı soyadlıları grupla; farklı soyadlılar asla aynı odaya karıştırılmaz
       const soyadMap = new Map<string, Umreci[]>();
       gruptakiler.forEach((u) => {
         const parcalar = u.adSoyad.trim().split(/\s+/);
@@ -130,18 +188,22 @@ export default function TurDetay({
         soyadMap.set(soyad, mevcut);
       });
 
-      const siraliYolcular: Umreci[] = [];
-      Array.from(soyadMap.values())
-        .sort((a, b) => b.length - a.length)
-        .forEach((aile) => siraliYolcular.push(...aile));
-
-      for (let i = 0; i < siraliYolcular.length; i += kapasite) {
-        sonuc.push({
-          odaNo: odaNoSayaci++,
-          tip,
-          uyeler: siraliYolcular.slice(i, i + kapasite),
+      Array.from(soyadMap.entries())
+        .sort((a, b) =>
+          b[1].length !== a[1].length
+            ? b[1].length - a[1].length
+            : a[0].localeCompare(b[0], "tr-TR")
+        )
+        .forEach(([, aile]) => {
+          aile.sort((x, y) => x.adSoyad.localeCompare(y.adSoyad, "tr-TR"));
+          for (let i = 0; i < aile.length; i += kapasite) {
+            sonuc.push({
+              odaNo: odaNoSayaci++,
+              tip,
+              uyeler: aile.slice(i, i + kapasite),
+            });
+          }
         });
-      }
     });
 
     return sonuc;
@@ -194,53 +256,10 @@ export default function TurDetay({
     odaFilterTip === "Tümü" ? odalar : odalar.filter((o) => o.tip === odaFilterTip);
 
   const otomatikKaristirVeYerlestir = () => {
-    const mevcut = guncelOdaListesi();
-    const kilitliListe = mevcut.filter((o) => kilitliOdalar[o.odaNo]);
-    const kilitliUyeIds = new Set<number>();
-    kilitliListe.forEach((o) => o.uyeler.forEach((u) => kilitliUyeIds.add(u.id)));
-
-    const acikYolcular = turYolculari.filter((u) => !kilitliUyeIds.has(u.id));
-    const tipler: ("2 Kişilik" | "3 Kişilik" | "4 Kişilik")[] = [
-      "2 Kişilik",
-      "3 Kişilik",
-      "4 Kişilik",
-    ];
-    const yeniAcikOdalar: OdaKarti[] = [];
-    let odaNoSayaci =
-      kilitliListe.reduce((max, o) => Math.max(max, o.odaNo), 0) + 1;
-
-    tipler.forEach((tip) => {
-      const kapasite = tip === "2 Kişilik" ? 2 : tip === "3 Kişilik" ? 3 : 4;
-      const gruptakiler = acikYolcular.filter((u) => u.odaTipi === tip);
-
-      const soyadMap = new Map<string, Umreci[]>();
-      gruptakiler.forEach((u) => {
-        const parcalar = u.adSoyad.trim().split(/\s+/);
-        const soyad =
-          parcalar.length > 1
-            ? parcalar[parcalar.length - 1].toLocaleUpperCase("tr-TR")
-            : u.adSoyad.toLocaleUpperCase("tr-TR");
-        const mevcutAile = soyadMap.get(soyad) || [];
-        mevcutAile.push(u);
-        soyadMap.set(soyad, mevcutAile);
-      });
-
-      const siraliYolcular: Umreci[] = [];
-      Array.from(soyadMap.values())
-        .sort((a, b) => b.length - a.length)
-        .forEach((aile) => siraliYolcular.push(...aile));
-
-      for (let i = 0; i < siraliYolcular.length; i += kapasite) {
-        yeniAcikOdalar.push({
-          odaNo: odaNoSayaci++,
-          tip,
-          uyeler: siraliYolcular.slice(i, i + kapasite),
-        });
-      }
-    });
-
-    setManuelOdalar([...kilitliListe, ...yeniAcikOdalar]);
+    // Mevcut yerleşimi ve kilitleri tamamen sıfırla, kurallara göre baştan dağıt
+    setKilitliOdalar({});
     setSeciliOdaUyeler({});
+    setManuelOdalar(otomatikOdaOlustur());
   };
 
   const seciliUyeleriYeniOdayaTasi = (
@@ -250,6 +269,12 @@ export default function TurDetay({
       .filter((k) => seciliOdaUyeler[Number(k)])
       .map(Number);
     if (seciliIds.length === 0) return;
+
+    const maxKapasite = odaKapasitesi(hedefTip);
+    if (seciliIds.length > maxKapasite) {
+      alert(`${hedefTip} odaya en fazla ${maxKapasite} kişi yerleştirebilirsiniz.`);
+      return;
+    }
 
     const mevcut = guncelOdaListesi();
     const secilenKisiler = turYolculari.filter((u) => seciliIds.includes(u.id));
@@ -278,6 +303,15 @@ export default function TurDetay({
 
     if (!kaynakOda || !hedefOda || !tasinanKisi) return;
     if (kaynakOda.odaNo === hedefOda.odaNo) return;
+
+    // Sıkı kapasite kontrolü: dolu odaya yeni yolcu eklenemez
+    const maxKapasite = odaKapasitesi(hedefOda.tip);
+    if (hedefOda.uyeler.length >= maxKapasite) {
+      alert(
+        `Oda #${hedefOda.odaNo} (${hedefOda.tip}) tamamen dolu! En fazla ${maxKapasite} kişi yerleştirilebilir.`
+      );
+      return;
+    }
 
     const guncel = odalar
       .map((oda) => {
@@ -396,8 +430,8 @@ export default function TurDetay({
     setTimeout(() => setPrimKasaMesaji(""), 4000);
   };
 
-  return (
-    <div className="space-y-6">
+return (
+    <div className="space-y-6 animate-ns-enter">
       {/* ÜST TUR ÖZET KARTI */}
       <div className="bg-[#141416] text-white p-5 sm:p-6 rounded-2xl border border-zinc-800 shadow-sm space-y-4">
         <div className="flex flex-wrap justify-between items-start gap-4">
@@ -548,8 +582,8 @@ export default function TurDetay({
             </h3>
           </div>
 
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs md:text-sm">
+            <div className="hidden lg:block overflow-x-auto">
+              <table className="w-full text-left text-xs md:text-sm">
               <thead className="bg-stone-50/60 border-b border-stone-200 text-stone-500 text-xs">
                 <tr>
                   <th className="p-3.5">Ad Soyad</th>
@@ -640,89 +674,473 @@ export default function TurDetay({
                             <Clock className="w-3.5 h-3.5" /> {u.vizeDurumu}
                           </button>
                         </td>
-                        <td className="p-3.5">
-                          {odemeGirilenId === u.id ? (
-                            <div className="flex items-center gap-1">
-                              <input
-                                type="number"
-                                placeholder="+/- $"
-                                max={kalan}
-                                min={-u.odenenTutar}
-                                value={girilenOdemeTutari}
-                                onChange={(e) => {
-                                  const raw = e.target.value;
-                                  if (raw === "" || raw === "-") {
-                                    setGirilenOdemeTutari(raw);
-                                    return;
-                                  }
-                                  const val = Number(raw);
-                                  if (val > kalan) {
-                                    setGirilenOdemeTutari(String(kalan));
-                                  } else if (val < -u.odenenTutar) {
-                                    setGirilenOdemeTutari(String(-u.odenenTutar));
-                                  } else {
-                                    setGirilenOdemeTutari(raw);
-                                  }
-                                }}
-                                onKeyDown={(e) => {
-                                  if (e.key === "Enter") odemeOnayla(u.id);
-                                }}
-                                className="w-20 border border-[var(--ns-accent,#DFB468)] rounded-lg px-2 py-1 text-xs font-bold"
-                                autoFocus
-                              />
-                              <button
-                                type="button"
-                                onClick={() => odemeOnayla(u.id)}
-                                className="bg-[#141416] text-[var(--ns-accent,#DFB468)] px-2 py-1 rounded-lg text-xs font-bold"
-                              >
-                                OK
-                              </button>
+<td className="p-3.5">
+                          {u.ucretsizMi ? (
+                            <div className="w-[172px] text-center text-[11px] font-bold text-stone-700 px-2 py-1.5 rounded-xl bg-stone-100 border border-stone-200">
+                              0 $ (Ücretsiz)
                             </div>
-                          ) : (
-                            <div className="flex items-center gap-2">
-                              <div>
-                                <div className="font-bold text-stone-800 text-xs">
-                                  {u.odenenTutar}$ / {u.toplamTutar}$
+                          ) : odemeGirilenId === u.id ? (
+                            <div className="w-[225px] bg-stone-50 p-2 rounded-xl border border-[var(--ns-accent,#DFB468)] space-y-1.5">
+                              <div className="flex items-center justify-between gap-1">
+                                <div className="inline-flex bg-stone-200/80 p-0.5 rounded-lg text-[10px]">
+                                  <button
+                                    type="button"
+                                    onClick={() => setOdemeModu("tek-odeme")}
+                                    className={`px-2 py-0.5 rounded-md font-bold transition ${
+                                      odemeModu === "tek-odeme"
+                                        ? "bg-[#141416] text-[var(--ns-accent,#DFB468)]"
+                                        : "text-stone-600"
+                                    }`}
+                                  >
+                                    Ödeme Gir
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => setOdemeModu("taksit")}
+                                    className={`px-2 py-0.5 rounded-md font-bold transition ${
+                                      odemeModu === "taksit"
+                                        ? "bg-[#141416] text-[var(--ns-accent,#DFB468)]"
+                                        : "text-stone-600"
+                                    }`}
+                                  >
+                                    Taksit
+                                  </button>
                                 </div>
-                                {kalan > 0 ? (
-                                  <span className="text-[11px] text-red-600 font-semibold">
-                                    Kalan: {kalan}$
-                                  </span>
-                                ) : (
-                                  <span className="text-[11px] text-emerald-600 font-semibold">
-                                    Ödendi ✓
-                                  </span>
-                                )}
+                                <button
+                                  type="button"
+                                  onClick={() => setOdemeGirilenId(null)}
+                                  className="text-stone-400 hover:text-stone-700 p-0.5"
+                                >
+                                  <X className="w-3.5 h-3.5" />
+                                </button>
                               </div>
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  setOdemeGirilenId(u.id);
-                                  setGirilenOdemeTutari(kalan > 0 ? String(kalan) : "");
-                                }}
-                                className="p-1.5 rounded-lg bg-[#141416] text-[var(--ns-accent,#DFB468)]"
-                              >
-                                <DollarSign className="w-3.5 h-3.5" />
-                              </button>
+
+                              {odemeModu === "tek-odeme" ? (
+                                <div className="flex items-center gap-1.5">
+                                  <div className="relative flex-1">
+                                    <span className="absolute left-2.5 top-1.5 text-xs font-bold text-[var(--ns-accent-text,#9E7538)]">
+                                      $
+                                    </span>
+                                    <input
+                                      type="number"
+                                      placeholder="+/- Tutar"
+                                      max={kalan}
+                                      min={-u.odenenTutar}
+                                      value={girilenOdemeTutari}
+                                      onChange={(e) => {
+                                        const raw = e.target.value;
+                                        if (raw === "" || raw === "-") {
+                                          setGirilenOdemeTutari(raw);
+                                          return;
+                                        }
+                                        const val = Number(raw);
+                                        if (val > kalan) {
+                                          setGirilenOdemeTutari(String(kalan));
+                                        } else if (val < -u.odenenTutar) {
+                                          setGirilenOdemeTutari(String(-u.odenenTutar));
+                                        } else {
+                                          setGirilenOdemeTutari(raw);
+                                        }
+                                      }}
+                                      onKeyDown={(e) => {
+                                        if (e.key === "Enter") odemeOnayla(u.id);
+                                        if (e.key === "Escape") setOdemeGirilenId(null);
+                                      }}
+                                      className="w-full h-8 pl-6 pr-2 border border-stone-300 focus:border-[var(--ns-accent,#DFB468)] bg-white rounded-lg text-xs font-bold focus:outline-none"
+                                      autoFocus
+                                    />
+                                  </div>
+                                  <button
+                                    type="button"
+                                    onClick={() => odemeOnayla(u.id)}
+                                    className="h-8 bg-[#141416] text-[var(--ns-accent,#DFB468)] px-3 rounded-lg text-xs font-bold"
+                                  >
+                                    Onayla
+                                  </button>
+                                </div>
+                              ) : (
+                                <div className="space-y-1.5 text-[11px]">
+                                  {(u.taksitPlani || []).length > 0 ? (
+                                    <>
+                                      {(u.taksitPlani || []).map((tk, tIdx) => (
+                                        <div
+                                          key={tk.id}
+                                          className="flex items-center justify-between gap-2 bg-white px-2 py-1 rounded-lg border border-stone-200"
+                                        >
+                                          <span>
+                                            {tIdx + 1}. ({tk.vadeTarihi}): <strong>{tk.tutar}$</strong>
+                                          </span>
+                                          {tk.odendi ? (
+                                            <span className="text-emerald-600 font-bold">Ödendi ✓</span>
+                                          ) : (
+                                            <button
+                                              type="button"
+                                              onClick={() => taksitOde(u, tk.id)}
+                                              className="bg-[#141416] text-[var(--ns-accent,#DFB468)] px-2 py-0.5 rounded font-bold"
+                                            >
+                                              Öde
+                                            </button>
+                                          )}
+                                        </div>
+                                      ))}
+                                      <button
+                                        type="button"
+                                        onClick={() => taksitPlaniniKaldir(u)}
+                                        className="text-[10px] text-red-500 hover:underline"
+                                      >
+                                        Taksit Planını Sil
+                                      </button>
+                                    </>
+                                  ) : kalan > 0 ? (
+                                    <div className="flex items-center gap-1.5">
+                                      <div className="w-28">
+                                        <OzelSecici
+                                          compact={true}
+                                          secenekler={[2, 3, 4, 5, 6].map((n) => ({
+                                            value: String(n),
+                                            label: `${n} Taksit`,
+                                          }))}
+                                          seciliDeger={String(yeniTaksitSayisi)}
+                                          onDegistir={(val) => setYeniTaksitSayisi(Number(val))}
+                                        />
+                                      </div>
+                                      <button
+                                        type="button"
+                                        onClick={() => taksitPlaniOlustur(u)}
+                                        className="flex-1 h-9 bg-[#141416] text-[var(--ns-accent,#DFB468)] px-2.5 rounded-xl font-bold"
+                                      >
+                                        Böl ({kalan}$)
+                                      </button>
+                                    </div>
+                                  ) : (
+                                    <span className="text-emerald-600 font-semibold block text-center py-1">
+                                      ✓ Borç tamamlandı
+                                    </span>
+                                  )}
+                                </div>
+                              )}
                             </div>
-                          )}
+                          ) : (() => {
+                            const odemeYuzdesi =
+                              u.toplamTutar > 0
+                                ? Math.min(100, Math.round((u.odenenTutar / u.toplamTutar) * 100))
+                                : 100;
+                            const aktifTaksitSayisi = (u.taksitPlani || []).filter(
+                              (t) => !t.odendi
+                            ).length;
+
+                            return (
+                              <div className="w-[172px] flex items-center justify-between gap-2 bg-stone-50/90 px-2 py-1.5 rounded-xl border border-stone-200/80">
+                                <div className="flex-1 min-w-0 space-y-1">
+                                  <div className="text-[11px] font-bold text-stone-800 whitespace-nowrap leading-none">
+                                    {u.odenenTutar}
+                                    <span className="text-stone-400 font-normal">
+                                      /{u.toplamTutar}$
+                                    </span>
+                                  </div>
+                                  <div className="w-full h-1 bg-stone-200 rounded-full overflow-hidden">
+                                    <div
+                                      className={`h-full rounded-full transition-all ${
+                                        kalan === 0
+                                          ? "bg-emerald-500"
+                                          : "bg-gradient-to-r from-[var(--ns-accent,#DFB468)] to-[var(--ns-accent-dark,#C59B52)]"
+                                      }`}
+                                      style={{ width: `${odemeYuzdesi}%` }}
+                                    />
+                                  </div>
+                                </div>
+
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setOdemeGirilenId(u.id);
+                                    setOdemeModu("tek-odeme");
+                                    setGirilenOdemeTutari(kalan > 0 ? String(kalan) : "");
+                                  }}
+                                  className="touch-manipulation inline-flex items-center justify-center gap-1 bg-[#141416] hover:bg-zinc-800 text-[var(--ns-accent,#DFB468)] px-2 py-1.5 rounded-lg text-[10px] font-bold transition shrink-0"
+                                >
+                                  <DollarSign className="w-3 h-3" />
+                                  <span>Ödeme</span>
+                                  {aktifTaksitSayisi > 0 && (
+                                    <span className="px-1 rounded bg-[var(--ns-accent,#DFB468)] text-[var(--ns-accent-fg,#111113)] text-[9px]">
+                                      {aktifTaksitSayisi}T
+                                    </span>
+                                  )}
+                                </button>
+                              </div>
+                            );
+                          })()}
                         </td>
-                        <td className="p-3.5 text-right">
-                          <button
-                            type="button"
-                            onClick={() => onUmreciSil(u.id)}
-                            className="text-stone-400 hover:text-red-600 p-1.5"
-                          >
-                            <Trash2 className="w-4 h-4" />
-                          </button>
+                        <td className="p-3.5 text-right whitespace-nowrap">
+                          <SilOnayBalonu onOnayla={() => onUmreciSil(u.id)} />
                         </td>
                       </tr>
                     );
                   })
                 )}
-              </tbody>
-            </table>
-          </div>
+</tbody>
+              </table>
+            </div>
+
+            {/* MOBİL: UMRECİLER İLE BİREBİR AYNI KAYDIRMASIZ KART GÖRÜNÜMÜ */}
+            <div className="lg:hidden p-3 space-y-2.5 bg-stone-50/40">
+              {turYolculari.map((u, idx) => {
+                const kalan = Math.max(0, u.toplamTutar - u.odenenTutar);
+                const odemeYuzdesi =
+                  u.toplamTutar > 0
+                    ? Math.min(100, Math.round((u.odenenTutar / u.toplamTutar) * 100))
+                    : 100;
+                const aktifTaksitSayisi = (u.taksitPlani || []).filter(
+                  (t) => !t.odendi
+                ).length;
+
+                return (
+                  <div
+                    key={u.id}
+                    className="bg-white p-3.5 rounded-2xl border border-stone-200/90 shadow-2xs space-y-3"
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0 flex-1 space-y-1">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className="text-[11px] font-bold text-stone-400">
+                            {idx + 1}.
+                          </span>
+                          <span className="font-bold text-stone-900 text-sm leading-snug">
+                            {u.adSoyad}
+                          </span>
+                          <span className="px-2 py-0.5 rounded-md bg-stone-100 text-stone-600 text-[10px] font-bold">
+                            {u.odaTipi}
+                          </span>
+                          {u.hocaMi && (
+                            <span className="px-1.5 py-0.5 rounded bg-[#141416] text-[var(--ns-accent,#DFB468)] text-[10px] font-bold">
+                              Hoca
+                            </span>
+                          )}
+                        </div>
+                        <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-[11px] text-stone-500">
+                          <span className="inline-flex items-center gap-1">
+                            <Phone className="w-3 h-3 text-stone-400" />
+                            {u.telefon || "-"}
+                          </span>
+                          {u.tcNo && <span className="font-mono">TC: {u.tcNo}</span>}
+                        </div>
+                      </div>
+
+                      <SilOnayBalonu
+                        kenarlikli={true}
+                        ikonBoyut="sm"
+                        onOnayla={() => onUmreciSil(u.id)}
+                      />
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-2">
+                      <button
+                        type="button"
+                        onClick={() => onPasaportToggle(u.id)}
+                        className={`touch-manipulation flex items-center justify-center gap-1.5 py-2 px-2 rounded-xl text-[11px] font-bold border transition truncate ${
+                          u.pasaportTeslim
+                            ? "bg-emerald-50 text-emerald-800 border-emerald-200"
+                            : "bg-red-50 text-red-700 border-red-200"
+                        }`}
+                      >
+                        {u.pasaportTeslim ? (
+                          <>
+                            <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+                            <span className="truncate">{u.pasaportNo || "Teslim"}</span>
+                          </>
+                        ) : (
+                          <>
+                            <FileWarning className="w-3.5 h-3.5 shrink-0" />
+                            <span>Pasaport Eksik</span>
+                          </>
+                        )}
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => onVizeDegistir(u.id)}
+                        className={`touch-manipulation flex items-center justify-center gap-1.5 py-2 px-2 rounded-xl text-[11px] font-bold border transition truncate ${
+                          u.vizeDurumu === "Onaylandı"
+                            ? "bg-[#141416] text-[var(--ns-accent,#DFB468)] border-[#141416]"
+                            : u.vizeDurumu === "Bekliyor"
+                            ? "bg-amber-50 text-amber-800 border-amber-200"
+                            : "bg-stone-50 text-stone-600 border-stone-200"
+                        }`}
+                      >
+                        <Clock className="w-3.5 h-3.5 shrink-0" />
+                        <span className="truncate">Vize: {u.vizeDurumu}</span>
+                      </button>
+                    </div>
+
+                    {u.ucretsizMi ? (
+                      <div className="w-full text-center text-xs font-bold text-stone-700 py-2 rounded-xl bg-stone-50 border border-stone-200">
+                        0 $ (Ücretsiz / Görevli)
+                      </div>
+                    ) : odemeGirilenId === u.id ? (
+                      <div className="bg-stone-50 p-2.5 rounded-xl border border-[var(--ns-accent,#DFB468)] space-y-2">
+                        <div className="flex items-center justify-between gap-1">
+                          <div className="inline-flex bg-stone-200/80 p-0.5 rounded-lg text-[10px]">
+                            <button
+                              type="button"
+                              onClick={() => setOdemeModu("tek-odeme")}
+                              className={`px-2.5 py-1 rounded-md font-bold transition ${
+                                odemeModu === "tek-odeme"
+                                  ? "bg-[#141416] text-[var(--ns-accent,#DFB468)]"
+                                  : "text-stone-600"
+                              }`}
+                            >
+                              Ödeme Gir
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setOdemeModu("taksit")}
+                              className={`px-2.5 py-1 rounded-md font-bold transition ${
+                                odemeModu === "taksit"
+                                  ? "bg-[#141416] text-[var(--ns-accent,#DFB468)]"
+                                  : "text-stone-600"
+                              }`}
+                            >
+                              Taksit
+                            </button>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => setOdemeGirilenId(null)}
+                            className="text-stone-400 hover:text-stone-700 p-1"
+                          >
+                            <X className="w-4 h-4" />
+                          </button>
+                        </div>
+
+                        {odemeModu === "tek-odeme" ? (
+                          <div className="flex items-center gap-1.5">
+                            <input
+                              type="number"
+                              placeholder="+/- Tutar ($)"
+                              max={kalan}
+                              min={-u.odenenTutar}
+                              value={girilenOdemeTutari}
+                              onChange={(e) => setGirilenOdemeTutari(e.target.value)}
+                              className="flex-1 h-9 px-3 border border-stone-300 bg-white rounded-lg text-xs font-bold focus:outline-none focus:border-[var(--ns-accent,#DFB468)]"
+                            />
+                            <button
+                              type="button"
+                              onClick={() => odemeOnayla(u.id)}
+                              className="h-9 bg-[#141416] text-[var(--ns-accent,#DFB468)] px-4 rounded-lg text-xs font-bold"
+                            >
+                              Onayla
+                            </button>
+                          </div>
+                        ) : (
+                          <div className="space-y-1.5 text-xs">
+                            {(u.taksitPlani || []).length > 0 ? (
+                              <>
+                                {(u.taksitPlani || []).map((tk, tIdx) => (
+                                  <div
+                                    key={tk.id}
+                                    className="flex items-center justify-between gap-2 bg-white px-2.5 py-1.5 rounded-lg border border-stone-200"
+                                  >
+                                    <span>
+                                      {tIdx + 1}. ({tk.vadeTarihi}): <strong>{tk.tutar}$</strong>
+                                    </span>
+                                    {tk.odendi ? (
+                                      <span className="text-emerald-600 font-bold">Ödendi ✓</span>
+                                    ) : (
+                                      <button
+                                        type="button"
+                                        onClick={() => taksitOde(u, tk.id)}
+                                        className="bg-[#141416] text-[var(--ns-accent,#DFB468)] px-2.5 py-1 rounded font-bold text-[11px]"
+                                      >
+                                        Öde
+                                      </button>
+                                    )}
+                                  </div>
+                                ))}
+                                <button
+                                  type="button"
+                                  onClick={() => taksitPlaniniKaldir(u)}
+                                  className="text-[11px] text-red-500 hover:underline"
+                                >
+                                  Taksit Planını Sil
+                                </button>
+                              </>
+                            ) : kalan > 0 ? (
+                              <div className="flex items-center gap-2">
+                                <div className="w-28">
+                                  <OzelSecici
+                                    compact={true}
+                                    secenekler={[2, 3, 4, 5, 6].map((n) => ({
+                                      value: String(n),
+                                      label: `${n} Taksit`,
+                                    }))}
+                                    seciliDeger={String(yeniTaksitSayisi)}
+                                    onDegistir={(val) => setYeniTaksitSayisi(Number(val))}
+                                  />
+                                </div>
+                                <button
+                                  type="button"
+                                  onClick={() => taksitPlaniOlustur(u)}
+                                  className="flex-1 h-9 bg-[#141416] text-[var(--ns-accent,#DFB468)] px-3 rounded-xl font-bold text-xs"
+                                >
+                                  Böl ({kalan}$)
+                                </button>
+                              </div>
+                            ) : (
+                              <span className="text-emerald-600 font-semibold block text-center py-1">
+                                ✓ Borç tamamlandı
+                              </span>
+                            )}
+                          </div>
+                        )}
+                      </div>
+                    ) : (
+                      <div className="flex items-center justify-between gap-3 bg-stone-50/80 px-3 py-2 rounded-xl border border-stone-200/80">
+                        <div className="flex-1 min-w-0 space-y-1">
+                          <div className="flex items-center justify-between text-[11px] font-bold">
+                            <span className="text-stone-800">
+                              {u.odenenTutar} / {u.toplamTutar} $
+                            </span>
+                            <span
+                              className={kalan === 0 ? "text-emerald-600" : "text-stone-500"}
+                            >
+                              {kalan === 0 ? "Ödendi ✓" : `Kalan: ${kalan}$`}
+                            </span>
+                          </div>
+                          <div className="w-full h-1.5 bg-stone-200 rounded-full overflow-hidden">
+                            <div
+                              className={`h-full rounded-full transition-all ${
+                                kalan === 0
+                                  ? "bg-emerald-500"
+                                  : "bg-gradient-to-r from-[var(--ns-accent,#DFB468)] to-[var(--ns-accent-dark,#C59B52)]"
+                              }`}
+                              style={{ width: `${odemeYuzdesi}%` }}
+                            />
+                          </div>
+                        </div>
+
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setOdemeGirilenId(u.id);
+                            setOdemeModu("tek-odeme");
+                            setGirilenOdemeTutari(kalan > 0 ? String(kalan) : "");
+                          }}
+                          className="touch-manipulation inline-flex items-center justify-center gap-1 bg-[#141416] text-[var(--ns-accent,#DFB468)] px-3 py-2 rounded-xl text-[11px] font-bold shrink-0"
+                        >
+                          <DollarSign className="w-3.5 h-3.5" />
+                          <span>Ödeme</span>
+                          {aktifTaksitSayisi > 0 && (
+                            <span className="px-1 rounded bg-[var(--ns-accent,#DFB468)] text-[var(--ns-accent-fg,#111113)] text-[9px]">
+                              {aktifTaksitSayisi}T
+                            </span>
+                          )}
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
         </div>
       )}
 

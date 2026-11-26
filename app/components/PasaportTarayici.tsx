@@ -834,16 +834,16 @@ export default function PasaportTarayici({
           document.body
         )}
 
-      <div className="bg-white p-3.5 sm:p-4 rounded-2xl border border-stone-200/90 flex flex-wrap items-center justify-between gap-3 shadow-xs">
-        <div className="flex items-center gap-3 min-w-[200px] flex-1">
+      <div className="bg-white p-3.5 sm:p-4 rounded-2xl border border-stone-200/90 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-xs">
+        <div className="flex items-start sm:items-center gap-3 min-w-0 flex-1">
           <div className="w-10 h-10 rounded-xl bg-[var(--ns-accent-soft,rgba(223,180,104,0.16))] text-[var(--ns-accent-text,#9E7538)] flex items-center justify-center shrink-0">
             <ScanLine className="w-5 h-5" />
           </div>
           <div className="min-w-0">
-            <h4 className="text-xs sm:text-sm font-bold text-stone-800 truncate">
+            <h4 className="text-xs sm:text-sm font-bold text-stone-800 leading-snug">
               Toplu Pasaport Tarama (OCR)
             </h4>
-            <p className="text-[11px] text-stone-500 truncate mt-0.5">
+            <p className="text-[11px] text-stone-500 leading-snug mt-0.5">
               Ad-soyad, pasaport ve T.C. bilgilerini otomatik okuyup oda tipiyle ekler
             </p>
           </div>

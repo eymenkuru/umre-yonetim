@@ -619,3 +619,12 @@ textarea:focus {
   font-variant-numeric: tabular-nums;
   letter-spacing: 0.01em;
 }
+/* Tüm iç kutulardaki gri (stone-50) arka planları temiz beyaza çevir */
+:root:not(.dark) .bg-stone-50,
+:root:not(.dark) .bg-stone-50\/90,
+:root:not(.dark) .bg-stone-50\/80,
+:root:not(.dark) .bg-stone-50\/70,
+:root:not(.dark) .bg-stone-50\/60,
+:root:not(.dark) .bg-stone-50\/40 {
+  background-color: #ffffff !important;
+}
