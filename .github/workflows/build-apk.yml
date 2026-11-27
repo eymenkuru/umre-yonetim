@@ -70,12 +70,6 @@ jobs:
           ./gradlew assembleRelease --no-daemon -Pandroid.injected.signing.store.file=$(pwd)/nurusiyah-release.keystore -Pandroid.injected.signing.store.password=nurusiyah2026 -Pandroid.injected.signing.key.alias=nurusiyah -Pandroid.injected.signing.key.password=nurusiyah2026
           cp app/build/outputs/apk/release/app-release.apk ../NurusiyahTurizm.apk
 
-      - name: APK Dosyasini Artifact Olarak Yukle
-        uses: actions/upload-artifact@v4
-        with:
-          name: Nurusiyah-Panel-APK
-          path: NurusiyahTurizm.apk
-
       - name: Otomatik Guncelleme Icin GitHub Release Yayinla
         uses: softprops/action-gh-release@v2
         with:
