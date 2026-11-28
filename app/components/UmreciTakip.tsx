@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useEffect, useRef } from "react";
+import { createPortal } from "react-dom";
 import {
   UserPlus,
   Search,
@@ -9,7 +10,6 @@ import {
   FileWarning,
   Phone,
   Edit3,
-  Trash2,
   Check,
   X,
   DollarSign,
@@ -23,6 +23,7 @@ import {
   Plane,
   FileSpreadsheet,
   Upload,
+  Briefcase,
 } from "lucide-react";
 import * as XLSX from "xlsx";
 import { TurPaketi, Umreci, TaksitKalemi, turGecmisMi } from "./TurHesaplayici";
@@ -41,13 +42,14 @@ interface Props {
   onUmreciEkle: (yeni: Umreci) => void;
   onTopluUmreciEkle: (
     yeniler: Umreci[],
-    guncellenecekler: { id: number; pasaportNo: string; tcNo: string }[]
+    guncellenecekler: (Partial<Umreci> & { id: number; pasaportNo: string; tcNo: string })[]
   ) => void;
   onUmreciGuncelle: (guncel: Umreci) => void;
   onOdemeEkle: (umreciId: number, tutarUsd: number) => void;
   onUmreciSil: (id: number) => void;
   onPasaportToggle: (id: number) => void;
   onVizeDegistir: (id: number) => void;
+  onCantaToggle?: (id: number) => void;
 }
 
 type DurumFiltresi = "tumu" | "eksik" | "borclu" | "tamam";
@@ -65,21 +67,16 @@ export default function UmreciTakip({
   onUmreciSil,
   onPasaportToggle,
   onVizeDegistir,
+  onCantaToggle,
 }: Props) {
-  const [anaMod, setAnaModState] = useState<"liste" | "kayit-al">(
-    disAnaMod ?? "liste"
-  );
+  const [yerelAnaMod, setYerelAnaMod] = useState<"liste" | "kayit-al">("liste");
+  const anaMod = disAnaMod ?? yerelAnaMod;
+  const [simdi] = useState(() => Date.now());
 
   const setAnaMod = (yeni: "liste" | "kayit-al") => {
-    setAnaModState(yeni);
+    setYerelAnaMod(yeni);
     if (onAnaModDegistir) onAnaModDegistir(yeni);
   };
-
-  useEffect(() => {
-    if (disAnaMod && disAnaMod !== anaMod) {
-      setAnaModState(disAnaMod);
-    }
-  }, [disAnaMod]);
 
   const [kayitYontemi, setKayitYontemi] = useState<
     "manuel-ekle" | "pasaport-tara" | "excel-aktar"
@@ -88,6 +85,10 @@ export default function UmreciTakip({
   // Excel'den Toplu Aktarım State'leri
   const [excelDosyaAdi, setExcelDosyaAdi] = useState<string>("");
   const [excelHedefTurId, setExcelHedefTurId] = useState<number>(turlar[0]?.id ?? 1);
+
+  const gecerliExcelHedefTurId = turlar.some((t) => t.id === excelHedefTurId)
+    ? excelHedefTurId
+    : turlar[0]?.id ?? excelHedefTurId;
   const [excelSutunlar, setExcelSutunlar] = useState<string[]>([]);
   const [excelSatirlar, setExcelSatirlar] = useState<Record<string, string>[]>([]);
   const [excelEsleme, setExcelEsleme] = useState({
@@ -96,24 +97,72 @@ export default function UmreciTakip({
     soyad: "",
     tcNo: "",
     pasaportNo: "",
+    dogumTarihi: "",
+    yas: "",
+    cinsiyet: "",
+    uyruk: "",
+    pasaportVerilisTarihi: "",
+    pasaportGecerlilikTarihi: "",
+    yolcuTipi: "",
     telefon: "",
     odaTipi: "",
+    cantaTeslim: "",
     pnrKodu: "",
     referansHoca: "",
+    fiyat: "",
+    toplamTutar: "",
     odenenTutar: "",
   });
+  const [haricTutulanExcelSatirlar, setHaricTutulanExcelSatirlar] = useState<number[]>([]);
+  const [excelEslemeAcik, setExcelEslemeAcik] = useState<boolean>(false);
+
+  const excelTarihIsoCevir = (deger: string): string => {
+    const s = (deger || "").trim();
+    if (!s) return "";
+    if (/^\d{4}-\d{2}-\d{2}/.test(s)) return s.slice(0, 10);
+    const dmy = s.match(/^(\d{1,2})[./-](\d{1,2})[./-](\d{4})$/);
+    if (dmy) {
+      return `${dmy[3]}-${dmy[2].padStart(2, "0")}-${dmy[1].padStart(2, "0")}`;
+    }
+    const seri = Number(s);
+    if (!isNaN(seri) && seri > 10000 && seri < 80000) {
+      const tarih = new Date(Math.round((seri - 25569) * 86400 * 1000));
+      if (!isNaN(tarih.getTime())) return tarih.toISOString().slice(0, 10);
+    }
+    return "";
+  };
   const [excelMesaj, setExcelMesaj] = useState<string>("");
 
   const excelNorm = (metin: string) =>
     (metin || "")
-      .toLocaleLowerCase("tr-TR")
-      .replace(/ı/g, "i")
-      .replace(/ğ/g, "g")
-      .replace(/ü/g, "u")
-      .replace(/ş/g, "s")
-      .replace(/ö/g, "o")
-      .replace(/ç/g, "c")
+      .replace(/[İIı]/g, "i")
+      .replace(/[Ğğ]/g, "g")
+      .replace(/[Üü]/g, "u")
+      .replace(/[Şş]/g, "s")
+      .replace(/[Öö]/g, "o")
+      .replace(/[Çç]/g, "c")
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .toLowerCase()
       .replace(/[^a-z0-9]/g, "");
+
+  const isimEslesmeAnahtari = (adSoyad: string) =>
+    (adSoyad || "")
+      .replace(/[İIı]/g, "i")
+      .replace(/[Ğğ]/g, "g")
+      .replace(/[Üü]/g, "u")
+      .replace(/[Şş]/g, "s")
+      .replace(/[Öö]/g, "o")
+      .replace(/[Çç]/g, "c")
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .toLowerCase()
+      .replace(/[^a-z0-9\s]/g, " ")
+      .trim()
+      .split(/\s+/)
+      .filter(Boolean)
+      .sort()
+      .join("");
 
   const excelSutunBul = (basliklar: string[], anahtarlar: string[]) => {
     for (const a of anahtarlar) {
@@ -183,17 +232,49 @@ export default function UmreciTakip({
       setExcelSatirlar(satirlar);
       setExcelEsleme({
         adSoyad: adSoyadSutun,
-        ad: adSoyadSutun ? "" : excelSutunBul(basliklar, ["ad", "adi", "isim", "name"]),
-        soyad: adSoyadSutun ? "" : excelSutunBul(basliklar, ["soyad", "soyadi", "surname"]),
+        ad: adSoyadSutun ? "" : excelSutunBul(basliklar, ["firstname", "ad", "adi", "isim", "name"]),
+        soyad: adSoyadSutun ? "" : excelSutunBul(basliklar, ["lastname", "soyad", "soyadi", "surname"]),
         tcNo: excelSutunBul(basliklar, ["tc", "tckimlik", "tckn", "kimlik"]),
-        pasaportNo: excelSutunBul(basliklar, ["pasaport", "passport", "passno"]),
-        telefon: excelSutunBul(basliklar, ["telefon", "tel", "gsm", "cep", "phone"]),
-        odaTipi: excelSutunBul(basliklar, ["odatipi", "oda", "room"]),
-        pnrKodu: excelSutunBul(basliklar, ["pnr", "rezervasyon", "bilet"]),
-        referansHoca: excelSutunBul(basliklar, ["referans", "hoca", "grup"]),
-        odenenTutar: excelSutunBul(basliklar, ["odenen", "odeme", "tahsilat", "paid"]),
+        pasaportNo: excelSutunBul(basliklar, ["documenttypenumber", "pasaport", "passport", "passno"]),
+        dogumTarihi: excelSutunBul(basliklar, ["dob", "dogum", "dogumtarihi", "birth"]),
+        yas: excelSutunBul(basliklar, ["yas", "age", "yasi"]),
+        cinsiyet: excelSutunBul(basliklar, ["gender", "cinsiyet", "sex"]),
+        uyruk: excelSutunBul(basliklar, ["citizenship", "nationality", "uyruk", "country"]),
+        pasaportVerilisTarihi: excelSutunBul(basliklar, ["issuedate", "verilis"]),
+        pasaportGecerlilikTarihi: excelSutunBul(basliklar, ["expirydate", "expiry", "gecerlilik", "bitis"]),
+        yolcuTipi: excelSutunBul(basliklar, [
+          "yolcutipi", "yastipi", "kisitipi", "yetiskin", "cocuk", "bebek", "type", "pax", "kategori",
+        ]),
+        telefon: excelSutunBul(basliklar, ["telefon", "tel", "gsm", "cep", "iletisim", "phone", "mobile"]),
+        odaTipi: excelSutunBul(basliklar, ["odatipi", "odakisi", "oda", "room", "konaklama", "yatak"]),
+        cantaTeslim: excelSutunBul(basliklar, ["cantadurumu", "cantateslim", "canta", "bagaj", "valiz"]),
+        pnrKodu: excelSutunBul(basliklar, ["pnr", "pnrkodu", "rezervasyon", "bilet"]),
+        referansHoca: excelSutunBul(basliklar, ["referans", "hoca", "grup", "kafilehocasi", "araci"]),
+        fiyat: excelSutunBul(basliklar, ["paketfiyati", "odafiyati", "fiyat", "ucret", "tarife", "price"]),
+        toplamTutar: excelSutunBul(basliklar, [
+          "odenecek", "odenecektutar", "odemesigereken", "odemegereken",
+          "toplamtutar", "toplam", "tutar", "borc", "sozlesme", "anlasma",
+          "odeme", "odemesi", "odem", "total", "amount",
+        ]),
+        odenenTutar: excelSutunBul(
+          basliklar.filter(
+            (b) =>
+              b !==
+              excelSutunBul(basliklar, [
+                "odenecek", "odenecektutar", "odemesigereken", "odemegereken",
+                "toplamtutar", "toplam", "tutar", "borc", "sozlesme", "anlasma",
+                "odeme", "odemesi", "odem", "total", "amount",
+              ])
+          ),
+          [
+            "odenen", "odenentutar", "alinanodeme", "alinan", "tahsilat",
+            "tahsil", "kapora", "pesinat", "odeme", "odem", "paid", "payment",
+          ]
+        ),
       });
-      setExcelMesaj(`"${dosya.name}" okundu (${satirlar.length} satır). Sütunları kontrol edip aktarabilirsiniz.`);
+      setHaricTutulanExcelSatirlar([]);
+      setExcelEslemeAcik(!adSoyadSutun);
+      setExcelMesaj(`"${dosya.name}" okundu (${satirlar.length} satır).`);
     } catch {
       setExcelMesaj("Excel dosyası okunamadı. Geçerli bir .xlsx / .xls / .csv seçin.");
     } finally {
@@ -201,15 +282,169 @@ export default function UmreciTakip({
     }
   };
 
-  const handleExcelAktar = () => {
-    const hedefTur = turlar.find((t) => t.id === Number(excelHedefTurId)) || turlar[0];
-    if (!hedefTur || excelSatirlar.length === 0) return;
+  const sayiParse = (ham: string): number | null => {
+    const temiz = String(ham ?? "").replace(",", ".").replace(/[^\d.-]/g, "").trim();
+    if (!temiz) return null;
+    const n = Number(temiz);
+    return isNaN(n) ? null : n;
+  };
 
-    const simdi = Date.now();
-    const yeniler: Umreci[] = [];
-    const guncellenecekler: { id: number; pasaportNo: string; tcNo: string }[] = [];
+  const cantaParse = (ham: string, mevcut?: boolean): boolean => {
+    const n = excelNorm(ham);
+    if (!n) return Boolean(mevcut);
+    if (
+      n.includes("almadi") ||
+      n.includes("almedi") ||
+      n.includes("yok") ||
+      n.includes("hayir") ||
+      n === "0" ||
+      n === "false"
+    ) {
+      return false;
+    }
+    if (
+      n.includes("aldi") ||
+      n.includes("teslim") ||
+      n.includes("var") ||
+      n.includes("evet") ||
+      n === "1" ||
+      n === "true"
+    ) {
+      return true;
+    }
+    return Boolean(mevcut);
+  };
+
+  const yasGrubuTespitEt = (
+    tipHamStr: string,
+    yasStr: string,
+    dogumIso: string | undefined,
+    fiyatDegeri: number | null,
+    turObj: TurPaketi,
+    mevcut?: Umreci["yolcuTipi"]
+  ): "Yetişkin" | "Çocuk" | "Bebek" => {
+    const n = excelNorm(tipHamStr);
+    if (n) {
+      if (n.includes("inf") || n.includes("bebek") || n.includes("02") || n.includes("0-2")) {
+        return "Bebek";
+      }
+      if (
+        n.includes("ch") ||
+        n.includes("cocuk") ||
+        n.includes("211") ||
+        n.includes("2-11") ||
+        n.includes("212") ||
+        n.includes("2-12")
+      ) {
+        return "Çocuk";
+      }
+      if (n.includes("adt") || n.includes("yetiskin") || n.includes("buyuk")) {
+        return "Yetişkin";
+      }
+    }
+
+    const yasSayi = sayiParse(yasStr);
+    if (yasSayi !== null && yasSayi >= 0 && yasSayi < 120) {
+      if (yasSayi < 2) return "Bebek";
+      if (yasSayi < 12) return "Çocuk";
+      return "Yetişkin";
+    }
+
+    if (dogumIso) {
+      const dogumTarih = new Date(dogumIso);
+      if (!isNaN(dogumTarih.getTime())) {
+        const farkYil = (simdi - dogumTarih.getTime()) / (1000 * 60 * 60 * 24 * 365.25);
+        if (farkYil < 2) return "Bebek";
+        if (farkYil < 12) return "Çocuk";
+        return "Yetişkin";
+      }
+    }
+
+    if (fiyatDegeri !== null && fiyatDegeri > 0) {
+      const bebekHedef = turObj.fiyatBebek ?? Math.round(turObj.fiyat4Lu * 0.45);
+      const cocukHedef = turObj.fiyatCocuk ?? Math.round(turObj.fiyat4Lu * 0.75);
+      const odaFiyatlari = [turObj.fiyat2Li, turObj.fiyat3Lu, turObj.fiyat4Lu].filter(
+        (x) => Number(x) > 0
+      );
+
+      const enYakinOdaFarki =
+        odaFiyatlari.length > 0
+          ? Math.min(...odaFiyatlari.map((x) => Math.abs(Number(x) - fiyatDegeri)))
+          : Infinity;
+
+      const bebekFarki = Math.abs(fiyatDegeri - bebekHedef);
+      const cocukFarki = Math.abs(fiyatDegeri - cocukHedef);
+
+      // Standart oda fiyatlarından belirgin düşükse ve bebek/çocuk fiyatına yakınsa
+      if (enYakinOdaFarki > 15) {
+        if (
+          (turObj.fiyatBebek && bebekFarki <= 25) ||
+          (!turObj.fiyatBebek && fiyatDegeri <= 725 && bebekFarki <= cocukFarki)
+        ) {
+          return "Bebek";
+        }
+        if (
+          (turObj.fiyatCocuk && cocukFarki <= 25) ||
+          (!turObj.fiyatCocuk && fiyatDegeri > 725 && fiyatDegeri <= 1050)
+        ) {
+          return "Çocuk";
+        }
+      }
+    }
+
+    return mevcut || "Yetişkin";
+  };
+
+  const fiyattanOdaTipiBul = (
+    turObj: TurPaketi,
+    fiyatDegeri: number | null,
+    odaHamStr: string,
+    mevcutOda?: "2 Kişilik" | "3 Kişilik" | "4 Kişilik" | ""
+  ): "2 Kişilik" | "3 Kişilik" | "4 Kişilik" | "" => {
+    const n = excelNorm(odaHamStr);
+    if (n.includes("3") || n.includes("uc") || n.includes("trp")) return "3 Kişilik";
+    if (n.includes("4") || n.includes("dort") || n.includes("quad")) return "4 Kişilik";
+    if (n.includes("2") || n.includes("iki") || n.includes("dbl")) return "2 Kişilik";
+
+    if (fiyatDegeri !== null && fiyatDegeri > 0) {
+      const adaylar: { tip: "2 Kişilik" | "3 Kişilik" | "4 Kişilik"; fiyat: number }[] = [
+        { tip: "2 Kişilik" as const, fiyat: Number(turObj.fiyat2Li) || 0 },
+        { tip: "3 Kişilik" as const, fiyat: Number(turObj.fiyat3Lu) || 0 },
+        { tip: "4 Kişilik" as const, fiyat: Number(turObj.fiyat4Lu) || 0 },
+      ].filter((a) => a.fiyat > 0);
+
+      if (adaylar.length > 0) {
+        adaylar.sort((a, b) => Math.abs(a.fiyat - fiyatDegeri) - Math.abs(b.fiyat - fiyatDegeri));
+        if (Math.abs(adaylar[0].fiyat - fiyatDegeri) <= 2) {
+          return adaylar[0].tip;
+        }
+      }
+    }
+
+    return mevcutOda || "";
+  };
+
+  const excelOnizlemeListesi = (() => {
+    const hedefTur = turlar.find((t) => t.id === gecerliExcelHedefTurId) || turlar[0];
+    if (!hedefTur || excelSatirlar.length === 0) {
+      return [] as {
+        satirNo: number;
+        eslesenId?: number;
+        durum: "yeni" | "guncelle";
+        yolcu: Umreci;
+      }[];
+    }
+
+    const cikti: {
+      satirNo: number;
+      eslesenId?: number;
+      durum: "yeni" | "guncelle";
+      yolcu: Umreci;
+    }[] = [];
 
     excelSatirlar.forEach((satir, idx) => {
+      if (haricTutulanExcelSatirlar.includes(idx)) return;
+
       const tamAd = excelEsleme.adSoyad
         ? (satir[excelEsleme.adSoyad] || "").trim()
         : `${excelEsleme.ad ? satir[excelEsleme.ad] || "" : ""} ${
@@ -224,62 +459,174 @@ export default function UmreciTakip({
         .replace(/\D/g, "")
         .slice(0, 11);
       const tel = (excelEsleme.telefon ? satir[excelEsleme.telefon] || "" : "").trim();
-      const odaHam = excelNorm(excelEsleme.odaTipi ? satir[excelEsleme.odaTipi] || "" : "");
-      const odaTipiSec: "2 Kişilik" | "3 Kişilik" | "4 Kişilik" = odaHam.includes("3")
-        ? "3 Kişilik"
-        : odaHam.includes("4")
-        ? "4 Kişilik"
-        : "2 Kişilik";
+      const odaHam = excelEsleme.odaTipi ? satir[excelEsleme.odaTipi] || "" : "";
       const pnr = (excelEsleme.pnrKodu ? satir[excelEsleme.pnrKodu] || "" : "")
         .trim()
         .toUpperCase();
       const ref = (excelEsleme.referansHoca ? satir[excelEsleme.referansHoca] || "" : "").trim();
-      const odenen =
-        Number(
-          (excelEsleme.odenenTutar ? satir[excelEsleme.odenenTutar] || "" : "")
-            .replace(",", ".")
-            .replace(/[^\d.]/g, "")
-        ) || 0;
+
+      const girilenFiyat = excelEsleme.fiyat ? sayiParse(satir[excelEsleme.fiyat] || "") : null;
+      const girilenToplam = excelEsleme.toplamTutar
+        ? sayiParse(satir[excelEsleme.toplamTutar] || "")
+        : null;
+      const girilenOdenen = excelEsleme.odenenTutar
+        ? sayiParse(satir[excelEsleme.odenenTutar] || "")
+        : null;
 
       const mevcut = umreciler.find(
         (u) =>
           u.turId === hedefTur.id &&
           ((tc && u.tcNo === tc) ||
-            (pasaport && u.pasaportNo === pasaport) ||
-            excelNorm(u.adSoyad) === excelNorm(tamAd))
+            (pasaport && excelNorm(u.pasaportNo) === excelNorm(pasaport)) ||
+            isimEslesmeAnahtari(u.adSoyad) === isimEslesmeAnahtari(tamAd))
       );
 
+      const odaTipiSec = fiyattanOdaTipiBul(
+        hedefTur,
+        girilenFiyat ?? girilenToplam,
+        odaHam,
+        mevcut?.odaTipi
+      );
+
+      const cinsHam = excelNorm(excelEsleme.cinsiyet ? satir[excelEsleme.cinsiyet] || "" : "");
+      const cinsSec: "Erkek" | "Kadın" | undefined =
+        cinsHam.startsWith("f") || cinsHam.startsWith("k") || cinsHam.includes("bayan")
+          ? "Kadın"
+          : cinsHam.startsWith("m") || cinsHam.startsWith("e") || cinsHam === "bay"
+          ? "Erkek"
+          : undefined;
+
+      const dogumIso =
+        excelTarihIsoCevir(
+          excelEsleme.dogumTarihi ? satir[excelEsleme.dogumTarihi] || "" : ""
+        ) || undefined;
+      const yasStr = excelEsleme.yas ? satir[excelEsleme.yas] || "" : "";
+      const tipHam = excelEsleme.yolcuTipi ? satir[excelEsleme.yolcuTipi] || "" : "";
+      const fiyatKontrol = girilenFiyat ?? girilenToplam ?? girilenOdenen;
+      const tipSec = yasGrubuTespitEt(
+        tipHam,
+        yasStr,
+        dogumIso,
+        fiyatKontrol,
+        hedefTur,
+        mevcut?.yolcuTipi
+      );
+
+      // Excel'de fiyat sütunu/değeri yoksa varsayılan fiyat atama; 0 (boş) bırak
+      const paketVarsayilan = 0;
+
+      const verilisIso =
+        excelTarihIsoCevir(
+          excelEsleme.pasaportVerilisTarihi ? satir[excelEsleme.pasaportVerilisTarihi] || "" : ""
+        ) || undefined;
+      const bitisIso =
+        excelTarihIsoCevir(
+          excelEsleme.pasaportGecerlilikTarihi
+            ? satir[excelEsleme.pasaportGecerlilikTarihi] || ""
+            : ""
+        ) || undefined;
+      const uyrukStr =
+        (excelEsleme.uyruk ? satir[excelEsleme.uyruk] || "" : "").trim().toUpperCase() || undefined;
+      const cantaDurum = cantaParse(
+        excelEsleme.cantaTeslim ? satir[excelEsleme.cantaTeslim] || "" : "",
+        mevcut?.cantaTeslim
+      );
+
+      const secilenFiyat = girilenToplam ?? girilenFiyat;
+
       if (mevcut) {
-        guncellenecekler.push({
-          id: mevcut.id,
-          pasaportNo: pasaport || mevcut.pasaportNo,
-          tcNo: tc || mevcut.tcNo,
+        const yeniToplam =
+          secilenFiyat !== null ? Math.max(0, secilenFiyat) : mevcut.toplamTutar;
+        const yeniOdenen =
+          girilenOdenen !== null
+            ? yeniToplam > 0
+              ? Math.min(yeniToplam, Math.max(0, girilenOdenen))
+              : Math.max(0, girilenOdenen)
+            : yeniToplam > 0
+            ? Math.min(yeniToplam, mevcut.odenenTutar)
+            : mevcut.odenenTutar;
+
+        cikti.push({
+          satirNo: idx,
+          eslesenId: mevcut.id,
+          durum: "guncelle",
+          yolcu: {
+            ...mevcut,
+            adSoyad: tamAd.toLocaleUpperCase("tr-TR"),
+            pasaportNo: pasaport || mevcut.pasaportNo,
+            tcNo: tc || mevcut.tcNo,
+            telefon: tel || mevcut.telefon,
+            odaTipi: odaTipiSec,
+            cantaTeslim: cantaDurum,
+            dogumTarihi: dogumIso || mevcut.dogumTarihi,
+            cinsiyet: cinsSec || mevcut.cinsiyet,
+            uyruk: uyrukStr || mevcut.uyruk || "TR",
+            pasaportVerilisTarihi: verilisIso || mevcut.pasaportVerilisTarihi,
+            pasaportGecerlilikTarihi: bitisIso || mevcut.pasaportGecerlilikTarihi,
+            yolcuTipi: tipSec,
+            pnrKodu: pnr || mevcut.pnrKodu,
+            referansHoca: ref || mevcut.referansHoca,
+            toplamTutar: yeniToplam,
+            odenenTutar: yeniOdenen,
+          },
         });
       } else {
-        const fiyat =
-          odaTipiSec === "2 Kişilik"
-            ? hedefTur.fiyat2Li
-            : odaTipiSec === "3 Kişilik"
-            ? hedefTur.fiyat3Lu
-            : hedefTur.fiyat4Lu;
-        yeniler.push({
-          id: simdi + idx,
-          adSoyad: tamAd.toLocaleUpperCase("tr-TR"),
-          tcNo: tc,
-          telefon: tel,
-          turId: hedefTur.id,
-          odaTipi: odaTipiSec,
-          yolcuTipi: "Yetişkin",
-          pasaportNo: pasaport,
-          pasaportTeslim: pasaport.length > 0,
-          vizeDurumu: "Başvurulmadı",
-          pnrKodu: pnr,
-          referansHoca: ref,
-          toplamTutar: fiyat,
-          odenenTutar: Math.min(fiyat, odenen),
+        const fiyat = secilenFiyat !== null ? Math.max(0, secilenFiyat) : paketVarsayilan;
+        const odenen =
+          girilenOdenen !== null
+            ? fiyat > 0
+              ? Math.min(fiyat, Math.max(0, girilenOdenen))
+              : Math.max(0, girilenOdenen)
+            : 0;
+
+        cikti.push({
+          satirNo: idx,
+          durum: "yeni",
+          yolcu: {
+            id: simdi + idx,
+            adSoyad: tamAd.toLocaleUpperCase("tr-TR"),
+            tcNo: tc,
+            telefon: tel,
+            turId: hedefTur.id,
+            odaTipi: odaTipiSec,
+            yolcuTipi: tipSec,
+            pasaportNo: pasaport,
+            dogumTarihi: dogumIso,
+            cinsiyet: cinsSec,
+            uyruk: uyrukStr || "TR",
+            pasaportVerilisTarihi: verilisIso,
+            pasaportGecerlilikTarihi: bitisIso,
+            pasaportTeslim: pasaport.length > 0,
+            vizeDurumu: "Başvurulmadı",
+            cantaTeslim: cantaDurum,
+            pnrKodu: pnr,
+            referansHoca: ref,
+            toplamTutar: fiyat,
+            odenenTutar: odenen,
+          },
         });
       }
     });
+
+    return cikti;
+  })();
+
+  const handleExcelAktar = () => {
+    const hedefTur = turlar.find((t) => t.id === gecerliExcelHedefTurId) || turlar[0];
+    if (!hedefTur || excelOnizlemeListesi.length === 0) return;
+
+    // eslint-disable-next-line react-hooks/purity -- IDs are created only after the user confirms import.
+    const aktarimZamani = Date.now();
+    const yeniler = excelOnizlemeListesi
+      .filter((k) => k.durum === "yeni")
+      .map((k, idx) => ({ ...k.yolcu, id: aktarimZamani + idx }));
+
+    const guncellenecekler = excelOnizlemeListesi
+      .filter((k) => k.durum === "guncelle" && k.eslesenId)
+      .map((k) => ({
+        ...k.yolcu,
+        id: k.eslesenId!,
+      }));
 
     onTopluUmreciEkle(yeniler, guncellenecekler);
     setKayitBasariliMesaj(
@@ -290,6 +637,7 @@ export default function UmreciTakip({
     setExcelSutunlar([]);
     setExcelDosyaAdi("");
     setExcelMesaj("");
+    setHaricTutulanExcelSatirlar([]);
   };
 
   const [arama, setArama] = useState("");
@@ -297,20 +645,176 @@ export default function UmreciTakip({
   const [filtrePaneliAcik, setFiltrePaneliAcik] = useState<boolean>(
     Boolean(varsayilanSadeceEksikler)
   );
+  const [duzenlenenId, setDuzenlenenId] = useState<number | null>(null);
+  const [editForm, setEditForm] = useState<Umreci | null>(null);
 
   useEffect(() => {
-    if (!filtrePaneliAcik) return;
+    if (duzenlenenId === null) return;
+    const geriDinle = (e: Event) => {
+      e.preventDefault();
+      setDuzenlenenId(null);
+      setEditForm(null);
+    };
+    const tusDinle = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        setDuzenlenenId(null);
+        setEditForm(null);
+      }
+    };
+    window.addEventListener("ns:geri-kapat-liste", geriDinle);
+    window.addEventListener("keydown", tusDinle);
+    return () => {
+      window.removeEventListener("ns:geri-kapat-liste", geriDinle);
+      window.removeEventListener("keydown", tusDinle);
+    };
+  }, [duzenlenenId]);
+
+  useEffect(() => {
+    if (!filtrePaneliAcik || duzenlenenId !== null) return;
     const dinle = (e: Event) => {
       e.preventDefault();
       setFiltrePaneliAcik(false);
     };
     window.addEventListener("ns:geri-kapat-liste", dinle);
     return () => window.removeEventListener("ns:geri-kapat-liste", dinle);
-  }, [filtrePaneliAcik]);
+  }, [filtrePaneliAcik, duzenlenenId]);
 
   const [durumFiltresi, setDurumFiltresi] = useState<DurumFiltresi>(
     varsayilanSadeceEksikler ? "eksik" : "tumu"
   );
+
+  useEffect(() => {
+    if (varsayilanSadeceEksikler) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      setDurumFiltresi("eksik");
+      setFiltrePaneliAcik(true);
+    } else {
+      setDurumFiltresi("tumu");
+    }
+  }, [varsayilanSadeceEksikler]);
+  const [siralama, setSiralama] = useState<{
+    alan:
+      | "adSoyad"
+      | "soyad"
+      | "cinsiyet"
+      | "yolcuTipi"
+      | "rol"
+      | "referans"
+      | "odaTipi"
+      | "pasaport"
+      | "vize"
+      | "canta"
+      | "odeme"
+      | null;
+    yon: "asc" | "desc";
+  }>({ alan: null, yon: "asc" });
+
+  const siralamaDegistir = (
+    alan: "odaTipi" | "pasaport" | "vize" | "canta" | "odeme"
+  ) => {
+    setSiralama((prev) => {
+      if (prev.alan !== alan) return { alan, yon: "asc" };
+      if (prev.yon === "asc") return { alan, yon: "desc" };
+      return { alan: null, yon: "asc" };
+    });
+  };
+
+  const adSiralamaSecildi = (deger: string) => {
+    if (deger === "ad-asc") setSiralama({ alan: "adSoyad", yon: "asc" });
+    else if (deger === "ad-desc") setSiralama({ alan: "adSoyad", yon: "desc" });
+    else if (deger === "soyad-asc") setSiralama({ alan: "soyad", yon: "asc" });
+    else if (deger === "soyad-desc") setSiralama({ alan: "soyad", yon: "desc" });
+    else if (deger === "cinsiyet-asc") setSiralama({ alan: "cinsiyet", yon: "asc" });
+    else if (deger === "cinsiyet-desc") setSiralama({ alan: "cinsiyet", yon: "desc" });
+    else if (deger === "yas-asc") setSiralama({ alan: "yolcuTipi", yon: "asc" });
+    else if (deger === "rol-asc") setSiralama({ alan: "rol", yon: "asc" });
+    else if (deger === "referans-asc") setSiralama({ alan: "referans", yon: "asc" });
+    else setSiralama({ alan: null, yon: "asc" });
+  };
+
+  const adSiralamaDegeri =
+    siralama.alan === "adSoyad"
+      ? `ad-${siralama.yon}`
+      : siralama.alan === "soyad"
+      ? `soyad-${siralama.yon}`
+      : siralama.alan === "cinsiyet"
+      ? `cinsiyet-${siralama.yon}`
+      : siralama.alan === "yolcuTipi"
+      ? "yas-asc"
+      : siralama.alan === "rol"
+      ? "rol-asc"
+      : siralama.alan === "referans"
+      ? "referans-asc"
+      : "";
+
+  const soyadGetir = (ad: string) => {
+    const p = (ad || "").trim().split(/\s+/);
+    return p.length > 1 ? p[p.length - 1] : p[0] || "";
+  };
+
+  const yolculariSirala = (liste: Umreci[]): Umreci[] => {
+    if (!siralama.alan) return liste;
+    const carpan = siralama.yon === "asc" ? 1 : -1;
+    const odaSirasi: Record<string, number> = {
+      "2 Kişilik": 2,
+      "3 Kişilik": 3,
+      "4 Kişilik": 4,
+    };
+    const vizeSirasi: Record<string, number> = {
+      Başvurulmadı: 0,
+      Bekliyor: 1,
+      Onaylandı: 2,
+    };
+
+    return [...liste].sort((a, b) => {
+      if (siralama.alan === "adSoyad") {
+        return a.adSoyad.localeCompare(b.adSoyad, "tr-TR") * carpan;
+      }
+      if (siralama.alan === "soyad") {
+        const fark = soyadGetir(a.adSoyad).localeCompare(soyadGetir(b.adSoyad), "tr-TR") * carpan;
+        return fark !== 0 ? fark : a.adSoyad.localeCompare(b.adSoyad, "tr-TR");
+      }
+      if (siralama.alan === "cinsiyet") {
+        const cSira = (c?: string) => (c === "Kadın" ? 0 : c === "Erkek" ? 1 : 2);
+        const fark = (cSira(a.cinsiyet) - cSira(b.cinsiyet)) * carpan;
+        return fark !== 0 ? fark : a.adSoyad.localeCompare(b.adSoyad, "tr-TR");
+      }
+      if (siralama.alan === "yolcuTipi") {
+        const ySira = (t?: string) => (t === "Bebek" ? 0 : t === "Çocuk" ? 1 : 2);
+        const fark = ySira(a.yolcuTipi) - ySira(b.yolcuTipi);
+        return fark !== 0 ? fark : a.adSoyad.localeCompare(b.adSoyad, "tr-TR");
+      }
+      if (siralama.alan === "rol") {
+        const rSira = (u: Umreci) => (u.hocaMi ? 0 : u.referansKisiMi ? 1 : 2);
+        const fark = rSira(a) - rSira(b);
+        return fark !== 0 ? fark : a.adSoyad.localeCompare(b.adSoyad, "tr-TR");
+      }
+      if (siralama.alan === "referans") {
+        const refA = a.referansHoca || "zzz";
+        const refB = b.referansHoca || "zzz";
+        const fark = refA.localeCompare(refB, "tr-TR");
+        return fark !== 0 ? fark : a.adSoyad.localeCompare(b.adSoyad, "tr-TR");
+      }
+      if (siralama.alan === "odaTipi") {
+        return ((odaSirasi[a.odaTipi] || 0) - (odaSirasi[b.odaTipi] || 0)) * carpan;
+      }
+      if (siralama.alan === "pasaport") {
+        return (Number(a.pasaportTeslim) - Number(b.pasaportTeslim)) * carpan;
+      }
+      if (siralama.alan === "vize") {
+        return ((vizeSirasi[a.vizeDurumu] ?? 0) - (vizeSirasi[b.vizeDurumu] ?? 0)) * carpan;
+      }
+      if (siralama.alan === "canta") {
+        return (Number(Boolean(a.cantaTeslim)) - Number(Boolean(b.cantaTeslim))) * carpan;
+      }
+      if (siralama.alan === "odeme") {
+        const kalanA = a.ucretsizMi ? -1 : Math.max(0, a.toplamTutar - a.odenenTutar);
+        const kalanB = b.ucretsizMi ? -1 : Math.max(0, b.toplamTutar - b.odenenTutar);
+        return (kalanA - kalanB) * carpan;
+      }
+      return 0;
+    });
+  };
   const [gecmisTurlariGoster, setGecmisTurlariGoster] = useState<boolean>(false);
   const [kapaliTurlar, setKapaliTurlar] = useState<Record<number, boolean>>({});
   const [kayitBasariliMesaj, setKayitBasariliMesaj] = useState<string>("");
@@ -319,16 +823,6 @@ export default function UmreciTakip({
     turAdi: string;
   } | null>(null);
   const [silinenSonUmreci, setSilinenSonUmreci] = useState<Umreci | null>(null);
-
-  useEffect(() => {
-    if (varsayilanSadeceEksikler) {
-      setAnaMod("liste");
-      setDurumFiltresi("eksik");
-      setFiltrePaneliAcik(true);
-    } else {
-      setDurumFiltresi("tumu");
-    }
-  }, [varsayilanSadeceEksikler]);
 
   const aktifTurIdSet = new Set(
     turlar.filter((t) => !turGecmisMi(t)).map((t) => t.id)
@@ -346,13 +840,17 @@ export default function UmreciTakip({
   const [tcNo, setTcNo] = useState("");
   const [telefon, setTelefon] = useState("");
   const [seciliTurId, setSeciliTurId] = useState<number>(turlar[0]?.id ?? 1);
-  const [odaTipi, setOdaTipi] = useState<"2 Kişilik" | "3 Kişilik" | "4 Kişilik">(
-    "2 Kişilik"
+  const [odaTipi, setOdaTipi] = useState<"2 Kişilik" | "3 Kişilik" | "4 Kişilik" | "">(
+    ""
   );
   const [pasaportNo, setPasaportNo] = useState("");
+  const [dogumTarihi, setDogumTarihi] = useState("");
+  const [cinsiyet, setCinsiyet] = useState<"Erkek" | "Kadın" | "">("");
+  const [uyruk, setUyruk] = useState("TR");
+  const [pasaportVerilisTarihi, setPasaportVerilisTarihi] = useState("");
+  const [pasaportGecerlilikTarihi, setPasaportGecerlilikTarihi] = useState("");
 
   // İsteğe Bağlı Özel Seçenekler
-  const [ozelSeceneklerAcik, setOzelSeceneklerAcik] = useState<boolean>(false);
   const [yolcuTipi, setYolcuTipi] = useState<"Yetişkin" | "Çocuk" | "Bebek">(
     "Yetişkin"
   );
@@ -370,10 +868,6 @@ export default function UmreciTakip({
   const tcRef = useRef<HTMLInputElement>(null);
   const pasaportRef = useRef<HTMLInputElement>(null);
 
-  const [duzenlenenId, setDuzenlenenId] = useState<number | null>(null);
-  const [editForm, setEditForm] = useState<Umreci | null>(null);
-  const [silinecekYolcu, setSilinecekYolcu] = useState<Umreci | null>(null);
-
   // Ödeme & Taksit Sekmesi State'leri
   const [odemeGirilenId, setOdemeGirilenId] = useState<number | null>(null);
   const [odemeModu, setOdemeModu] = useState<"tek-odeme" | "taksit">("tek-odeme");
@@ -384,25 +878,28 @@ export default function UmreciTakip({
 
   const paketFiyatiHesapla = (
     turObj: TurPaketi | undefined,
-    secilenOda: "2 Kişilik" | "3 Kişilik" | "4 Kişilik",
+    secilenOda: "2 Kişilik" | "3 Kişilik" | "4 Kişilik" | "",
     tip: "Yetişkin" | "Çocuk" | "Bebek",
     ucretsiz: boolean,
     indirim: number
   ) => {
     if (ucretsiz) return 0;
-    if (!turObj) return 1450;
+    if (!turObj) return 0;
     let taban =
       secilenOda === "2 Kişilik"
         ? turObj.fiyat2Li
         : secilenOda === "3 Kişilik"
         ? turObj.fiyat3Lu
-        : turObj.fiyat4Lu;
+        : secilenOda === "4 Kişilik"
+        ? turObj.fiyat4Lu
+        : 0;
     if (tip === "Bebek") {
       taban = turObj.fiyatBebek ?? Math.round(turObj.fiyat4Lu * 0.45);
     } else if (tip === "Çocuk") {
       taban = turObj.fiyatCocuk ?? Math.round(turObj.fiyat4Lu * 0.75);
     }
-    return Math.max(0, taban - Math.max(0, Number(indirim || 0)));
+    if (taban <= 0) return 0;
+    return Math.max(0, taban - Number(indirim || 0));
   };
 
   const otomatikFiyat = paketFiyatiHesapla(
@@ -454,10 +951,15 @@ export default function UmreciTakip({
       referansKisiMi,
       hocaOzelPrimUsd: ozelPrimDegeri,
       ucretsizMi,
-      indirimUsd: ucretsizMi ? 0 : Math.max(0, Number(indirimUsd || 0)),
+      indirimUsd: ucretsizMi ? 0 : Number(indirimUsd || 0),
       referansHoca: rolSahibiMi ? "" : referansHoca.trim(),
       referansOzelPrimUsd: disRefPrimDegeri,
       pasaportNo: pasaportNo.toUpperCase(),
+      dogumTarihi: dogumTarihi || undefined,
+      cinsiyet: cinsiyet || undefined,
+      uyruk: uyruk.trim().toUpperCase() || "TR",
+      pasaportVerilisTarihi: pasaportVerilisTarihi || undefined,
+      pasaportGecerlilikTarihi: pasaportGecerlilikTarihi || undefined,
       pasaportTeslim: pasaportNo.trim().length > 0,
       vizeDurumu: "Başvurulmadı",
       pnrKodu: "",
@@ -469,6 +971,11 @@ export default function UmreciTakip({
     setTcNo("");
     setTelefon("");
     setPasaportNo("");
+    setDogumTarihi("");
+    setCinsiyet("");
+    setUyruk("TR");
+    setPasaportVerilisTarihi("");
+    setPasaportGecerlilikTarihi("");
     setYolcuTipi("Yetişkin");
     setHocaMi(false);
     setReferansKisiMi(false);
@@ -657,7 +1164,9 @@ export default function UmreciTakip({
     const gruplar: { turId: number; turAdi: string; tarih: string; yolcular: Umreci[] }[] = [];
 
     gosterilenTurlar.forEach((tur) => {
-      const kisiler = filtrelenmisListe.filter((u) => u.turId === tur.id);
+      const kisiler = yolculariSirala(
+        filtrelenmisListe.filter((u) => u.turId === tur.id)
+      );
       if (kisiler.length > 0 || Number(turFiltreId) === tur.id) {
         gruplar.push({
           turId: tur.id,
@@ -689,373 +1198,8 @@ export default function UmreciTakip({
     const odemeYuzdesi =
       u.toplamTutar > 0
         ? Math.min(100, Math.round((u.odenenTutar / u.toplamTutar) * 100))
-        : 100;
+        : 0;
     const aktifTaksitSayisi = (u.taksitPlani || []).filter((t) => !t.odendi).length;
-    const duzenleniyorMu = duzenlenenId === u.id && editForm;
-
-    if (duzenleniyorMu) {
-      const adayFiltreli = referansAdaylari.filter((h) => h !== editForm.adSoyad);
-      const disIsimSecili =
-        Boolean(editForm.referansHoca) &&
-        !adayFiltreli.includes(editForm.referansHoca || "");
-      const editRolVar = Boolean(editForm.hocaMi || editForm.referansKisiMi);
-
-      return (
-        <tr key={u.id}>
-          <td colSpan={6} className="p-3 bg-white">
-            <div className="p-4 sm:p-5 rounded-2xl bg-white border border-[var(--ns-accent,#DFB468)] shadow-sm space-y-4 animate-ns-pop">
-              {/* ÜST BAŞLIK & AKSİYONLAR */}
-              <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-stone-100">
-                <div className="flex items-center gap-2 min-w-0">
-                  <span className="w-6 h-6 rounded-lg bg-[#141416] text-[var(--ns-accent,#DFB468)] text-[11px] font-bold flex items-center justify-center shrink-0">
-                    {siraNo}
-                  </span>
-                  <span className="text-xs sm:text-sm font-bold text-stone-900 truncate">
-                    Yolcu Kaydını Düzenle
-                  </span>
-                </div>
-
-                <div className="flex items-center gap-2 shrink-0">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setDuzenlenenId(null);
-                      setEditForm(null);
-                    }}
-                    className="touch-manipulation h-8 px-3 rounded-xl border border-stone-200 bg-white hover:bg-stone-50 text-stone-600 text-xs font-semibold transition"
-                  >
-                    İptal
-                  </button>
-                  <button
-                    type="button"
-                    onClick={duzenlemeKaydet}
-                    className="touch-manipulation h-8 px-3.5 rounded-xl bg-[#141416] hover:bg-zinc-800 text-[var(--ns-accent,#DFB468)] text-xs font-bold inline-flex items-center gap-1.5 transition"
-                  >
-                    <Check className="w-3.5 h-3.5" />
-                    <span>Kaydet</span>
-                  </button>
-                </div>
-              </div>
-
-              {/* SATIR 1: KİMLİK BİLGİLERİ */}
-              <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
-                <div>
-                  <label className="block text-[11px] font-semibold text-stone-500 mb-1">
-                    Ad Soyad
-                  </label>
-                  <input
-                    type="text"
-                    value={editForm.adSoyad}
-                    onChange={(e) =>
-                      setEditForm({ ...editForm, adSoyad: e.target.value })
-                    }
-                    className="w-full h-9 border border-stone-200 rounded-xl px-3 font-bold uppercase bg-white focus:outline-none focus:border-[var(--ns-accent,#DFB468)] transition"
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-[11px] font-semibold text-stone-500 mb-1">
-                    Telefon
-                  </label>
-                  <input
-                    type="text"
-                    placeholder="05XX XXX XX XX"
-                    value={editForm.telefon}
-                    onChange={(e) =>
-                      setEditForm({ ...editForm, telefon: e.target.value })
-                    }
-                    className="w-full h-9 border border-stone-200 rounded-xl px-3 bg-white focus:outline-none focus:border-[var(--ns-accent,#DFB468)] transition"
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-[11px] font-semibold text-stone-500 mb-1">
-                    T.C. Kimlik No
-                  </label>
-                  <input
-                    type="text"
-                    maxLength={11}
-                    placeholder="11 Haneli TC"
-                    value={editForm.tcNo}
-                    onChange={(e) =>
-                      setEditForm({ ...editForm, tcNo: e.target.value })
-                    }
-                    className="w-full h-9 border border-stone-200 rounded-xl px-3 font-mono bg-white focus:outline-none focus:border-[var(--ns-accent,#DFB468)] transition"
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-[11px] font-semibold text-stone-500 mb-1">
-                    Pasaport No
-                  </label>
-                  <input
-                    type="text"
-                    placeholder="U12345678"
-                    value={editForm.pasaportNo}
-                    onChange={(e) =>
-                      setEditForm({ ...editForm, pasaportNo: e.target.value })
-                    }
-                    className="w-full h-9 border border-stone-200 rounded-xl px-3 font-mono uppercase bg-white focus:outline-none focus:border-[var(--ns-accent,#DFB468)] transition"
-                  />
-                </div>
-              </div>
-
-              {/* SATIR 2: KAFİLE, ODA, YAŞ & REFERANS */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
-                <div>
-                  <label className="block text-[11px] font-semibold text-stone-500 mb-1">
-                    Kafile / Tur
-                  </label>
-                  <TurSecici
-                    turlar={turlar}
-                    seciliDeger={editForm.turId}
-                    onDegistir={(val) =>
-                      setEditForm({ ...editForm, turId: Number(val) })
-                    }
-                    compact={true}
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-[11px] font-semibold text-stone-500 mb-1">
-                    Oda Tipi
-                  </label>
-                  <OzelSecici
-                    compact={true}
-                    secenekler={[
-                      { value: "2 Kişilik", label: "2 Kişilik" },
-                      { value: "3 Kişilik", label: "3 Kişilik" },
-                      { value: "4 Kişilik", label: "4 Kişilik" },
-                    ]}
-                    seciliDeger={editForm.odaTipi}
-                    onDegistir={(val) =>
-                      setEditForm({
-                        ...editForm,
-                        odaTipi: val as "2 Kişilik" | "3 Kişilik" | "4 Kişilik",
-                      })
-                    }
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-[11px] font-semibold text-stone-500 mb-1">
-                    Yaş Grubu
-                  </label>
-                  <OzelSecici
-                    compact={true}
-                    secenekler={[
-                      { value: "Yetişkin", label: "Yetişkin" },
-                      { value: "Çocuk", label: "Çocuk" },
-                      { value: "Bebek", label: "Bebek" },
-                    ]}
-                    seciliDeger={editForm.yolcuTipi || "Yetişkin"}
-                    onDegistir={(val) =>
-                      setEditForm({
-                        ...editForm,
-                        yolcuTipi: val as "Yetişkin" | "Çocuk" | "Bebek",
-                      })
-                    }
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-[11px] font-semibold text-stone-500 mb-1">
-                    Referans / Hoca
-                  </label>
-                  <OzelSecici
-                    compact={true}
-                    disabled={editRolVar}
-                    secenekler={[
-                      { value: "", label: "Yok" },
-                      ...adayFiltreli.map((h) => ({ value: h, label: h })),
-                      { value: "__DIS_REFERANS__", label: "+ Dışarıdan İsim Yaz..." },
-                    ]}
-                    seciliDeger={disIsimSecili ? "__DIS_REFERANS__" : editForm.referansHoca || ""}
-                    onDegistir={(val) => {
-                      if (val === "__DIS_REFERANS__") {
-                        setEditForm({ ...editForm, referansHoca: " " });
-                      } else {
-                        setEditForm({ ...editForm, referansHoca: val });
-                      }
-                    }}
-                  />
-                </div>
-              </div>
-
-              {!editRolVar && disIsimSecili && (
-                <div className="flex gap-2">
-                  <input
-                    type="text"
-                    placeholder="Referans Adı (Örn: Enver Abi)"
-                    value={(editForm.referansHoca || "").trim()}
-                    onChange={(e) =>
-                      setEditForm({ ...editForm, referansHoca: e.target.value || " " })
-                    }
-                    className="flex-1 min-w-0 h-9 border border-stone-200 rounded-xl px-3 bg-white text-xs font-semibold focus:outline-none focus:border-[var(--ns-accent,#DFB468)]"
-                  />
-                  <input
-                    type="number"
-                    min={0}
-                    placeholder="Prim ($)"
-                    value={editForm.referansOzelPrimUsd || ""}
-                    onChange={(e) =>
-                      setEditForm({
-                        ...editForm,
-                        referansOzelPrimUsd:
-                          e.target.value === "" ? undefined : Number(e.target.value),
-                      })
-                    }
-                    className="w-24 h-9 border border-stone-200 rounded-xl px-2.5 bg-white text-xs font-bold text-center focus:outline-none focus:border-[var(--ns-accent,#DFB468)]"
-                  />
-                </div>
-              )}
-
-              {/* SATIR 3: ROL & İNDİRİM SEÇENEKLERİ */}
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 pt-3 border-t border-stone-100">
-                <div
-                  className={`h-9 px-3 rounded-xl border flex items-center justify-between gap-2 transition ${
-                    editForm.hocaMi
-                      ? "bg-[#141416] text-[var(--ns-accent,#DFB468)] border-[#141416]"
-                      : "bg-white text-stone-700 border-stone-200 hover:border-stone-300"
-                  }`}
-                >
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setEditForm({
-                        ...editForm,
-                        hocaMi: !editForm.hocaMi,
-                        referansKisiMi: !editForm.hocaMi ? false : editForm.referansKisiMi,
-                      })
-                    }
-                    className="touch-manipulation flex items-center gap-2 text-xs font-bold min-w-0 flex-1 text-left"
-                  >
-                    <span
-                      className={`w-4 h-4 rounded-md border flex items-center justify-center shrink-0 transition ${
-                        editForm.hocaMi
-                          ? "bg-[var(--ns-accent,#DFB468)] border-[var(--ns-accent,#DFB468)] text-[var(--ns-accent-fg,#111113)]"
-                          : "border-stone-300 bg-white"
-                      }`}
-                    >
-                      {editForm.hocaMi && <Check className="w-3 h-3 stroke-[3]" />}
-                    </span>
-                    <span className="truncate">Kafile Hocası</span>
-                  </button>
-
-                  {editForm.hocaMi && (
-                    <input
-                      type="number"
-                      min={0}
-                      placeholder="Prim $"
-                      value={editForm.hocaOzelPrimUsd || ""}
-                      onChange={(e) =>
-                        setEditForm({
-                          ...editForm,
-                          hocaOzelPrimUsd:
-                            e.target.value === "" ? undefined : Number(e.target.value),
-                        })
-                      }
-                      className="w-20 h-6 border border-stone-300 rounded-md px-1.5 bg-white text-stone-900 text-xs font-bold text-center shrink-0 focus:outline-none"
-                    />
-                  )}
-                </div>
-
-                <div
-                  className={`h-9 px-3 rounded-xl border flex items-center justify-between gap-2 transition ${
-                    editForm.referansKisiMi
-                      ? "bg-[#141416] text-[var(--ns-accent,#DFB468)] border-[#141416]"
-                      : "bg-white text-stone-700 border-stone-200 hover:border-stone-300"
-                  }`}
-                >
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setEditForm({
-                        ...editForm,
-                        referansKisiMi: !editForm.referansKisiMi,
-                        hocaMi: !editForm.referansKisiMi ? false : editForm.hocaMi,
-                      })
-                    }
-                    className="touch-manipulation flex items-center gap-2 text-xs font-bold min-w-0 flex-1 text-left"
-                  >
-                    <span
-                      className={`w-4 h-4 rounded-md border flex items-center justify-center shrink-0 transition ${
-                        editForm.referansKisiMi
-                          ? "bg-[var(--ns-accent,#DFB468)] border-[var(--ns-accent,#DFB468)] text-[var(--ns-accent-fg,#111113)]"
-                          : "border-stone-300 bg-white"
-                      }`}
-                    >
-                      {editForm.referansKisiMi && <Check className="w-3 h-3 stroke-[3]" />}
-                    </span>
-                    <span className="truncate">Referans Kişi</span>
-                  </button>
-
-                  {editForm.referansKisiMi && (
-                    <input
-                      type="number"
-                      min={0}
-                      placeholder="Prim $"
-                      value={editForm.hocaOzelPrimUsd || ""}
-                      onChange={(e) =>
-                        setEditForm({
-                          ...editForm,
-                          hocaOzelPrimUsd:
-                            e.target.value === "" ? undefined : Number(e.target.value),
-                        })
-                      }
-                      className="w-20 h-6 border border-stone-300 rounded-md px-1.5 bg-white text-stone-900 text-xs font-bold text-center shrink-0 focus:outline-none"
-                    />
-                  )}
-                </div>
-
-                <div
-                  className={`h-9 px-3 rounded-xl border flex items-center justify-between gap-2 transition ${
-                    editForm.ucretsizMi
-                      ? "bg-[#141416] text-[var(--ns-accent,#DFB468)] border-[#141416]"
-                      : "bg-white text-stone-700 border-stone-200 hover:border-stone-300"
-                  }`}
-                >
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setEditForm({ ...editForm, ucretsizMi: !editForm.ucretsizMi })
-                    }
-                    className="touch-manipulation flex items-center gap-2 text-xs font-bold min-w-0 flex-1 text-left"
-                  >
-                    <span
-                      className={`w-4 h-4 rounded-md border flex items-center justify-center shrink-0 transition ${
-                        editForm.ucretsizMi
-                          ? "bg-[var(--ns-accent,#DFB468)] border-[var(--ns-accent,#DFB468)] text-[var(--ns-accent-fg,#111113)]"
-                          : "border-stone-300 bg-white"
-                      }`}
-                    >
-                      {editForm.ucretsizMi && <Check className="w-3 h-3 stroke-[3]" />}
-                    </span>
-                    <span className="truncate">Ücretsiz (0 $)</span>
-                  </button>
-
-                  {!editForm.ucretsizMi && (
-                    <input
-                      type="number"
-                      min={0}
-                      placeholder="İndirim $"
-                      value={editForm.indirimUsd || ""}
-                      onChange={(e) =>
-                        setEditForm({
-                          ...editForm,
-                          indirimUsd: e.target.value === "" ? 0 : Number(e.target.value),
-                        })
-                      }
-                      className="w-20 h-6 border border-stone-200 rounded-md px-1.5 bg-white text-stone-900 text-xs font-bold text-center shrink-0 focus:outline-none focus:border-[var(--ns-accent,#DFB468)]"
-                    />
-                  )}
-                </div>
-              </div>
-            </div>
-          </td>
-        </tr>
-      );
-    }
 
     return (
       <tr key={u.id} className="hover:bg-stone-50/80">
@@ -1105,9 +1249,13 @@ export default function UmreciTakip({
         </td>
 
         <td className="p-3.5 whitespace-nowrap">
-          <span className="bg-stone-100 px-2.5 py-1 rounded-lg text-xs font-semibold text-stone-700">
-            {u.odaTipi}
-          </span>
+          {u.odaTipi ? (
+            <span className="bg-stone-100 px-2.5 py-1 rounded-lg text-xs font-semibold text-stone-700">
+              {u.odaTipi}
+            </span>
+          ) : (
+            <span className="text-xs text-stone-300">—</span>
+          )}
         </td>
 
         <td className="p-3.5 whitespace-nowrap">
@@ -1117,7 +1265,7 @@ export default function UmreciTakip({
             className={`touch-manipulation flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold border ${
               u.pasaportTeslim
                 ? "bg-emerald-50 text-emerald-700 border-emerald-200"
-                : "bg-red-50 text-red-700 border-red-200"
+                : "bg-stone-100 text-stone-600 border-stone-200"
             }`}
           >
             {u.pasaportTeslim ? (
@@ -1138,13 +1286,28 @@ export default function UmreciTakip({
             onClick={() => onVizeDegistir(u.id)}
             className={`touch-manipulation flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold border ${
               u.vizeDurumu === "Onaylandı"
-                ? "bg-[#141416] text-[var(--ns-accent,#DFB468)] border-[#141416]"
+                ? "bg-emerald-50 text-emerald-700 border-emerald-200"
                 : u.vizeDurumu === "Bekliyor"
                 ? "bg-amber-50 text-amber-800 border-amber-200"
                 : "bg-stone-100 text-stone-600 border-stone-200"
             }`}
           >
             <Clock className="w-3.5 h-3.5" /> {u.vizeDurumu}
+          </button>
+        </td>
+
+        <td className="p-3.5 whitespace-nowrap">
+          <button
+            type="button"
+            onClick={() => onCantaToggle?.(u.id)}
+            className={`touch-manipulation flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-semibold border transition ${
+              u.cantaTeslim
+                ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+                : "bg-stone-100 text-stone-500 border-stone-200 hover:bg-stone-200/70"
+            }`}
+          >
+            <Briefcase className="w-3.5 h-3.5 shrink-0" />
+            <span>{u.cantaTeslim ? "Aldı" : "Almadı"}</span>
           </button>
         </td>
 
@@ -1298,13 +1461,21 @@ export default function UmreciTakip({
             <div className="w-[172px] flex items-center justify-between gap-2 bg-stone-50/90 px-2 py-1.5 rounded-xl border border-stone-200/80">
               <div className="flex-1 min-w-0 space-y-1">
                 <div className="text-[11px] font-bold text-stone-800 whitespace-nowrap leading-none">
-                  {u.odenenTutar}
-                  <span className="text-stone-400 font-normal">/{u.toplamTutar}$</span>
+                  {u.toplamTutar > 0 || u.odenenTutar > 0 ? (
+                    <>
+                      {u.odenenTutar}
+                      <span className="text-stone-400 font-normal">
+                        {u.toplamTutar > 0 ? `/${u.toplamTutar}$` : "$"}
+                      </span>
+                    </>
+                  ) : (
+                    <span className="text-stone-300 font-normal">—</span>
+                  )}
                 </div>
                 <div className="w-full h-1 bg-stone-200 rounded-full overflow-hidden">
                   <div
                     className={`h-full rounded-full transition-all ${
-                      kalan === 0
+                      u.toplamTutar > 0 && kalan === 0
                         ? "bg-emerald-500"
                         : "bg-gradient-to-r from-[var(--ns-accent,#DFB468)] to-[var(--ns-accent-dark,#C59B52)]"
                     }`}
@@ -1356,6 +1527,390 @@ export default function UmreciTakip({
 
   return (
     <div className="space-y-4">
+      {/* KOMPAKT YOLCU DÜZENLEME MODALI (MASAÜSTÜ / YARIM EKRAN / MOBİL) */}
+      {duzenlenenId !== null &&
+        editForm &&
+        typeof document !== "undefined" &&
+        createPortal(
+          <div
+            onClick={() => {
+              setDuzenlenenId(null);
+              setEditForm(null);
+            }}
+            className="fixed inset-0 z-[999] bg-black/55 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4"
+          >
+            <div
+              onClick={(e) => e.stopPropagation()}
+              className="w-full max-w-2xl bg-white rounded-2xl border border-stone-200 shadow-2xl overflow-hidden flex flex-col max-h-[88vh] animate-ns-pop"
+            >
+              {/* Başlık */}
+              <div className="px-4 py-3 border-b border-stone-100 flex items-center justify-between gap-2">
+                <span className="text-xs sm:text-sm font-bold text-stone-900 truncate">
+                  Yolcu Düzenle — {editForm.adSoyad}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setDuzenlenenId(null);
+                    setEditForm(null);
+                  }}
+                  className="p-1 rounded-lg text-stone-400 hover:text-stone-700"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              {/* İçerik */}
+              <div className="p-4 overflow-y-auto space-y-4 text-xs">
+                {/* 1. KİMLİK & İLETİŞİM */}
+                <div className="space-y-2.5">
+                  <p className="text-[10px] font-bold uppercase tracking-wider text-stone-400">
+                    Kimlik &amp; İletişim
+                  </p>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                    <div>
+                      <label className="block text-[11px] font-semibold text-stone-500 mb-1">
+                        Ad Soyad
+                      </label>
+                      <input
+                        type="text"
+                        value={editForm.adSoyad}
+                        onChange={(e) =>
+                          setEditForm({ ...editForm, adSoyad: e.target.value })
+                        }
+                        className="w-full h-9 border border-stone-200 rounded-xl px-3 font-bold uppercase bg-white focus:outline-none focus:border-[var(--ns-accent,#DFB468)]"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-semibold text-stone-500 mb-1">
+                        Telefon
+                      </label>
+                      <input
+                        type="text"
+                        placeholder="05XX XXX XX XX"
+                        value={editForm.telefon}
+                        onChange={(e) =>
+                          setEditForm({ ...editForm, telefon: e.target.value })
+                        }
+                        className="w-full h-9 border border-stone-200 rounded-xl px-3 bg-white focus:outline-none focus:border-[var(--ns-accent,#DFB468)]"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-12 gap-2.5">
+                    <div className="col-span-6 sm:col-span-5">
+                      <label className="block text-[11px] font-semibold text-stone-500 mb-1">
+                        T.C. Kimlik No
+                      </label>
+                      <input
+                        type="text"
+                        placeholder="11 Haneli TC"
+                        maxLength={11}
+                        value={editForm.tcNo}
+                        onChange={(e) =>
+                          setEditForm({ ...editForm, tcNo: e.target.value })
+                        }
+                        className="w-full h-9 border border-stone-200 rounded-xl px-2.5 font-mono bg-white focus:outline-none focus:border-[var(--ns-accent,#DFB468)]"
+                      />
+                    </div>
+                    <div className="col-span-6 sm:col-span-5">
+                      <label className="block text-[11px] font-semibold text-stone-500 mb-1">
+                        Cinsiyet
+                      </label>
+                      <div className="grid grid-cols-2 gap-1 h-9">
+                        {(
+                          [
+                            { val: "Erkek", etiket: "Bay" },
+                            { val: "Kadın", etiket: "Bayan" },
+                          ] as const
+                        ).map((c) => (
+                          <button
+                            key={c.val}
+                            type="button"
+                            onClick={() =>
+                              setEditForm({
+                                ...editForm,
+                                cinsiyet: editForm.cinsiyet === c.val ? undefined : c.val,
+                              })
+                            }
+                            className={`touch-manipulation rounded-xl text-xs font-bold border transition ${
+                              editForm.cinsiyet === c.val
+                                ? "bg-[#141416] text-[var(--ns-accent,#DFB468)] border-[#141416]"
+                                : "bg-white text-stone-600 border-stone-200 hover:bg-stone-50"
+                            }`}
+                          >
+                            {c.etiket}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                    <div className="col-span-12 sm:col-span-2">
+                      <label className="block text-[11px] font-semibold text-stone-500 mb-1">
+                        Uyruk
+                      </label>
+                      <input
+                        type="text"
+                        maxLength={3}
+                        value={editForm.uyruk || "TR"}
+                        onChange={(e) =>
+                          setEditForm({ ...editForm, uyruk: e.target.value.toUpperCase() })
+                        }
+                        className="w-full h-9 border border-stone-200 rounded-xl px-2.5 font-mono uppercase text-center bg-white focus:outline-none focus:border-[var(--ns-accent,#DFB468)]"
+                      />
+                    </div>
+                  </div>
+                </div>
+
+                {/* 2. PASAPORT & TARİHLER */}
+                <div className="space-y-2.5 pt-3 border-t border-stone-100">
+                  <p className="text-[10px] font-bold uppercase tracking-wider text-stone-400">
+                    Pasaport &amp; Tarihler
+                  </p>
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                    <div>
+                      <label className="block text-[11px] font-semibold text-stone-500 mb-1">
+                        Pasaport No
+                      </label>
+                      <input
+                        type="text"
+                        placeholder="U12345678"
+                        value={editForm.pasaportNo}
+                        onChange={(e) =>
+                          setEditForm({ ...editForm, pasaportNo: e.target.value })
+                        }
+                        className="w-full h-9 border border-stone-200 rounded-xl px-2.5 font-mono uppercase bg-white focus:outline-none focus:border-[var(--ns-accent,#DFB468)]"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-semibold text-stone-500 mb-1">
+                        Doğum Tarihi
+                      </label>
+                      <input
+                        type="date"
+                        value={editForm.dogumTarihi || ""}
+                        onChange={(e) =>
+                          setEditForm({ ...editForm, dogumTarihi: e.target.value })
+                        }
+                        className="w-full h-9 border border-stone-200 rounded-xl px-2 bg-white focus:outline-none focus:border-[var(--ns-accent,#DFB468)]"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-semibold text-stone-500 mb-1">
+                        Pas. Veriliş
+                      </label>
+                      <input
+                        type="date"
+                        value={editForm.pasaportVerilisTarihi || ""}
+                        onChange={(e) =>
+                          setEditForm({ ...editForm, pasaportVerilisTarihi: e.target.value })
+                        }
+                        className="w-full h-9 border border-stone-200 rounded-xl px-2 bg-white focus:outline-none focus:border-[var(--ns-accent,#DFB468)]"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-semibold text-stone-500 mb-1">
+                        Pas. Bitiş
+                      </label>
+                      <input
+                        type="date"
+                        value={editForm.pasaportGecerlilikTarihi || ""}
+                        onChange={(e) =>
+                          setEditForm({
+                            ...editForm,
+                            pasaportGecerlilikTarihi: e.target.value,
+                          })
+                        }
+                        className="w-full h-9 border border-stone-200 rounded-xl px-2 bg-white focus:outline-none focus:border-[var(--ns-accent,#DFB468)]"
+                      />
+                    </div>
+                  </div>
+                </div>
+
+                {/* 3. KAFİLE, ODA, YAŞ & ROL */}
+                <div className="space-y-2.5 pt-3 border-t border-stone-100">
+                  <p className="text-[10px] font-bold uppercase tracking-wider text-stone-400">
+                    Kafile, Oda &amp; Özel Durum
+                  </p>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                    <div>
+                      <label className="block text-[11px] font-semibold text-stone-500 mb-1">
+                        Kafile / Tur
+                      </label>
+                      <TurSecici
+                        turlar={turlar}
+                        seciliDeger={editForm.turId}
+                        onDegistir={(val) =>
+                          setEditForm({ ...editForm, turId: Number(val) })
+                        }
+                        compact={true}
+                      />
+                    </div>
+
+                    <div>
+                      <label className="block text-[11px] font-semibold text-stone-500 mb-1">
+                        Oda Tipi
+                      </label>
+                      <div className="grid grid-cols-3 gap-1 h-9">
+                        {(
+                          [
+                            { val: "2 Kişilik", etiket: "2'li" },
+                            { val: "3 Kişilik", etiket: "3'lü" },
+                            { val: "4 Kişilik", etiket: "4'lü" },
+                          ] as const
+                        ).map((oda) => (
+                          <button
+                            key={oda.val}
+                            type="button"
+                            onClick={() =>
+                              setEditForm({
+                                ...editForm,
+                                odaTipi: editForm.odaTipi === oda.val ? "" : oda.val,
+                              })
+                            }
+                            className={`touch-manipulation rounded-xl text-xs font-bold border transition ${
+                              editForm.odaTipi === oda.val
+                                ? "bg-[#141416] text-[var(--ns-accent,#DFB468)] border-[#141416]"
+                                : "bg-white text-stone-600 border-stone-200 hover:bg-stone-50"
+                            }`}
+                          >
+                            {oda.etiket}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                    <div>
+                      <label className="block text-[11px] font-semibold text-stone-500 mb-1">
+                        Yaş Grubu
+                      </label>
+                      <div className="grid grid-cols-3 gap-1 h-9">
+                        {(["Yetişkin", "Çocuk", "Bebek"] as const).map((tip) => (
+                          <button
+                            key={tip}
+                            type="button"
+                            onClick={() =>
+                              setEditForm({ ...editForm, yolcuTipi: tip })
+                            }
+                            className={`touch-manipulation rounded-xl text-xs font-bold border transition ${
+                              (editForm.yolcuTipi || "Yetişkin") === tip
+                                ? "bg-[#141416] text-[var(--ns-accent,#DFB468)] border-[#141416]"
+                                : "bg-white text-stone-600 border-stone-200 hover:bg-stone-50"
+                            }`}
+                          >
+                            {tip}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+
+                    <div>
+                      <label className="block text-[11px] font-semibold text-stone-500 mb-1">
+                        Görev / Rol
+                      </label>
+                      <div className="grid grid-cols-2 gap-1 h-9">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setEditForm({
+                              ...editForm,
+                              hocaMi: !editForm.hocaMi,
+                              referansKisiMi: !editForm.hocaMi ? false : editForm.referansKisiMi,
+                            })
+                          }
+                          className={`touch-manipulation rounded-xl text-xs font-bold border transition ${
+                            editForm.hocaMi
+                              ? "bg-[#141416] text-[var(--ns-accent,#DFB468)] border-[#141416]"
+                              : "bg-white text-stone-600 border-stone-200 hover:bg-stone-50"
+                          }`}
+                        >
+                          Kafile Hocası
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setEditForm({
+                              ...editForm,
+                              referansKisiMi: !editForm.referansKisiMi,
+                              hocaMi: !editForm.referansKisiMi ? false : editForm.hocaMi,
+                            })
+                          }
+                          className={`touch-manipulation rounded-xl text-xs font-bold border transition ${
+                            editForm.referansKisiMi
+                              ? "bg-[#141416] text-[var(--ns-accent,#DFB468)] border-[#141416]"
+                              : "bg-white text-stone-600 border-stone-200 hover:bg-stone-50"
+                          }`}
+                        >
+                          Referans
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setEditForm({ ...editForm, ucretsizMi: !editForm.ucretsizMi })
+                      }
+                      className={`touch-manipulation h-9 rounded-xl text-xs font-bold border transition ${
+                        editForm.ucretsizMi
+                          ? "bg-[#141416] text-[var(--ns-accent,#DFB468)] border-[#141416]"
+                          : "bg-white text-stone-600 border-stone-200 hover:bg-stone-50"
+                      }`}
+                    >
+                      Ücretsiz (0 $)
+                    </button>
+
+                    {!editForm.ucretsizMi && (
+                      <div className="h-9 px-3 rounded-xl border border-stone-200 bg-white flex items-center justify-between gap-2">
+                        <span className="text-[11px] font-semibold text-stone-500">
+                          Özel İndirim ($)
+                        </span>
+                        <input
+                          type="number"
+                          placeholder="0"
+                          value={editForm.indirimUsd || ""}
+                          onChange={(e) =>
+                            setEditForm({
+                              ...editForm,
+                              indirimUsd: e.target.value === "" ? 0 : Number(e.target.value),
+                            })
+                          }
+                          className="w-20 h-6 border border-stone-200 rounded-md px-1.5 text-center font-bold"
+                        />
+                      </div>
+                    )}
+                  </div>
+                </div>
+              </div>
+
+              {/* Alt Butonlar */}
+              <div className="px-4 py-3 border-t border-stone-100 bg-stone-50 flex items-center justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setDuzenlenenId(null);
+                    setEditForm(null);
+                  }}
+                  className="h-9 px-4 rounded-xl border border-stone-200 bg-white text-stone-600 text-xs font-bold hover:bg-stone-100 transition"
+                >
+                  İptal
+                </button>
+                <button
+                  type="button"
+                  onClick={duzenlemeKaydet}
+                  className="h-9 px-5 rounded-xl bg-[#141416] text-[var(--ns-accent,#DFB468)] text-xs font-bold inline-flex items-center gap-1.5 hover:bg-zinc-800 transition"
+                >
+                  <Check className="w-3.5 h-3.5" />
+                  Değişiklikleri Kaydet
+                </button>
+              </div>
+            </div>
+          </div>,
+          document.body
+        )}
 
       {kayitBasariliMesaj && (
         <div className="fixed bottom-24 right-4 z-50 bg-[#141416] text-emerald-300 border border-emerald-700/80 px-4 py-3 rounded-2xl shadow-xl flex items-center gap-3 text-xs md:text-sm font-medium max-w-md animate-ns-toast">
@@ -1645,11 +2200,57 @@ export default function UmreciTakip({
                               <table className="w-full text-left text-xs md:text-sm">
                                 <thead className="bg-stone-50/60 border-b border-stone-200 text-stone-500 text-xs">
                                   <tr>
-                                    <th className="p-3.5">Ad Soyad</th>
-                                    <th className="p-3.5">Oda</th>
-                                    <th className="p-3.5">Pasaport</th>
-                                    <th className="p-3.5">Vize</th>
-                                    <th className="p-3.5">Ödeme</th>
+                                    <th className="p-3.5">
+                                      <OzelSecici
+                                        sadeceYazi={true}
+                                        secenekler={[
+                                          { value: "", label: "Ad Soyad" },
+                                          { value: "ad-asc", label: "Ad (A → Z)" },
+                                          { value: "ad-desc", label: "Ad (Z → A)" },
+                                          { value: "soyad-asc", label: "Soyad / Aile (A → Z)" },
+                                          { value: "soyad-desc", label: "Soyad / Aile (Z → A)" },
+                                          { value: "cinsiyet-asc", label: "Cinsiyet (Bayan → Bay)" },
+                                          { value: "cinsiyet-desc", label: "Cinsiyet (Bay → Bayan)" },
+                                          { value: "yas-asc", label: "Yaş Grubu (Bebek/Çocuk Üstte)" },
+                                          { value: "rol-asc", label: "Rol (Hoca / Referans Üstte)" },
+                                          { value: "referans-asc", label: "Referansa Göre (A → Z)" },
+                                        ]}
+                                        seciliDeger={adSiralamaDegeri}
+                                        onDegistir={(val) => adSiralamaSecildi(val)}
+                                      />
+                                    </th>
+                                    {(
+                                      [
+                                        { id: "odaTipi", etiket: "Oda" },
+                                        { id: "pasaport", etiket: "Pasaport" },
+                                        { id: "vize", etiket: "Vize" },
+                                        { id: "canta", etiket: "Çanta" },
+                                        { id: "odeme", etiket: "Ödeme" },
+                                      ] as const
+                                    ).map((sutun) => {
+                                      const aktif = siralama.alan === sutun.id;
+                                      return (
+                                        <th key={sutun.id} className="p-3.5">
+                                          <button
+                                            type="button"
+                                            onClick={() => siralamaDegistir(sutun.id)}
+                                            className={`inline-flex items-center gap-1 px-1.5 py-1 rounded-lg font-semibold transition select-none cursor-pointer ${
+                                              aktif
+                                                ? "bg-stone-200/80 text-[var(--ns-accent-text,#9E7538)] font-bold"
+                                                : "hover:bg-stone-200/60 hover:text-stone-800"
+                                            }`}
+                                          >
+                                            <span>{sutun.etiket}</span>
+                                            {aktif &&
+                                              (siralama.yon === "asc" ? (
+                                                <ChevronUp className="w-3.5 h-3.5" />
+                                              ) : (
+                                                <ChevronDown className="w-3.5 h-3.5" />
+                                              ))}
+                                          </button>
+                                        </th>
+                                      );
+                                    })}
                                     <th className="p-3.5 text-right">İşlem</th>
                                   </tr>
                                 </thead>
@@ -1666,7 +2267,7 @@ export default function UmreciTakip({
                                 const odemeYuzdesi =
                                   u.toplamTutar > 0
                                     ? Math.min(100, Math.round((u.odenenTutar / u.toplamTutar) * 100))
-                                    : 100;
+                                    : 0;
                                 const aktifTaksitSayisi = (u.taksitPlani || []).filter(
                                   (t) => !t.odendi
                                 ).length;
@@ -1734,26 +2335,26 @@ export default function UmreciTakip({
                                       </div>
                                     </div>
 
-                                    {/* ORTA SATIR: PASAPORT & VİZE */}
-                                    <div className="grid grid-cols-2 gap-2">
+                                    {/* ORTA SATIR: PASAPORT, VİZE & ÇANTA */}
+                                    <div className="grid grid-cols-3 gap-1.5">
                                       <button
                                         type="button"
                                         onClick={() => onPasaportToggle(u.id)}
-                                        className={`touch-manipulation flex items-center justify-center gap-1.5 py-2 px-2 rounded-xl text-[11px] font-bold border transition truncate ${
+                                        className={`touch-manipulation flex items-center justify-center gap-1 py-2 px-1.5 rounded-xl text-[10px] font-bold border transition truncate ${
                                           u.pasaportTeslim
-                                            ? "bg-emerald-50 text-emerald-800 border-emerald-200"
-                                            : "bg-red-50 text-red-700 border-red-200"
+                                            ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+                                            : "bg-stone-100 text-stone-600 border-stone-200"
                                         }`}
                                       >
                                         {u.pasaportTeslim ? (
                                           <>
-                                            <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+                                            <CheckCircle2 className="w-3 h-3 shrink-0" />
                                             <span className="truncate">{u.pasaportNo || "Teslim"}</span>
                                           </>
                                         ) : (
                                           <>
-                                            <FileWarning className="w-3.5 h-3.5 shrink-0" />
-                                            <span>Pasaport Eksik</span>
+                                            <FileWarning className="w-3 h-3 shrink-0" />
+                                            <span className="truncate">Pas. Eksik</span>
                                           </>
                                         )}
                                       </button>
@@ -1761,16 +2362,31 @@ export default function UmreciTakip({
                                       <button
                                         type="button"
                                         onClick={() => onVizeDegistir(u.id)}
-                                        className={`touch-manipulation flex items-center justify-center gap-1.5 py-2 px-2 rounded-xl text-[11px] font-bold border transition truncate ${
+                                        className={`touch-manipulation flex items-center justify-center gap-1 py-2 px-1.5 rounded-xl text-[10px] font-bold border transition truncate ${
                                           u.vizeDurumu === "Onaylandı"
-                                            ? "bg-[#141416] text-[var(--ns-accent,#DFB468)] border-[#141416]"
+                                            ? "bg-emerald-50 text-emerald-700 border-emerald-200"
                                             : u.vizeDurumu === "Bekliyor"
                                             ? "bg-amber-50 text-amber-800 border-amber-200"
-                                            : "bg-stone-50 text-stone-600 border-stone-200"
+                                            : "bg-stone-100 text-stone-600 border-stone-200"
                                         }`}
                                       >
-                                        <Clock className="w-3.5 h-3.5 shrink-0" />
-                                        <span className="truncate">Vize: {u.vizeDurumu}</span>
+                                        <Clock className="w-3 h-3 shrink-0" />
+                                        <span className="truncate">{u.vizeDurumu}</span>
+                                      </button>
+
+                                      <button
+                                        type="button"
+                                        onClick={() => onCantaToggle?.(u.id)}
+                                        className={`touch-manipulation flex items-center justify-center gap-1 py-2 px-1.5 rounded-xl text-[10px] font-bold border transition truncate ${
+                                          u.cantaTeslim
+                                            ? "bg-emerald-50 text-emerald-800 border-emerald-200"
+                                            : "bg-stone-50 text-stone-500 border-stone-200"
+                                        }`}
+                                      >
+                                        <Briefcase className="w-3 h-3 shrink-0" />
+                                        <span className="truncate">
+                                          {u.cantaTeslim ? "Çanta ✓" : "Çanta Yok"}
+                                        </span>
                                       </button>
                                     </div>
 
@@ -1905,16 +2521,22 @@ export default function UmreciTakip({
                                             </span>
                                             <span
                                               className={
-                                                kalan === 0 ? "text-emerald-600" : "text-stone-500"
+                                                u.toplamTutar > 0 && kalan === 0
+                                                  ? "text-emerald-600"
+                                                  : "text-stone-500"
                                               }
                                             >
-                                              {kalan === 0 ? "Ödendi ✓" : `Kalan: ${kalan}$`}
+                                              {u.toplamTutar === 0
+                                                ? "Belirsiz"
+                                                : kalan === 0
+                                                ? "Ödendi ✓"
+                                                : `Kalan: ${kalan}$`}
                                             </span>
                                           </div>
                                           <div className="w-full h-1.5 bg-stone-200 rounded-full overflow-hidden">
                                             <div
                                               className={`h-full rounded-full transition-all ${
-                                                kalan === 0
+                                                u.toplamTutar > 0 && kalan === 0
                                                   ? "bg-emerald-500"
                                                   : "bg-gradient-to-r from-[var(--ns-accent,#DFB468)] to-[var(--ns-accent-dark,#C59B52)]"
                                               }`}
@@ -2055,7 +2677,7 @@ export default function UmreciTakip({
                     <TurSecici
                       turlar={turlar}
                       umreciler={umreciler}
-                      seciliDeger={excelHedefTurId}
+                      seciliDeger={gecerliExcelHedefTurId}
                       onDegistir={(val) => setExcelHedefTurId(Number(val))}
                       compact={true}
                     />
@@ -2088,65 +2710,216 @@ export default function UmreciTakip({
 
               {excelSatirlar.length > 0 && (
                 <div className="space-y-4">
-                  <div className="flex items-center justify-between">
-                    <span className="text-xs font-bold text-stone-700">
-                      Sütun Eşleştirmeleri ({excelDosyaAdi} • {excelSatirlar.length} Kayıt)
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setExcelSatirlar([]);
-                        setExcelSutunlar([]);
-                        setExcelDosyaAdi("");
-                        setExcelMesaj("");
-                      }}
-                      className="text-xs font-semibold text-stone-400 hover:text-stone-700"
-                    >
-                      Temizle
-                    </button>
-                  </div>
+                  {(() => {
+                    const tumAlanlar = [
+                      { key: "adSoyad", etiket: "Ad Soyad" },
+                      { key: "ad", etiket: "Ad (Ayrıysa)" },
+                      { key: "soyad", etiket: "Soyad (Ayrıysa)" },
+                      { key: "odaTipi", etiket: "Oda Tipi" },
+                      { key: "fiyat", etiket: "Fiyat (Oda)" },
+                      { key: "toplamTutar", etiket: "Ödenecek ($)" },
+                      { key: "odenenTutar", etiket: "Ödenen ($)" },
+                      { key: "cantaTeslim", etiket: "Çanta" },
+                      { key: "pasaportNo", etiket: "Pasaport No" },
+                      { key: "tcNo", etiket: "T.C. Kimlik" },
+                      { key: "telefon", etiket: "Telefon" },
+                      { key: "referansHoca", etiket: "Referans / Hoca" },
+                      { key: "pnrKodu", etiket: "Uçuş PNR" },
+                      { key: "dogumTarihi", etiket: "Doğum Tarihi" },
+                      { key: "yas", etiket: "Yaş" },
+                      { key: "yolcuTipi", etiket: "Yaş Grubu" },
+                      { key: "cinsiyet", etiket: "Cinsiyet" },
+                      { key: "uyruk", etiket: "Uyruk" },
+                      { key: "pasaportVerilisTarihi", etiket: "Pas. Veriliş" },
+                      { key: "pasaportGecerlilikTarihi", etiket: "Pas. Bitiş" },
+                    ] as const;
 
-                  <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3 text-xs">
-                    {(
-                      [
-                        { key: "adSoyad", etiket: "Ad Soyad" },
-                        { key: "ad", etiket: "Ad (Ayrıysa)" },
-                        { key: "soyad", etiket: "Soyad (Ayrıysa)" },
-                        { key: "pasaportNo", etiket: "Pasaport No" },
-                        { key: "tcNo", etiket: "T.C. Kimlik" },
-                        { key: "telefon", etiket: "Telefon" },
-                        { key: "odaTipi", etiket: "Oda Tipi" },
-                        { key: "pnrKodu", etiket: "Uçuş PNR" },
-                        { key: "referansHoca", etiket: "Referans / Hoca" },
-                        { key: "odenenTutar", etiket: "Ödenen ($)" },
-                      ] as const
-                    ).map((alan) => (
-                      <div key={alan.key}>
-                        <label className="block text-[11px] font-bold text-stone-600 mb-1 truncate">
-                          {alan.etiket}
-                        </label>
-                        <OzelSecici
-                          compact={true}
-                          secenekler={[
-                            { value: "", label: "Yok" },
-                            ...excelSutunlar.map((s) => ({ value: s, label: s })),
-                          ]}
-                          seciliDeger={excelEsleme[alan.key]}
-                          onDegistir={(val) =>
-                            setExcelEsleme((prev) => ({ ...prev, [alan.key]: val }))
-                          }
-                        />
+                    const eslesenAlanlar = tumAlanlar.filter((a) => Boolean(excelEsleme[a.key]));
+
+                    return (
+                      <div className="rounded-2xl border border-stone-200 bg-stone-50/70">
+                        {/* ÜST ÖZET ŞERİDİ */}
+                        <div className="p-3 bg-white rounded-2xl flex flex-wrap items-center justify-between gap-2">
+                          <div className="min-w-0">
+                            <div className="flex items-center gap-2 flex-wrap">
+                              <span className="text-xs font-bold text-stone-800 truncate">
+                                {excelDosyaAdi}
+                              </span>
+                              <span className="px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10px] font-bold">
+                                {eslesenAlanlar.length} Sütun Eşleşti
+                              </span>
+                            </div>
+                            {eslesenAlanlar.length > 0 && !excelEslemeAcik && (
+                              <div className="flex flex-wrap gap-1 mt-1.5">
+                                {eslesenAlanlar.map((a) => (
+                                  <span
+                                    key={a.key}
+                                    className="px-2 py-0.5 rounded-md bg-stone-100 text-stone-600 text-[10px] font-medium"
+                                  >
+                                    {a.etiket}: <strong className="text-stone-800">{excelEsleme[a.key]}</strong>
+                                  </span>
+                                ))}
+                              </div>
+                            )}
+                          </div>
+
+                          <div className="flex items-center gap-1.5 shrink-0">
+                            <button
+                              type="button"
+                              onClick={() => setExcelEslemeAcik((p) => !p)}
+                              className={`touch-manipulation inline-flex items-center gap-1 px-3 py-1.5 rounded-xl text-xs font-bold border transition ${
+                                excelEslemeAcik
+                                  ? "bg-[#141416] text-[var(--ns-accent,#DFB468)] border-[#141416]"
+                                  : "bg-stone-50 text-stone-700 border-stone-200 hover:bg-stone-100"
+                              }`}
+                            >
+                              <span>Sütunları Düzenle</span>
+                              {excelEslemeAcik ? (
+                                <ChevronUp className="w-3.5 h-3.5" />
+                              ) : (
+                                <ChevronDown className="w-3.5 h-3.5" />
+                              )}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setExcelSatirlar([]);
+                                setExcelSutunlar([]);
+                                setExcelDosyaAdi("");
+                                setExcelMesaj("");
+                                setExcelEslemeAcik(false);
+                              }}
+                              className="px-2.5 py-1.5 rounded-xl text-xs font-semibold text-stone-400 hover:text-red-600 hover:bg-red-50 transition"
+                            >
+                              Temizle
+                            </button>
+                          </div>
+                        </div>
+
+                        {/* KOMPAKT, SEKMESİZ EŞLEŞTİRME IZGARASI */}
+                        {excelEslemeAcik && (
+                          <div className="p-3 border-t border-stone-200/80 grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-5 gap-2 text-xs">
+                            {tumAlanlar.map((alan) => (
+                              <div key={alan.key}>
+                                <label className="block text-[10px] font-bold text-stone-500 mb-0.5 truncate">
+                                  {alan.etiket}
+                                </label>
+                                <OzelSecici
+                                  compact={true}
+                                  secenekler={[
+                                    { value: "", label: "Yok" },
+                                    ...excelSutunlar.map((s) => ({ value: s, label: s })),
+                                  ]}
+                                  seciliDeger={excelEsleme[alan.key]}
+                                  onDegistir={(val) =>
+                                    setExcelEsleme((prev) => ({ ...prev, [alan.key]: val }))
+                                  }
+                                />
+                              </div>
+                            ))}
+                          </div>
+                        )}
                       </div>
-                    ))}
+                    );
+                  })()}
+
+                  {/* PASAPORT TARAYICI BENZERİ CANLI YOLCU ÖNİZLEMESİ */}
+                  <div className="p-4 rounded-2xl bg-stone-50 border border-stone-200 space-y-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="text-xs font-bold text-stone-800">
+                        Aktarılacak Yolcu Önizlemesi ({excelOnizlemeListesi.length} Kişi)
+                      </span>
+                      <span className="text-[11px] text-stone-500">
+                        {excelOnizlemeListesi.filter((k) => k.durum === "yeni").length} Yeni •{" "}
+                        {excelOnizlemeListesi.filter((k) => k.durum === "guncelle").length} Güncellenecek
+                      </span>
+                    </div>
+
+                    {excelOnizlemeListesi.length === 0 ? (
+                      <p className="text-xs text-stone-400 text-center py-4">
+                        Önizleme için Ad Soyad (veya Ad + Soyad) sütununu seçin.
+                      </p>
+                    ) : (
+                      <div className="space-y-2 max-h-80 overflow-y-auto pr-1">
+                        {excelOnizlemeListesi.map((item, idx) => {
+                          const y = item.yolcu;
+                          return (
+                            <div
+                              key={`${item.satirNo}-${idx}`}
+                              className="p-3 rounded-xl bg-white border border-stone-200 flex flex-wrap items-center justify-between gap-2 text-xs"
+                            >
+                              <div className="min-w-0 space-y-0.5">
+                                <div className="flex items-center gap-1.5 flex-wrap">
+                                  <span className="text-[11px] font-bold text-stone-400">
+                                    {idx + 1}.
+                                  </span>
+                                  <span className="font-bold text-stone-900">{y.adSoyad}</span>
+                                  {y.yolcuTipi && y.yolcuTipi !== "Yetişkin" && (
+                                    <span className="px-1.5 py-0.5 rounded bg-sky-50 text-sky-700 border border-sky-200 text-[10px] font-bold">
+                                      {y.yolcuTipi}
+                                    </span>
+                                  )}
+                                  <span
+                                    className={`px-2 py-0.5 rounded text-[10px] font-bold ${
+                                      item.durum === "yeni"
+                                        ? "bg-emerald-50 text-emerald-700 border border-emerald-200"
+                                        : "bg-amber-50 text-amber-800 border border-amber-200"
+                                    }`}
+                                  >
+                                    {item.durum === "yeni" ? "Yeni Kayıt" : "Mevcut Güncelle"}
+                                  </span>
+                                </div>
+                                <div className="flex flex-wrap items-center gap-2 text-[11px] text-stone-500">
+                                  {y.odaTipi && (
+                                    <>
+                                      <span>Oda: <strong>{y.odaTipi}</strong></span>
+                                      <span>•</span>
+                                    </>
+                                  )}
+                                  <span>
+                                    Çanta:{" "}
+                                    <strong className={y.cantaTeslim ? "text-emerald-700" : "text-stone-600"}>
+                                      {y.cantaTeslim ? "Aldı" : "Almadı"}
+                                    </strong>
+                                  </span>
+                                  {(y.toplamTutar > 0 || y.odenenTutar > 0) && (
+                                    <>
+                                      <span>•</span>
+                                      <span>
+                                        Ödeme: <strong>{y.odenenTutar}$</strong>
+                                        {y.toplamTutar > 0 && <> / <strong>{y.toplamTutar}$</strong></>}
+                                      </span>
+                                    </>
+                                  )}
+                                  {y.pasaportNo && <span>• Pas: <span className="font-mono">{y.pasaportNo}</span></span>}
+                                </div>
+                              </div>
+
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setHaricTutulanExcelSatirlar((prev) => [...prev, item.satirNo])
+                                }
+                                title="Bu satırı listeden çıkar"
+                                className="p-1.5 rounded-lg text-stone-400 hover:text-red-600 hover:bg-red-50 transition shrink-0"
+                              >
+                                <X className="w-4 h-4" />
+                              </button>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
                   </div>
 
                   <div className="flex justify-end pt-2 border-t border-stone-100">
                     <button
                       type="button"
+                      disabled={excelOnizlemeListesi.length === 0}
                       onClick={handleExcelAktar}
-                      className="touch-manipulation bg-gradient-to-r from-[var(--ns-accent,#DFB468)] to-[var(--ns-accent-dark,#C59B52)] text-[var(--ns-accent-fg,#111113)] font-bold px-6 py-2.5 rounded-xl text-xs sm:text-sm shadow-xs transition hover:opacity-90"
+                      className="touch-manipulation disabled:opacity-40 bg-gradient-to-r from-[var(--ns-accent,#DFB468)] to-[var(--ns-accent-dark,#C59B52)] text-[var(--ns-accent-fg,#111113)] font-bold px-6 py-2.5 rounded-xl text-xs sm:text-sm shadow-xs transition hover:opacity-90"
                     >
-                      ✓ {excelSatirlar.length} Yolcuyu Seçili Tura Aktar
+                      ✓ {excelOnizlemeListesi.length} Yolcuyu Seçili Tura Aktar
                     </button>
                   </div>
                 </div>
@@ -2246,6 +3019,86 @@ export default function UmreciTakip({
                     </div>
                   </div>
 
+                  {/* PASAPORT & UÇUŞ LİSTESİ BİLGİLERİ */}
+                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5 pt-2 border-t border-stone-100">
+                    <div>
+                      <label className="block text-[11px] font-semibold text-stone-500 mb-1">
+                        Doğum Tarihi
+                      </label>
+                      <input
+                        type="date"
+                        value={dogumTarihi}
+                        onChange={(e) => setDogumTarihi(e.target.value)}
+                        className="w-full h-9 border border-stone-200 rounded-xl px-2.5 text-xs bg-white focus:outline-none focus:border-[var(--ns-accent,#DFB468)]"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="block text-[11px] font-semibold text-stone-500 mb-1">
+                        Cinsiyet
+                      </label>
+                      <div className="grid grid-cols-2 gap-1 h-9">
+                        {(
+                          [
+                            { val: "Erkek", etiket: "Bay" },
+                            { val: "Kadın", etiket: "Bayan" },
+                          ] as const
+                        ).map((c) => (
+                          <button
+                            key={c.val}
+                            type="button"
+                            onClick={() => setCinsiyet(cinsiyet === c.val ? "" : c.val)}
+                            className={`touch-manipulation rounded-xl text-xs font-bold border transition ${
+                              cinsiyet === c.val
+                                ? "bg-[#141416] text-[var(--ns-accent,#DFB468)] border-[#141416]"
+                                : "bg-white text-stone-600 border-stone-200 hover:bg-stone-50"
+                            }`}
+                          >
+                            {c.etiket}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+
+                    <div>
+                      <label className="block text-[11px] font-semibold text-stone-500 mb-1">
+                        Uyruk
+                      </label>
+                      <input
+                        type="text"
+                        maxLength={3}
+                        placeholder="TR"
+                        value={uyruk}
+                        onChange={(e) => setUyruk(e.target.value.toUpperCase())}
+                        className="w-full h-9 border border-stone-200 rounded-xl px-2.5 text-xs font-mono uppercase bg-white focus:outline-none focus:border-[var(--ns-accent,#DFB468)]"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="block text-[11px] font-semibold text-stone-500 mb-1">
+                        Pasaport Veriliş
+                      </label>
+                      <input
+                        type="date"
+                        value={pasaportVerilisTarihi}
+                        onChange={(e) => setPasaportVerilisTarihi(e.target.value)}
+                        className="w-full h-9 border border-stone-200 rounded-xl px-2.5 text-xs bg-white focus:outline-none focus:border-[var(--ns-accent,#DFB468)]"
+                      />
+                    </div>
+
+                    <div className="sm:col-span-2">
+                      <label className="block text-[11px] font-semibold text-stone-500 mb-1">
+                        Pasaport Bitiş (Geçerlilik)
+                      </label>
+                      <input
+                        type="date"
+                        value={pasaportGecerlilikTarihi}
+                        onChange={(e) => setPasaportGecerlilikTarihi(e.target.value)}
+                        className="w-full h-9 border border-stone-200 rounded-xl px-2.5 text-xs bg-white focus:outline-none focus:border-[var(--ns-accent,#DFB468)]"
+                      />
+                    </div>
+                  </div>
+
                   <div className="space-y-3 pt-2 border-t border-stone-100">
                     <div>
                       <label className="block text-[11px] sm:text-xs font-semibold text-stone-600 mb-1">
@@ -2276,7 +3129,9 @@ export default function UmreciTakip({
                             <button
                               key={secenek.tip}
                               type="button"
-                              onClick={() => setOdaTipi(secenek.tip)}
+                              onClick={() =>
+                                setOdaTipi(odaTipi === secenek.tip ? "" : secenek.tip)
+                              }
                               className={`touch-manipulation p-2.5 rounded-xl border text-left transition flex flex-col justify-between ${
                                 secili
                                   ? "bg-[#141416] text-[var(--ns-accent,#DFB468)] border-[#141416] shadow-xs"
@@ -2449,7 +3304,6 @@ export default function UmreciTakip({
                         {!ucretsizMi && (
                           <input
                             type="number"
-                            min={0}
                             placeholder="İndirim $"
                             title="Özel İndirim ($)"
                             value={indirimUsd || ""}
@@ -2505,3 +3359,4 @@ export default function UmreciTakip({
     </div>
   );
 }
+

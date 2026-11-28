@@ -35,6 +35,8 @@ interface Props {
   turlar: TurPaketi[];
   umreciler?: Umreci[];
   varsayilanDoviz?: "USD" | "SAR" | "TL";
+  usdKur?: number;
+  sarKur?: number;
   disAltSekme?: "rapor" | "hareketler" | "islem-ekle";
   onAltSekmeDegistir?: (sekme: "rapor" | "hareketler" | "islem-ekle") => void;
   onKasaGuncelle?: (guncelListe: Islem[]) => void;
@@ -60,24 +62,19 @@ export default function KasaYonetimi({
   turlar,
   umreciler = [],
   varsayilanDoviz = "USD",
+  usdKur = 34.5,
+  sarKur = 9.2,
   disAltSekme,
   onAltSekmeDegistir,
   onKasaGuncelle,
 }: Props) {
-  const [altSekme, setAltSekmeState] = useState<"rapor" | "hareketler" | "islem-ekle">(
-    disAltSekme ?? "rapor"
-  );
+  const [yerelAltSekme, setYerelAltSekme] = useState<"rapor" | "hareketler" | "islem-ekle">("rapor");
+  const altSekme = disAltSekme ?? yerelAltSekme;
 
   const setAltSekme = (yeni: "rapor" | "hareketler" | "islem-ekle") => {
-    setAltSekmeState(yeni);
+    setYerelAltSekme(yeni);
     if (onAltSekmeDegistir) onAltSekmeDegistir(yeni);
   };
-
-  useEffect(() => {
-    if (disAltSekme && disAltSekme !== altSekme) {
-      setAltSekmeState(disAltSekme);
-    }
-  }, [disAltSekme]);
 
   const [islemler, setIslemler] = useState<Islem[]>([]);
   const [yuklendi, setYuklendi] = useState(false);
@@ -95,12 +92,16 @@ export default function KasaYonetimi({
   const [yontem, setYontem] = useState("Nakit");
 
   useEffect(() => {
+    // Keep the locally selected currency aligned with the parent default.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     setDoviz(varsayilanDoviz);
   }, [varsayilanDoviz]);
 
   useEffect(() => {
     const kayitli = localStorage.getItem("nurusiyah_kasa_v2");
     if (kayitli) {
+      // Browser storage is only available after hydration.
+      // eslint-disable-next-line react-hooks/set-state-in-effect
       setIslemler(JSON.parse(kayitli));
     } else {
       setIslemler([]);
@@ -224,12 +225,32 @@ export default function KasaYonetimi({
     );
   };
 
-  const usdGelir = islemler
-    .filter((i) => i.tip === "Gelir" && i.doviz === "USD")
-    .reduce((a, b) => a + b.tutar, 0);
-  const usdGider = islemler
-    .filter((i) => i.tip === "Gider" && i.doviz === "USD")
-    .reduce((a, b) => a + b.tutar, 0);
+  const dovizSembol =
+    varsayilanDoviz === "TL" ? "₺" : varsayilanDoviz === "SAR" ? "SAR" : "$";
+
+  const tutariCevir = (
+    miktar: number,
+    kaynak: "USD" | "SAR" | "TL",
+    hedef: "USD" | "SAR" | "TL"
+  ): number => {
+    if (kaynak === hedef) return miktar;
+    const tlDeger =
+      kaynak === "USD" ? miktar * usdKur : kaynak === "SAR" ? miktar * sarKur : miktar;
+    if (hedef === "TL") return tlDeger;
+    if (hedef === "SAR") return sarKur > 0 ? tlDeger / sarKur : tlDeger;
+    return usdKur > 0 ? tlDeger / usdKur : tlDeger;
+  };
+
+  const usdGelir = Math.round(
+    islemler
+      .filter((i) => i.tip === "Gelir")
+      .reduce((a, b) => a + tutariCevir(b.tutar, b.doviz, varsayilanDoviz), 0)
+  );
+  const usdGider = Math.round(
+    islemler
+      .filter((i) => i.tip === "Gider")
+      .reduce((a, b) => a + tutariCevir(b.tutar, b.doviz, varsayilanDoviz), 0)
+  );
   const netUsd = usdGelir - usdGider;
 
   const gorunenIslemler = islemler.filter((i) => (arsivGoster ? true : !i.arsivlendi));
@@ -237,10 +258,12 @@ export default function KasaYonetimi({
 
   const kategoriOzeti = Object.entries(
     islemler
-      .filter((i) => i.tip === "Gider" && i.doviz === "USD")
+      .filter((i) => i.tip === "Gider")
       .reduce<Record<string, number>>((acc, item) => {
         const kat = item.kategori || "Diğer Gider";
-        acc[kat] = (acc[kat] || 0) + item.tutar;
+        acc[kat] =
+          (acc[kat] || 0) +
+          Math.round(tutariCevir(item.tutar, item.doviz, varsayilanDoviz));
         return acc;
       }, {})
   ).sort((a, b) => b[1] - a[1]);
@@ -256,15 +279,15 @@ export default function KasaYonetimi({
         </div>
       )}
 
-      {/* 3 ANA FİNANS ÖZET KARTI */}
+      {/* 3 ANA FİNANS ÖZET KARTI (FİİLİ KASA) */}
       <div className="grid grid-cols-3 gap-2 md:gap-4">
         <div className="bg-[#141416] text-white p-3 md:p-4 rounded-2xl border border-zinc-800 shadow-xs flex items-center justify-between gap-2">
           <div className="min-w-0">
             <p className="text-[10px] md:text-xs text-[var(--ns-accent,#DFB468)] font-semibold truncate">
-              Net Kasa
+              Fiili Net Kasa
             </p>
             <p className="text-sm md:text-xl font-bold text-white mt-0.5 truncate">
-              {netUsd.toLocaleString("tr-TR")} $
+              {netUsd.toLocaleString("tr-TR")} {dovizSembol}
             </p>
           </div>
           <div className="hidden sm:flex p-2 bg-[var(--ns-accent-soft,rgba(223,180,104,0.16))] text-[var(--ns-accent,#DFB468)] border border-[var(--ns-accent,#DFB468)]/30 rounded-xl shrink-0">
@@ -275,10 +298,10 @@ export default function KasaYonetimi({
         <div className="bg-white p-3 md:p-4 rounded-2xl border border-stone-200 shadow-xs flex items-center justify-between gap-2">
           <div className="min-w-0">
             <p className="text-[10px] md:text-xs text-stone-500 font-semibold truncate">
-              Toplam Gelir
+              Kasaya Giren
             </p>
             <p className="text-sm md:text-xl font-bold text-emerald-700 mt-0.5 truncate">
-              +{usdGelir.toLocaleString("tr-TR")} $
+              +{usdGelir.toLocaleString("tr-TR")} {dovizSembol}
             </p>
           </div>
           <div className="hidden sm:flex p-2 bg-emerald-50 text-emerald-700 border border-emerald-200 rounded-xl shrink-0">
@@ -289,10 +312,10 @@ export default function KasaYonetimi({
         <div className="bg-white p-3 md:p-4 rounded-2xl border border-stone-200 shadow-xs flex items-center justify-between gap-2">
           <div className="min-w-0">
             <p className="text-[10px] md:text-xs text-stone-500 font-semibold truncate">
-              Toplam Gider
+              Kasadan Çıkan
             </p>
             <p className="text-sm md:text-xl font-bold text-red-700 mt-0.5 truncate">
-              -{usdGider.toLocaleString("tr-TR")} $
+              -{usdGider.toLocaleString("tr-TR")} {dovizSembol}
             </p>
           </div>
           <div className="hidden sm:flex p-2 bg-red-50 text-red-700 border border-red-200 rounded-xl shrink-0">
@@ -359,11 +382,8 @@ export default function KasaYonetimi({
                 Kafile Mali Durum Özeti
               </span>
               <h3 className="font-bold text-stone-900 text-base md:text-lg mt-0.5">
-                Tur Bazlı Gelir, Harcama ve Kâr Durumu
+                Tur Bazlı Gerçekleşen &amp; Planlanan Finans
               </h3>
-              <p className="text-xs text-stone-500 mt-1">
-                Yolcu sözleşmelerinden doğan alacaklar ile kasadan yapılan gerçek harcamaların kafile bazlı özeti.
-              </p>
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -389,9 +409,9 @@ export default function KasaYonetimi({
                   )
                   .reduce((a, b) => a + b.tutar, 0);
 
+                const anlikNakitDurumu = tahsilEdilen - gercekKasaGideriUsd;
                 const planlananButceMaliyeti = tahminiKafileButcesiHesapla(t, turYolculari);
                 const hedeflenenButceKari = sozlesmeCiro - planlananButceMaliyeti;
-                const gercekNetKar = sozlesmeCiro - gercekKasaGideriUsd;
                 const masrafFarki = planlananButceMaliyeti - gercekKasaGideriUsd;
 
                 const tahsilatYuzde =
@@ -402,7 +422,7 @@ export default function KasaYonetimi({
                 return (
                   <div
                     key={t.id}
-                    className="p-4 md:p-5 rounded-2xl bg-stone-50 border border-stone-200 shadow-2xs space-y-3.5 hover:border-[var(--ns-accent,#DFB468)] transition-all"
+                    className="p-4 md:p-5 rounded-2xl bg-stone-50 border border-stone-200 shadow-2xs space-y-4 hover:border-[var(--ns-accent,#DFB468)] transition-all"
                   >
                     <div className="border-b border-stone-200/70 pb-2.5">
                       <h4 className="font-bold text-stone-900 text-sm md:text-base truncate uppercase">
@@ -413,75 +433,103 @@ export default function KasaYonetimi({
                       </p>
                     </div>
 
-                    <div className="grid grid-cols-2 gap-2 text-xs">
-                      <div className="bg-white p-3 rounded-xl border border-stone-200/80 flex items-center justify-between gap-2">
-                        <span className="text-[11px] text-stone-500 font-medium">Mevcut Kâr</span>
-                        <span
-                          className={`font-bold text-xs sm:text-sm ${
-                            gercekNetKar >= 0 ? "text-emerald-700" : "text-red-600"
-                          }`}
-                        >
-                          {gercekNetKar >= 0 ? "+" : ""}
-                          {gercekNetKar.toLocaleString("tr-TR")} $
+                    {/* GRUP 1: GERÇEKLEŞEN (FİİLİ KASA) */}
+                    <div className="space-y-1.5">
+                      <div className="flex items-center gap-1.5">
+                        <span className="w-2 h-2 rounded-full bg-emerald-500" />
+                        <span className="text-[10px] font-extrabold uppercase tracking-wider text-emerald-700">
+                          Gerçekleşen (Fiili Kasa)
                         </span>
                       </div>
+                      <div className="grid grid-cols-3 gap-2 text-xs">
+                        <div className="bg-white p-2.5 rounded-xl border border-stone-200/80">
+                          <span className="text-[10px] text-stone-500 block">Tahsil Edilen</span>
+                          <span className="font-bold text-emerald-700 text-xs sm:text-sm block mt-0.5">
+                            +{tahsilEdilen.toLocaleString("tr-TR")} $
+                          </span>
+                        </div>
 
-                      <div className="bg-white p-3 rounded-xl border border-stone-200/80 flex items-center justify-between gap-2">
-                        <span className="text-[11px] text-stone-500 font-medium">Öngörülen Kâr</span>
-                        <span className="font-bold text-[var(--ns-accent-text,#9E7538)] text-xs sm:text-sm">
-                          {hedeflenenButceKari >= 0 ? "+" : ""}
-                          {hedeflenenButceKari.toLocaleString("tr-TR")} $
+                        <div className="bg-white p-2.5 rounded-xl border border-stone-200/80">
+                          <span className="text-[10px] text-stone-500 block">Ödenen Gider</span>
+                          <span className="font-bold text-red-600 text-xs sm:text-sm block mt-0.5">
+                            -{gercekKasaGideriUsd.toLocaleString("tr-TR")} $
+                          </span>
+                        </div>
+
+                        <div className="bg-white p-2.5 rounded-xl border border-stone-200/80">
+                          <span className="text-[10px] text-stone-500 block">Anlık Nakit</span>
+                          <span
+                            className={`font-bold text-xs sm:text-sm block mt-0.5 ${
+                              anlikNakitDurumu >= 0 ? "text-emerald-700" : "text-red-600"
+                            }`}
+                          >
+                            {anlikNakitDurumu >= 0 ? "+" : ""}
+                            {anlikNakitDurumu.toLocaleString("tr-TR")} $
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* GRUP 2: PLANLANAN & BEKLENEN (SÖZLEŞME / BÜTÇE) */}
+                    <div className="space-y-1.5">
+                      <div className="flex items-center gap-1.5">
+                        <span className="w-2 h-2 rounded-full bg-[var(--ns-accent,#DFB468)]" />
+                        <span className="text-[10px] font-extrabold uppercase tracking-wider text-[var(--ns-accent-text,#9E7538)]">
+                          Planlanan &amp; Beklenen (Sözleşme / Bütçe)
                         </span>
                       </div>
+                      <div className="grid grid-cols-2 gap-2 text-xs">
+                        <div className="bg-white p-2.5 rounded-xl border border-stone-200/80 flex items-center justify-between gap-2">
+                          <span className="text-[11px] text-stone-500">Toplam Sözleşme</span>
+                          <span className="font-bold text-stone-900 text-xs sm:text-sm">
+                            {sozlesmeCiro.toLocaleString("tr-TR")} $
+                          </span>
+                        </div>
 
-                      <div className="bg-white p-3 rounded-xl border border-stone-200/80 flex items-center justify-between gap-2">
-                        <span className="text-[11px] text-stone-500 font-medium">Toplam Sözleşme</span>
-                        <span className="font-bold text-stone-900 text-xs sm:text-sm">
-                          {sozlesmeCiro.toLocaleString("tr-TR")} $
-                        </span>
-                      </div>
+                        <div className="bg-white p-2.5 rounded-xl border border-stone-200/80 flex items-center justify-between gap-2">
+                          <span className="text-[11px] text-stone-500">Kalan Alacak</span>
+                          <span className="font-bold text-amber-700 text-xs sm:text-sm">
+                            {kalanAlacak.toLocaleString("tr-TR")} $
+                          </span>
+                        </div>
 
-                      <div className="bg-white p-3 rounded-xl border border-stone-200/80 flex items-center justify-between gap-2">
-                        <span className="text-[11px] text-stone-500 font-medium">Tahsil Edilen</span>
-                        <span className="font-bold text-emerald-700 text-xs sm:text-sm">
-                          {tahsilEdilen.toLocaleString("tr-TR")} $
-                        </span>
-                      </div>
+                        <div className="bg-white p-2.5 rounded-xl border border-stone-200/80 flex items-center justify-between gap-2">
+                          <span className="text-[11px] text-stone-500">Bütçe Maliyeti</span>
+                          <span className="font-bold text-stone-800 text-xs sm:text-sm">
+                            {planlananButceMaliyeti.toLocaleString("tr-TR")} $
+                          </span>
+                        </div>
 
-                      <div className="bg-white p-3 rounded-xl border border-stone-200/80 flex items-center justify-between gap-2">
-                        <span className="text-[11px] text-stone-500 font-medium">Kalan Alacak</span>
-                        <span className="font-bold text-amber-700 text-xs sm:text-sm">
-                          {kalanAlacak.toLocaleString("tr-TR")} $
-                        </span>
-                      </div>
+                        <div className="bg-white p-2.5 rounded-xl border border-stone-200/80 flex items-center justify-between gap-2">
+                          <span className="text-[11px] text-stone-500">Öngörülen Kâr</span>
+                          <span
+                            className={`font-bold text-xs sm:text-sm ${
+                              hedeflenenButceKari >= 0
+                                ? "text-[var(--ns-accent-text,#9E7538)]"
+                                : "text-red-600"
+                            }`}
+                          >
+                            {hedeflenenButceKari >= 0 ? "+" : ""}
+                            {hedeflenenButceKari.toLocaleString("tr-TR")} $
+                          </span>
+                        </div>
 
-                      <div className="bg-white p-3 rounded-xl border border-stone-200/80 flex items-center justify-between gap-2">
-                        <span className="text-[11px] text-stone-500 font-medium">Yapılan Harcama</span>
-                        <span className="font-bold text-red-600 text-xs sm:text-sm">
-                          -{gercekKasaGideriUsd.toLocaleString("tr-TR")} $
-                        </span>
-                      </div>
-
-                      <div className="bg-white p-3 rounded-xl border border-stone-200/80 flex items-center justify-between gap-2">
-                        <span className="text-[11px] text-stone-500 font-medium">Toplam Masraf</span>
-                        <span className="font-bold text-stone-800 text-xs sm:text-sm">
-                          {planlananButceMaliyeti.toLocaleString("tr-TR")} $
-                        </span>
-                      </div>
-
-                      <div className="bg-white p-3 rounded-xl border border-stone-200/80 flex items-center justify-between gap-2">
-                        <span className="text-[11px] text-stone-500 font-medium">
-                          {masrafFarki >= 0 ? "Harcanabilir Pay" : "Plan Dışı Masraf"}
-                        </span>
-                        <span
-                          className={`font-bold text-xs sm:text-sm ${
-                            masrafFarki >= 0 ? "text-emerald-700" : "text-red-600"
-                          }`}
-                        >
-                          {masrafFarki >= 0
-                            ? `${masrafFarki.toLocaleString("tr-TR")} $`
-                            : `+${Math.abs(masrafFarki).toLocaleString("tr-TR")} $`}
-                        </span>
+                        <div className="col-span-2 bg-white p-2.5 rounded-xl border border-stone-200/80 flex items-center justify-between gap-2">
+                          <span className="text-[11px] text-stone-500">
+                            {masrafFarki >= 0
+                              ? "Kalan Bütçe Harcama Payı"
+                              : "Bütçe Aşımı (Plan Dışı Masraf)"}
+                          </span>
+                          <span
+                            className={`font-bold text-xs sm:text-sm ${
+                              masrafFarki >= 0 ? "text-emerald-700" : "text-red-600"
+                            }`}
+                          >
+                            {masrafFarki >= 0
+                              ? `${masrafFarki.toLocaleString("tr-TR")} $`
+                              : `+${Math.abs(masrafFarki).toLocaleString("tr-TR")} $`}
+                          </span>
+                        </div>
                       </div>
                     </div>
 
@@ -506,7 +554,7 @@ export default function KasaYonetimi({
           {kategoriOzeti.length > 0 && (
             <div className="bg-white p-5 md:p-6 rounded-2xl border border-stone-200 shadow-sm space-y-3">
               <h3 className="font-bold text-stone-800 text-sm flex items-center gap-2">
-                <PieChart className="w-4 h-4 text-[var(--ns-accent-text,#B88B4A)]" /> Kasa Gider Kategorileri Dağılımı (USD)
+                <PieChart className="w-4 h-4 text-[var(--ns-accent-text,#B88B4A)]" /> Kasa Gider Kategorileri Dağılımı ({varsayilanDoviz})
               </h3>
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
                 {kategoriOzeti.map(([katAdi, toplam]) => (
@@ -515,7 +563,9 @@ export default function KasaYonetimi({
                     className="p-3.5 rounded-xl bg-stone-50 border border-stone-200/80 flex items-center justify-between text-xs"
                   >
                     <span className="font-semibold text-stone-700">{katAdi}</span>
-                    <span className="font-bold text-red-600">-{toplam.toLocaleString("tr-TR")} $</span>
+                    <span className="font-bold text-red-600">
+                      -{toplam.toLocaleString("tr-TR")} {dovizSembol}
+                    </span>
                   </div>
                 ))}
               </div>

@@ -15,6 +15,8 @@ interface Props {
   placeholder?: string;
   compact?: boolean;
   disabled?: boolean;
+  sadeceYazi?: boolean;
+  koyuBaslik?: boolean;
 }
 
 export default function OzelSecici({
@@ -24,6 +26,8 @@ export default function OzelSecici({
   placeholder = "Seçiniz...",
   compact = false,
   disabled = false,
+  sadeceYazi = false,
+  koyuBaslik = false,
 }: Props) {
   const [acik, setAcik] = useState(false);
   const [yukariAc, setYukariAc] = useState(false);
@@ -62,37 +66,55 @@ export default function OzelSecici({
 
   const seciliOge = secenekler.find((s) => s.value === seciliDeger);
 
+  const aktifSecimVar = seciliDeger !== "";
+
   return (
-    <div ref={kapsayiciRef} className="relative w-full">
+    <div ref={kapsayiciRef} className={sadeceYazi ? "relative inline-block" : "relative w-full"}>
       <button
         type="button"
         disabled={disabled}
         onClick={menuyuAcKapat}
-        className={`touch-manipulation w-full flex items-center justify-between gap-2 rounded-xl border text-left transition ${
-          compact ? "h-9 px-3 text-xs" : "h-10 px-3.5 text-xs md:text-sm"
-        } ${
-          disabled
-            ? "bg-stone-100 border-stone-200 text-stone-400 cursor-not-allowed"
-            : acik
-            ? "bg-white border-[var(--ns-accent,#C59B52)] ring-2 ring-[var(--ns-accent,#DFB468)]/20 text-stone-900 shadow-xs"
-            : "bg-white border-stone-200/90 hover:border-stone-300 text-stone-800 shadow-2xs"
-        }`}
+        className={
+          sadeceYazi
+            ? `touch-manipulation inline-flex items-center gap-1 px-2 py-1 -ml-2 rounded-lg text-xs transition select-none cursor-pointer ${
+                koyuBaslik
+                  ? aktifSecimVar || acik
+                    ? "bg-white/15 text-white font-bold"
+                    : "text-[var(--ns-accent,#DFB468)] font-bold hover:bg-white/10 hover:text-white"
+                  : aktifSecimVar || acik
+                  ? "bg-stone-200/80 text-[var(--ns-accent-text,#9E7538)] font-bold"
+                  : "text-stone-500 font-semibold hover:bg-stone-200/60 hover:text-stone-800"
+              }`
+            : `touch-manipulation w-full flex items-center justify-between gap-2 rounded-xl border text-left transition ${
+                compact ? "h-9 px-3 text-xs" : "h-10 px-3.5 text-xs md:text-sm"
+              } ${
+                disabled
+                  ? "bg-stone-100 border-stone-200 text-stone-400 cursor-not-allowed"
+                  : acik
+                  ? "bg-white border-[var(--ns-accent,#C59B52)] ring-2 ring-[var(--ns-accent,#DFB468)]/20 text-stone-900 shadow-xs"
+                  : "bg-white border-stone-200/90 hover:border-stone-300 text-stone-800 shadow-2xs"
+              }`
+        }
       >
-        <span className="font-semibold truncate">
+        <span className={sadeceYazi ? "whitespace-nowrap" : "font-semibold truncate"}>
           {seciliOge ? seciliOge.label : placeholder}
         </span>
         <ChevronDown
-          className={`w-4 h-4 text-stone-400 shrink-0 transition-transform duration-200 ${
-            acik ? "rotate-180 text-[var(--ns-accent-text,#9E7538)]" : ""
+          className={`shrink-0 transition-transform duration-200 ${
+            sadeceYazi
+              ? `w-3.5 h-3.5 ${acik ? "rotate-180" : ""}`
+              : `w-4 h-4 text-stone-400 ${
+                  acik ? "rotate-180 text-[var(--ns-accent-text,#9E7538)]" : ""
+                }`
           }`}
         />
       </button>
 
       {acik && (
         <div
-          className={`absolute right-0 left-0 z-50 bg-white rounded-2xl border border-stone-200/90 shadow-xl py-1.5 max-h-60 overflow-y-auto animate-ns-pop ${
-            yukariAc ? "bottom-full mb-1.5" : "top-full mt-1.5"
-          }`}
+          className={`absolute left-0 z-50 bg-white rounded-2xl border border-stone-200/90 shadow-xl py-1.5 max-h-60 overflow-y-auto animate-ns-pop font-normal normal-case ${
+            sadeceYazi ? "min-w-[185px]" : "right-0"
+          } ${yukariAc ? "bottom-full mb-1.5" : "top-full mt-1.5"}`}
         >
           {secenekler.map((sec) => {
             const secili = sec.value === seciliDeger;

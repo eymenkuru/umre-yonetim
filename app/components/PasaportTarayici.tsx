@@ -30,6 +30,11 @@ export interface TarananKisi {
   pasaportNo: string;
   mrzCheckDigit: string;
   tcNo: string;
+  dogumTarihi: string;
+  cinsiyet: "Erkek" | "Kadın" | "";
+  uyruk: string;
+  pasaportVerilisTarihi: string;
+  pasaportGecerlilikTarihi: string;
   telefon: string;
   yolcuTipi: "Yetişkin" | "Çocuk" | "Bebek";
   odaTipi: "2 Kişilik" | "3 Kişilik" | "4 Kişilik";
@@ -55,6 +60,20 @@ interface Props {
     yeniUmreciler: Umreci[],
     guncellenecekler: { id: number; pasaportNo: string; tcNo: string }[]
   ) => void;
+}
+
+function mrzTarihiIsoCevir(yymmdd: string, gelecekMi = false): string {
+  if (!/^\d{6}$/.test(yymmdd)) return "";
+  const yy = Number(yymmdd.slice(0, 2));
+  const mm = yymmdd.slice(2, 4);
+  const dd = yymmdd.slice(4, 6);
+  const simdiYil = new Date().getFullYear() % 100;
+  const tamYil = gelecekMi
+    ? 2000 + yy
+    : yy <= simdiYil
+    ? 2000 + yy
+    : 1900 + yy;
+  return `${tamYil}-${mm}-${dd}`;
 }
 
 function yasaGoreYolcuTipiBelirle(
@@ -391,6 +410,10 @@ export default function PasaportTarayici({
     let pasaportNo = "";
     let mrzCheckDigit = "";
     let tcNo = "";
+    let dogumTarihi = "";
+    let cinsiyet: "Erkek" | "Kadın" | "" = "";
+    let uyruk = "TR";
+    let pasaportGecerlilikTarihi = "";
     let yolcuTipi: "Yetişkin" | "Çocuk" | "Bebek" = "Yetişkin";
 
     const satir1 = satirlar.find(
@@ -436,8 +459,21 @@ export default function PasaportTarayici({
       }
 
       if (satir2.length >= 19) {
-        const dogumStr = satir2.substring(13, 19);
+        const dogumStr = rakamDuzelt(satir2.substring(13, 19));
+        dogumTarihi = mrzTarihiIsoCevir(dogumStr, false);
         yolcuTipi = yasaGoreYolcuTipiBelirle(dogumStr, gidisTarihi);
+      }
+      if (satir2.length >= 21) {
+        const cHarf = satir2[20];
+        if (cHarf === "M") cinsiyet = "Erkek";
+        else if (cHarf === "F") cinsiyet = "Kadın";
+      }
+      if (satir2.length >= 27) {
+        const bitisStr = rakamDuzelt(satir2.substring(21, 27));
+        pasaportGecerlilikTarihi = mrzTarihiIsoCevir(bitisStr, true);
+      }
+      if (satir2.includes("TUR")) {
+        uyruk = "TR";
       }
     }
 
@@ -457,6 +493,10 @@ export default function PasaportTarayici({
       pasaportNo,
       mrzCheckDigit,
       tcNo,
+      dogumTarihi,
+      cinsiyet,
+      uyruk,
+      pasaportGecerlilikTarihi,
       yolcuTipi,
       pasaportDogrulandi,
       tcDogrulandi,
@@ -558,6 +598,10 @@ export default function PasaportTarayici({
           pasaportNo: string;
           mrzCheckDigit: string;
           tcNo: string;
+          dogumTarihi: string;
+          cinsiyet: "Erkek" | "Kadın" | "";
+          uyruk: string;
+          pasaportGecerlilikTarihi: string;
           yolcuTipi: "Yetişkin" | "Çocuk" | "Bebek";
           pasaportDogrulandi: boolean;
           tcDogrulandi: boolean;
@@ -567,6 +611,10 @@ export default function PasaportTarayici({
           pasaportNo: "",
           mrzCheckDigit: "",
           tcNo: "",
+          dogumTarihi: "",
+          cinsiyet: "",
+          uyruk: "TR",
+          pasaportGecerlilikTarihi: "",
           yolcuTipi: "Yetişkin",
           pasaportDogrulandi: false,
           tcDogrulandi: false,
@@ -604,6 +652,11 @@ export default function PasaportTarayici({
           pasaportNo: enIyiSonuc.pasaportNo,
           mrzCheckDigit: enIyiSonuc.mrzCheckDigit,
           tcNo: enIyiSonuc.tcNo,
+          dogumTarihi: enIyiSonuc.dogumTarihi,
+          cinsiyet: enIyiSonuc.cinsiyet,
+          uyruk: enIyiSonuc.uyruk || "TR",
+          pasaportVerilisTarihi: "",
+          pasaportGecerlilikTarihi: enIyiSonuc.pasaportGecerlilikTarihi,
           telefon: "",
           yolcuTipi: enIyiSonuc.yolcuTipi,
           odaTipi: "2 Kişilik",
@@ -697,7 +750,7 @@ export default function PasaportTarayici({
     if (t.ucretsizMi) {
       paketFiyati = 0;
     } else {
-      paketFiyati = Math.max(0, paketFiyati - Math.max(0, Number(t.indirimUsd || 0)));
+      paketFiyati = Math.max(0, paketFiyati - Number(t.indirimUsd || 0));
     }
 
     const rolSahibiMi = t.hocaMi || t.referansKisiMi;
@@ -714,11 +767,16 @@ export default function PasaportTarayici({
       referansKisiMi: t.referansKisiMi,
       hocaOzelPrimUsd: rolSahibiMi ? t.hocaOzelPrimUsd : undefined,
       ucretsizMi: t.ucretsizMi,
-      indirimUsd: t.ucretsizMi ? 0 : Math.max(0, Number(t.indirimUsd || 0)),
+      indirimUsd: t.ucretsizMi ? 0 : Number(t.indirimUsd || 0),
       referansHoca: rolSahibiMi ? "" : t.referansHoca.trim(),
       referansOzelPrimUsd:
         rolSahibiMi || !t.referansHoca.trim() ? undefined : t.referansOzelPrimUsd,
       pasaportNo: t.pasaportNo.toUpperCase().trim(),
+      dogumTarihi: t.dogumTarihi || undefined,
+      cinsiyet: t.cinsiyet || undefined,
+      uyruk: t.uyruk || "TR",
+      pasaportVerilisTarihi: t.pasaportVerilisTarihi || undefined,
+      pasaportGecerlilikTarihi: t.pasaportGecerlilikTarihi || undefined,
       pasaportTeslim: t.pasaportNo.trim().length > 0,
       vizeDurumu: "Başvurulmadı",
       pnrKodu: "",
@@ -824,6 +882,8 @@ export default function PasaportTarayici({
                   <X className="w-4 h-4" /> Kapat
                 </button>
               </div>
+              {/* In-memory scan previews are data URLs and cannot use Next's image optimizer. */}
+              {/* eslint-disable-next-line @next/next/no-img-element */}
               <img
                 src={buyukGorselUrl}
                 alt="Büyük Pasaport Görseli"
@@ -932,6 +992,8 @@ export default function PasaportTarayici({
                         title="Pasaportu tam ekran büyüt"
                         className="touch-manipulation relative group block w-36 h-24 sm:w-40 sm:h-28 rounded-xl overflow-hidden border border-stone-300 hover:border-[var(--ns-accent,#DFB468)] shadow-2xs bg-stone-200 cursor-zoom-in"
                       >
+                        {/* Scan thumbnails are in-memory data URLs. */}
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
                         <img
                           src={kisi.gorselUrl}
                           alt={`Pasaport ${index + 1}`}
@@ -1368,7 +1430,6 @@ export default function PasaportTarayici({
                                 {!kisi.ucretsizMi && (
                                   <input
                                     type="number"
-                                    min={0}
                                     placeholder="İnd. $"
                                     title="Özel İndirim ($)"
                                     value={kisi.indirimUsd || ""}

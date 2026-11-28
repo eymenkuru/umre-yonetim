@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useState, useRef } from "react";
 import * as XLSX from "xlsx";
 import {
   Printer,
@@ -17,8 +17,9 @@ import {
 } from "lucide-react";
 import { TurPaketi, Umreci } from "./TurHesaplayici";
 import TurSecici from "./TurSecici";
-
-const LOGO_YOLU = "/logo.png";
+import OzelSecici from "./OzelSecici";
+import Logo from "./Logo";
+import ExcelSablonAraci from "./ExcelSablonAraci";
 
 interface OdaGrubu {
   id: string;
@@ -56,27 +57,25 @@ export default function ListeYazdirmaAraci({
   disCiktiModu,
   onCiktiModuDegistir,
 }: Props) {
-  const [ciktiModu, setCiktiModuState] = useState<"yolcu-listesi" | "oda-dagilimi">(
-    disCiktiModu ?? "yolcu-listesi"
-  );
+  const [yerelCiktiModu, setYerelCiktiModu] = useState<
+    "yolcu-listesi" | "oda-dagilimi"
+  >("yolcu-listesi");
+  const ciktiModu = disCiktiModu ?? yerelCiktiModu;
 
   const setCiktiModu = (yeni: "yolcu-listesi" | "oda-dagilimi") => {
-    setCiktiModuState(yeni);
+    setYerelCiktiModu(yeni);
     if (onCiktiModuDegistir) onCiktiModuDegistir(yeni);
   };
 
-  React.useEffect(() => {
-    if (disCiktiModu && disCiktiModu !== ciktiModu) {
-      setCiktiModuState(disCiktiModu);
-    }
-  }, [disCiktiModu]);
   const [seciliTurId, setSeciliTurId] = useState<string>(
     turlar[0]?.id ? String(turlar[0].id) : "tumu"
   );
   const [belgeBasligi, setBelgeBasligi] = useState("KAFİLE YOLCU İSİM LİSTESİ");
   const [altNot, setAltNot] = useState("");
   const [bildirim, setBildirim] = useState("");
+  const logoSvgRef = useRef<HTMLDivElement>(null);
   const [ayarlarAcik, setAyarlarAcik] = useState<boolean>(false);
+
   React.useEffect(() => {
     if (!ayarlarAcik) return;
     const dinle = (e: Event) => {
@@ -86,6 +85,7 @@ export default function ListeYazdirmaAraci({
     window.addEventListener("ns:geri-kapat-liste", dinle);
     return () => window.removeEventListener("ns:geri-kapat-liste", dinle);
   }, [ayarlarAcik]);
+
   const [sutunlar, setSutunlar] = useState({
     siraNo: true,
     adSoyad: true,
@@ -102,9 +102,95 @@ export default function ListeYazdirmaAraci({
     ? null
     : turlar.find((t) => t.id === Number(seciliTurId)) || turlar[0];
 
-  const kafileYolculari = tumTurlarMi
-    ? umreciler
-    : umreciler.filter((u) => u.turId === (seciliTur?.id ?? Number(seciliTurId)));
+  const [siralama, setSiralama] = useState<{
+    alan:
+      | "adSoyad"
+      | "soyad"
+      | "tur"
+      | "tcNo"
+      | "pasaportNo"
+      | "telefon"
+      | "odaTipi"
+      | "pnrKodu"
+      | null;
+    yon: "asc" | "desc";
+  }>({ alan: null, yon: "asc" });
+
+  const siralamaDegistir = (
+    alan: "tur" | "tcNo" | "pasaportNo" | "telefon" | "odaTipi" | "pnrKodu"
+  ) => {
+    setSiralama((prev) => {
+      if (prev.alan !== alan) return { alan, yon: "asc" };
+      if (prev.yon === "asc") return { alan, yon: "desc" };
+      return { alan: null, yon: "asc" };
+    });
+  };
+
+  const soyadGetir = (ad: string) => {
+    const p = (ad || "").trim().split(/\s+/);
+    return p.length > 1 ? p[p.length - 1] : p[0] || "";
+  };
+
+  const mevcutTurIdSet = new Set(turlar.map((t) => t.id));
+  const mevcutUmreciler = umreciler.filter((u) => mevcutTurIdSet.has(u.turId));
+
+  const hamYolcular = tumTurlarMi
+    ? mevcutUmreciler
+    : mevcutUmreciler.filter(
+        (u) => u.turId === (seciliTur?.id ?? Number(seciliTurId))
+      );
+
+  const kafileYolculari = (() => {
+    if (!siralama.alan) return hamYolcular;
+    const carpan = siralama.yon === "asc" ? 1 : -1;
+    const odaSirasi: Record<string, number> = {
+      "2 Kişilik": 2,
+      "3 Kişilik": 3,
+      "4 Kişilik": 4,
+    };
+
+    return [...hamYolcular].sort((a, b) => {
+      if (siralama.alan === "adSoyad") {
+        return a.adSoyad.localeCompare(b.adSoyad, "tr-TR") * carpan;
+      }
+      if (siralama.alan === "soyad") {
+        const fark =
+          soyadGetir(a.adSoyad).localeCompare(soyadGetir(b.adSoyad), "tr-TR") *
+          carpan;
+        return fark !== 0 ? fark : a.adSoyad.localeCompare(b.adSoyad, "tr-TR");
+      }
+      if (siralama.alan === "tur") {
+        const turA = turlar.find((t) => t.id === a.turId)?.ad || "";
+        const turB = turlar.find((t) => t.id === b.turId)?.ad || "";
+        return turA.localeCompare(turB, "tr-TR") * carpan;
+      }
+      if (siralama.alan === "tcNo") {
+        return (a.tcNo || "").localeCompare(b.tcNo || "", "tr-TR") * carpan;
+      }
+      if (siralama.alan === "pasaportNo") {
+        return (
+          (a.pasaportNo || "").localeCompare(b.pasaportNo || "", "tr-TR") *
+          carpan
+        );
+      }
+      if (siralama.alan === "telefon") {
+        return (
+          (a.telefon || "").localeCompare(b.telefon || "", "tr-TR") * carpan
+        );
+      }
+      if (siralama.alan === "odaTipi") {
+        return (
+          ((odaSirasi[a.odaTipi] || 0) - (odaSirasi[b.odaTipi] || 0)) * carpan
+        );
+      }
+      if (siralama.alan === "pnrKodu") {
+        return (
+          (a.pnrKodu || "").localeCompare(b.pnrKodu || "", "tr-TR") * carpan
+        );
+      }
+      return 0;
+    });
+  })();
 
   const aktifTurBasligi = tumTurlarMi
     ? "TÜM AKTİF KAFİLELER (GENEL LİSTE)"
@@ -117,9 +203,28 @@ export default function ListeYazdirmaAraci({
   const seciliTurOdalari = ((): OdaGrubu[] => {
     if (typeof window === "undefined" || !seciliTur) return [];
     try {
-      const kayitli = localStorage.getItem("nurusiyah_odalar_dnd_v2");
-      if (!kayitli) return [];
-      const tumOdalar: OdaGrubu[] = JSON.parse(kayitli);
+      const yeniKayit = localStorage.getItem(
+        `nurusiyah_odalar_v2_${seciliTur.id}`
+      );
+      if (yeniKayit) {
+        const parsed: {
+          odaNo: number;
+          tip: "2 Kişilik" | "3 Kişilik" | "4 Kişilik";
+          uyeler: Umreci[];
+        }[] = JSON.parse(yeniKayit);
+        return parsed.map((o) => ({
+          id: `oda-${seciliTur.id}-${o.odaNo}`,
+          turId: seciliTur.id,
+          odaAdi: `Oda #${o.odaNo}`,
+          kapasite: o.tip === "2 Kişilik" ? 2 : o.tip === "3 Kişilik" ? 3 : 4,
+          uyelerIds: (o.uyeler || []).map((u) => u.id),
+          kilitli: false,
+        }));
+      }
+
+      const eskiKayit = localStorage.getItem("nurusiyah_odalar_dnd_v2");
+      if (!eskiKayit) return [];
+      const tumOdalar: OdaGrubu[] = JSON.parse(eskiKayit);
       return tumOdalar.filter((o) => o.turId === seciliTur.id);
     } catch {
       return [];
@@ -171,91 +276,15 @@ export default function ListeYazdirmaAraci({
     }
   };
 
-  const logoKirpilmisBase64Getir = async (): Promise<string> => {
-    return await new Promise<string>((resolve) => {
-      const img = new Image();
-      img.crossOrigin = "anonymous";
-      img.onload = () => {
-        try {
-          const canvas = document.createElement("canvas");
-          canvas.width = img.width;
-          canvas.height = img.height;
-          const ctx = canvas.getContext("2d");
-          if (!ctx) {
-            resolve(LOGO_YOLU);
-            return;
-          }
-          ctx.drawImage(img, 0, 0);
-          const { data, width, height } = ctx.getImageData(
-            0,
-            0,
-            canvas.width,
-            canvas.height
-          );
-
-          let minX = width,
-            minY = height,
-            maxX = 0,
-            maxY = 0;
-          let pikselBulundu = false;
-
-          for (let y = 0; y < height; y++) {
-            for (let x = 0; x < width; x++) {
-              const alpha = data[(y * width + x) * 4 + 3];
-              if (alpha > 15) {
-                pikselBulundu = true;
-                if (x < minX) minX = x;
-                if (x > maxX) maxX = x;
-                if (y < minY) minY = y;
-                if (y > maxY) maxY = y;
-              }
-            }
-          }
-
-          if (!pikselBulundu || maxX <= minX || maxY <= minY) {
-            resolve(canvas.toDataURL("image/png"));
-            return;
-          }
-
-          const kirpilmisGenislik = maxX - minX + 1;
-          const kirpilmisYukseklik = maxY - minY + 1;
-          const outCanvas = document.createElement("canvas");
-          outCanvas.width = kirpilmisGenislik;
-          outCanvas.height = kirpilmisYukseklik;
-          const outCtx = outCanvas.getContext("2d");
-          if (!outCtx) {
-            resolve(canvas.toDataURL("image/png"));
-            return;
-          }
-
-          outCtx.drawImage(
-            canvas,
-            minX,
-            minY,
-            kirpilmisGenislik,
-            kirpilmisYukseklik,
-            0,
-            0,
-            kirpilmisGenislik,
-            kirpilmisYukseklik
-          );
-          resolve(outCanvas.toDataURL("image/png"));
-        } catch {
-          resolve(LOGO_YOLU);
-        }
-      };
-      img.onerror = () => resolve(LOGO_YOLU);
-      img.src = LOGO_YOLU;
-    });
-  };
-
   const odaDagilimiHtmlOlustur = (logoSrc: string) => {
     const atanmisIds = new Set(seciliTurOdalari.flatMap((o) => o.uyelerIds));
     const odasizlar = kafileYolculari.filter((u) => !atanmisIds.has(u.id));
 
     const grupBloklari = ([2, 3, 4] as const)
       .map((kapasite) => {
-        const grupOdalari = seciliTurOdalari.filter((o) => o.kapasite === kapasite);
+        const grupOdalari = seciliTurOdalari.filter(
+          (o) => o.kapasite === kapasite
+        );
         if (grupOdalari.length === 0) return "";
 
         const odaKartlari = grupOdalari
@@ -265,41 +294,38 @@ export default function ListeYazdirmaAraci({
               .filter(Boolean) as Umreci[];
 
             const satirlar = Array.from({ length: kapasite })
-              .map((_, yatakIdx) => {
-                const uye = uyeler[yatakIdx];
-                return `
-                  <tr>
-                    <td style="width:28px; text-align:center; color:#666;">${yatakIdx + 1}</td>
-                    <td style="font-weight:${uye ? "700" : "400"}; color:${
-                  uye ? "#141416" : "#999"
-                };">
-                      ${uye ? uye.adSoyad : "— Boş Yatak —"}
-                    </td>
-                    <td style="font-family:monospace; font-size:11px; color:#444;">
-                      ${uye?.pasaportNo || ""}
-                    </td>
-                  </tr>
-                `;
+              .map((_, bIdx) => {
+                const uye = uyeler[bIdx];
+                if (!uye) {
+                  return `<div class="guest-row"><span class="guest-num">${bIdx + 1}</span><span class="empty-row">&nbsp;</span></div>`;
+                }
+                return `<div class="guest-row"><span class="guest-num">${bIdx + 1}</span><span class="guest-name">${uye.adSoyad}</span>${
+                  uye.pasaportNo
+                    ? `<span class="guest-pass">${uye.pasaportNo}</span>`
+                    : ""
+                }</div>`;
               })
               .join("");
 
             return `
-              <div class="room-card">
-                <div class="room-head">
-                  <span>ODA #${idx + 1} (${kapasite} Kişilik)</span>
-                  <span>${uyeler.length}/${kapasite} Dolu</span>
+              <div class="room-wrap">
+                <div class="room-top-no">Oda No:</div>
+                <div class="room-card">
+                  <div class="room-head">
+                    <span class="room-badge">ODA #${idx + 1}</span>
+                  </div>
+                  <div class="room-body">${satirlar}</div>
                 </div>
-                <table>
-                  <tbody>${satirlar}</tbody>
-                </table>
               </div>
             `;
           })
           .join("");
 
         return `
-          <div class="section-title">${kapasite} KİŞİLİK ODALAR (${grupOdalari.length} Oda)</div>
-          <div class="room-grid">${odaKartlari}</div>
+          <div class="section-group">
+            <div class="section-title">${kapasite} KİŞİLİK ODALAR (${grupOdalari.length} Oda)</div>
+            <div class="room-grid">${odaKartlari}</div>
+          </div>
         `;
       })
       .join("");
@@ -322,31 +348,58 @@ export default function ListeYazdirmaAraci({
         <title>OTEL ODA YERLEŞİM LİSTESİ - ${aktifTurBasligi}</title>
         <style>
           @page { size: A4 portrait; margin: 12mm; }
-          body { font-family: 'Segoe UI', Arial, sans-serif; color: #141416; margin: 0; padding: 0; }
+          * { box-sizing: border-box; }
+          body { font-family: 'Segoe UI', Arial, sans-serif; color: #141416; margin: 0; padding: 0 2px; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
           .header {
             display: flex; justify-content: space-between; align-items: center; gap: 16px;
             border-bottom: 3px solid #141416; padding-bottom: 8px; margin-bottom: 14px;
           }
-          .brand-wrap { flex-shrink: 0; display: flex; align-items: center; }
-          .brand-logo { height: 44px; width: auto; display: block; }
+          .brand-wrap { flex-shrink: 0; display: flex; align-items: center; color: #DFB468; }
+          .brand-wrap svg { height: 44px; width: auto; display: block; }
           .doc-info { text-align: right; font-size: 11px; color: #444; line-height: 1.5; }
           .doc-title {
-            font-size: 15px; font-weight: 700; text-align: center;
-            background: #F7F6F2; border: 1px solid #DFB468; padding: 7px; margin-bottom: 12px; border-radius: 6px;
+            font-size: 15.5px; font-weight: 800; text-align: center;
+            background: transparent; color: #141416; border: none;
+            letter-spacing: 2px; padding: 0; margin: 2px 0 6px 0;
           }
+          .section-group { margin-top: 14px; }
+          .section-group:first-of-type { margin-top: 4px; }
           .section-title {
-            font-size: 12px; font-weight: 800; background: #141416; color: #DFB468;
-            padding: 5px 10px; border-radius: 5px; margin: 14px 0 8px 0; letter-spacing: 0.5px;
+            font-size: 12.5px; font-weight: 800; background: transparent; color: #141416;
+            padding: 0 0 5px 0; margin: 0 0 10px 0; letter-spacing: 0.8px;
+            border-bottom: 2px solid #DFB468; break-after: avoid; page-break-after: avoid;
           }
-          .room-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; }
-          .room-card { border: 1px solid #bbb; border-radius: 6px; overflow: hidden; break-inside: avoid; }
+          .room-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 11px; }
+          .room-wrap {
+            break-inside: avoid; page-break-inside: avoid;
+          }
+          .room-top-no {
+            font-size: 9.5px; font-weight: 700; color: #57534E;
+            padding: 0 2px 3px 2px; letter-spacing: 0.3px;
+          }
+          .room-card {
+            border: 1px solid #9E9891; border-radius: 10px; overflow: hidden;
+            background: #FFFFFF;
+          }
           .room-head {
-            background: #EFECE6; padding: 5px 9px; font-size: 11px; font-weight: 700;
-            display: flex; justify-content: space-between; border-bottom: 1px solid #bbb;
+            background: #141416; color: #DFB468; padding: 7px 11px; font-size: 11px;
+            display: flex; align-items: center; justify-content: space-between;
           }
-          table { width: 100%; border-collapse: collapse; font-size: 11.5px; }
-          td { padding: 5px 8px; border-bottom: 1px solid #eee; }
-          tr:last-child td { border-bottom: none; }
+          .room-badge {
+            font-weight: 800; letter-spacing: 0.5px; color: #DFB468;
+          }
+          .room-body { padding: 7px 11px 8px; font-size: 11px; }
+          .guest-row {
+            display: flex; align-items: baseline; gap: 7px;
+            padding: 4px 0; border-bottom: 1px solid #C8C3BC;
+          }
+          .guest-row:last-child { border-bottom: none; }
+          .guest-num {
+            font-size: 10px; font-weight: 700; color: #A67C37; min-width: 12px;
+          }
+          .guest-name { font-weight: 600; color: #1C1917; flex: 1; }
+          .guest-pass { font-family: monospace; font-size: 10px; color: #78716C; }
+          .empty-row { color: #A8A29E; font-style: italic; flex: 1; }
           .unassigned {
             margin-top: 14px; padding: 8px 10px; border: 1px dashed #c27849;
             background: #fdf8f4; font-size: 11px; border-radius: 6px;
@@ -357,7 +410,7 @@ export default function ListeYazdirmaAraci({
       <body>
         <div class="header">
           <div class="brand-wrap">
-            <img src="${logoSrc}" alt="Nurusiyah Turizm" class="brand-logo" />
+            ${logoSrc}
           </div>
           <div class="doc-info">
             <strong>Tur:</strong> ${aktifTurBasligi}<br/>
@@ -397,7 +450,9 @@ export default function ListeYazdirmaAraci({
     if (sutunlar.odaTipi) baslikSatirlari.push(`<th>ODA TİPİ</th>`);
     if (sutunlar.pnrKodu) baslikSatirlari.push(`<th>PNR / BİLET</th>`);
     if (sutunlar.imzaKutusu)
-      baslikSatirlari.push(`<th style="width:90px; text-align:center;">İMZA / ONAY</th>`);
+      baslikSatirlari.push(
+        `<th style="width:90px; text-align:center;">İMZA / ONAY</th>`
+      );
 
     const govdeSatirlari = kafileYolculari
       .map((u, idx) => {
@@ -413,11 +468,15 @@ export default function ListeYazdirmaAraci({
         if (sutunlar.tcNo)
           hucreler.push(`<td style="font-family:monospace;">${u.tcNo || "-"}</td>`);
         if (sutunlar.pasaportNo)
-          hucreler.push(`<td style="font-family:monospace;">${u.pasaportNo || "-"}</td>`);
+          hucreler.push(
+            `<td style="font-family:monospace;">${u.pasaportNo || "-"}</td>`
+          );
         if (sutunlar.telefon) hucreler.push(`<td>${u.telefon || "-"}</td>`);
         if (sutunlar.odaTipi) hucreler.push(`<td>${u.odaTipi}</td>`);
         if (sutunlar.pnrKodu)
-          hucreler.push(`<td style="font-family:monospace;">${u.pnrKodu || "-"}</td>`);
+          hucreler.push(
+            `<td style="font-family:monospace;">${u.pnrKodu || "-"}</td>`
+          );
         if (sutunlar.imzaKutusu) hucreler.push(`<td></td>`);
         return `<tr>${hucreler.join("")}</tr>`;
       })
@@ -430,33 +489,46 @@ export default function ListeYazdirmaAraci({
         <meta charset="UTF-8" />
         <title>${belgeBasligi} - ${aktifTurBasligi}</title>
         <style>
-          @page { size: A4 portrait; margin: 14mm; }
-          body { font-family: 'Segoe UI', Arial, sans-serif; color: #141416; margin: 0; padding: 0; }
+          @page { size: A4 portrait; margin: 12mm; }
+          * { box-sizing: border-box; }
+          body { font-family: 'Segoe UI', Arial, sans-serif; color: #141416; margin: 0; padding: 0 2px; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
           .header {
             display: flex; justify-content: space-between; align-items: center; gap: 16px;
-            border-bottom: 3px solid #141416; padding-bottom: 8px; margin-bottom: 16px;
+            border-bottom: 3px solid #141416; padding-bottom: 8px; margin-bottom: 12px;
           }
-          .brand-wrap { flex-shrink: 0; display: flex; align-items: center; }
-          .brand-logo { height: 46px; width: auto; display: block; }
-          .doc-info { text-align: right; font-size: 12px; color: #444; line-height: 1.5; }
+          .brand-wrap { flex-shrink: 0; display: flex; align-items: center; color: #DFB468; }
+          .brand-wrap svg { height: 44px; width: auto; display: block; }
+          .doc-info { text-align: right; font-size: 11px; color: #444; line-height: 1.5; }
           .doc-title {
-            font-size: 16px; font-weight: 700; text-align: center;
-            background: #F7F6F2; border: 1px solid #DFB468; padding: 8px; margin-bottom: 14px; border-radius: 6px;
+            font-size: 15.5px; font-weight: 800; text-align: center;
+            background: transparent; color: #141416; border: none;
+            letter-spacing: 2px; padding: 0; margin: 2px 0 10px 0;
           }
-          table { width: 100%; border-collapse: collapse; font-size: 12px; }
+          .table-wrap {
+            width: 100%; border: 1px solid #9E9891; border-radius: 10px; overflow: hidden;
+          }
+          table { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 11.5px; }
+          thead { display: table-header-group; }
+          tr { break-inside: avoid; page-break-inside: avoid; }
           th {
             background-color: #141416; color: #DFB468; text-align: left;
-            padding: 8px 10px; border: 1px solid #141416; font-size: 11px;
+            padding: 8px 10px; font-size: 11px; font-weight: 800;
+            letter-spacing: 0.4px; border-right: 1px solid #3A3A40;
           }
-          td { padding: 7px 10px; border: 1px solid #ccc; }
-          tr:nth-child(even) td { background-color: #fafafa; }
-          .footer { margin-top: 16px; font-size: 11px; color: #555; display: flex; justify-content: space-between; }
+          th:last-child { border-right: none; }
+          td {
+            padding: 7px 10px; border-bottom: 1px solid #BDB7B0; border-right: 1px solid #BDB7B0;
+          }
+          td:last-child { border-right: none; }
+          tbody tr:last-child td { border-bottom: none; }
+          tbody tr:nth-child(even) td { background-color: #FAFAF9; }
+          .footer { margin-top: 14px; font-size: 11px; color: #555; display: flex; justify-content: space-between; }
         </style>
       </head>
       <body>
         <div class="header">
           <div class="brand-wrap">
-            <img src="${logoSrc}" alt="Nurusiyah Turizm" class="brand-logo" />
+            ${logoSrc}
           </div>
           <div class="doc-info">
             <strong>Tur:</strong> ${aktifTurBasligi}<br/>
@@ -466,15 +538,17 @@ export default function ListeYazdirmaAraci({
           </div>
         </div>
         <div class="doc-title">${belgeBasligi.toUpperCase()}</div>
-        <table>
-          <thead><tr>${baslikSatirlari.join("")}</tr></thead>
-          <tbody>
-            ${
-              govdeSatirlari ||
-              `<tr><td colspan="${baslikSatirlari.length}" style="text-align:center; padding:20px;">Bu seçimde kayıtlı yolcu bulunmuyor.</td></tr>`
-            }
-          </tbody>
-        </table>
+        <div class="table-wrap">
+          <table>
+            <thead><tr>${baslikSatirlari.join("")}</tr></thead>
+            <tbody>
+              ${
+                govdeSatirlari ||
+                `<tr><td colspan="${baslikSatirlari.length}" style="text-align:center; padding:20px;">Bu seçimde kayıtlı yolcu bulunmuyor.</td></tr>`
+              }
+            </tbody>
+          </table>
+        </div>
         <div class="footer">
           <div>${altNot ? `<strong>Not:</strong> ${altNot}` : ""}</div>
           <div>Oluşturulma Tarihi: ${new Date().toLocaleDateString("tr-TR")}</div>
@@ -485,37 +559,148 @@ export default function ListeYazdirmaAraci({
   };
 
   const pdfYazdir = async () => {
-    const logoSrc = await logoKirpilmisBase64Getir();
-    const htmlIcerik = pdfHtmlOlustur(logoSrc);
+    try {
+      const logoHtml =
+        logoSvgRef.current?.innerHTML ||
+        `<strong style="font-size:18px;letter-spacing:1px;">NURUSİYAH TURİZM</strong>`;
+      const htmlIcerik = pdfHtmlOlustur(logoHtml);
 
-    const eskiIframe = document.getElementById("ns-print-iframe");
-    if (eskiIframe) eskiIframe.remove();
+      const styleMatch = htmlIcerik.match(/<style[^>]*>([\s\S]*?)<\/style>/i);
+      const bodyMatch = htmlIcerik.match(/<body[^>]*>([\s\S]*?)<\/body>/i);
+      const icerikStyle = styleMatch ? styleMatch[1] : "";
+      const icerikBody = bodyMatch ? bodyMatch[1] : htmlIcerik;
 
-    const iframe = document.createElement("iframe");
-    iframe.id = "ns-print-iframe";
-    iframe.style.position = "fixed";
-    iframe.style.right = "0";
-    iframe.style.bottom = "0";
-    iframe.style.width = "0";
-    iframe.style.height = "0";
-    iframe.style.border = "0";
-    document.body.appendChild(iframe);
+      document.getElementById("ns-print-root")?.remove();
+      document.getElementById("ns-print-style")?.remove();
 
-    const doc = iframe.contentWindow?.document;
-    if (!doc) return;
+      const printStyle = document.createElement("style");
+      printStyle.id = "ns-print-style";
+      printStyle.textContent = `
+        #ns-print-root { display: none; }
+        @media print {
+          html, body {
+            height: auto !important;
+            min-height: 0 !important;
+            overflow: visible !important;
+            margin: 0 !important;
+            padding: 0 !important;
+            background: #ffffff !important;
+            color: #141416 !important;
+            color-scheme: light !important;
+          }
+          body > *:not(#ns-print-root) { display: none !important; }
+          #ns-print-root {
+            display: block !important;
+            position: static !important;
+            width: 100% !important;
+            box-sizing: border-box !important;
+            margin: 0 !important;
+            padding: 0 3px !important;
+            background: #ffffff !important;
+            color: #141416 !important;
+          }
+          ${icerikStyle}
+          #ns-print-root .brand-wrap,
+          #ns-print-root .brand-wrap svg {
+            color: #DFB468 !important;
+          }
+          #ns-print-root .doc-title {
+            background: transparent !important;
+            color: #141416 !important;
+            border: none !important;
+          }
+          #ns-print-root .section-title {
+            background: transparent !important;
+            color: #141416 !important;
+            border-bottom-color: #DFB468 !important;
+          }
+          #ns-print-root .room-top-no {
+            color: #57534E !important;
+          }
+          #ns-print-root .room-card {
+            background: #ffffff !important;
+            border-color: #9E9891 !important;
+          }
+          #ns-print-root .guest-row {
+            border-bottom-color: #C8C3BC !important;
+          }
+          #ns-print-root .room-head {
+            background: #141416 !important;
+            color: #DFB468 !important;
+          }
+          #ns-print-root .room-badge {
+            background: transparent !important;
+            color: #DFB468 !important;
+          }
+          #ns-print-root .guest-num {
+            color: #A67C37 !important;
+          }
+          #ns-print-root .guest-name {
+            color: #1C1917 !important;
+          }
+          #ns-print-root .guest-pass {
+            color: #78716C !important;
+          }
+          #ns-print-root .table-wrap {
+            border-color: #9E9891 !important;
+          }
+          #ns-print-root table {
+            background: #ffffff !important;
+            color: #141416 !important;
+          }
+          #ns-print-root thead,
+          #ns-print-root thead th {
+            background-color: #141416 !important;
+            color: #DFB468 !important;
+            border-right-color: #3A3A40 !important;
+          }
+          #ns-print-root tbody tr:nth-child(odd) td {
+            background-color: #ffffff !important;
+            color: #141416 !important;
+          }
+          #ns-print-root tbody tr:nth-child(even) td {
+            background-color: #FAFAF9 !important;
+            color: #141416 !important;
+          }
+          #ns-print-root td {
+            border-color: #BDB7B0 !important;
+          }
+        }
+      `;
 
-    doc.open();
-    doc.write(htmlIcerik);
-    doc.close();
+      const printRoot = document.createElement("div");
+      printRoot.id = "ns-print-root";
+      printRoot.innerHTML = icerikBody;
 
-    setTimeout(() => {
-      try {
-        iframe.contentWindow?.focus();
-        iframe.contentWindow?.print();
-      } catch {
-        window.print();
+      document.head.appendChild(printStyle);
+      document.body.appendChild(printRoot);
+
+      const temizle = () => {
+        document.getElementById("ns-print-root")?.remove();
+        document.getElementById("ns-print-style")?.remove();
+        window.removeEventListener("afterprint", temizle);
+      };
+
+      const electronOrtam =
+        typeof navigator !== "undefined" &&
+        navigator.userAgent.toLowerCase().includes("electron");
+
+      if (electronOrtam) {
+        setTimeout(() => {
+          console.log("__NS_PRINT_PDF__");
+          setTimeout(temizle, 4000);
+        }, 150);
+      } else {
+        window.addEventListener("afterprint", temizle);
+        setTimeout(() => {
+          window.print();
+          setTimeout(temizle, 2000);
+        }, 250);
       }
-    }, 300);
+    } catch {
+      setBildirim("PDF yazdırma başlatılamadı.");
+      setTimeout(() => setBildirim(""), 3000);
+    }
   };
 
   const excelIndir = () => {
@@ -544,11 +729,15 @@ export default function ListeYazdirmaAraci({
       if (tumTurlarMi) hucreler.push(turkceBaslikDuzeni(turAdi));
       if (sutunlar.tcNo) hucreler.push(u.tcNo ? u.tcNo.trim() : "-");
       if (sutunlar.pasaportNo)
-        hucreler.push(u.pasaportNo ? u.pasaportNo.trim().toLocaleUpperCase("tr-TR") : "-");
+        hucreler.push(
+          u.pasaportNo ? u.pasaportNo.trim().toLocaleUpperCase("tr-TR") : "-"
+        );
       if (sutunlar.telefon) hucreler.push(u.telefon ? u.telefon.trim() : "-");
       if (sutunlar.odaTipi) hucreler.push(turkceBaslikDuzeni(u.odaTipi));
       if (sutunlar.pnrKodu)
-        hucreler.push(u.pnrKodu ? u.pnrKodu.trim().toLocaleUpperCase("tr-TR") : "-");
+        hucreler.push(
+          u.pnrKodu ? u.pnrKodu.trim().toLocaleUpperCase("tr-TR") : "-"
+        );
       if (sutunlar.imzaKutusu) hucreler.push("");
 
       return hucreler;
@@ -565,7 +754,9 @@ export default function ListeYazdirmaAraci({
           maxUzunluk = hucreDegeri.length;
         }
       }
-      return { wch: Math.max(colIdx === siraSutunIndeksi ? 9 : 12, maxUzunluk + 4) };
+      return {
+        wch: Math.max(colIdx === siraSutunIndeksi ? 9 : 12, maxUzunluk + 4),
+      };
     });
 
     if (siraSutunIndeksi !== -1) {
@@ -613,6 +804,10 @@ export default function ListeYazdirmaAraci({
 
   return (
     <div className="space-y-4">
+      <div ref={logoSvgRef} className="hidden" aria-hidden="true">
+        <Logo className="h-11 w-auto" />
+      </div>
+
       {bildirim && (
         <div className="fixed bottom-24 right-4 z-50 bg-[#141416] text-emerald-300 border border-emerald-700/80 px-4 py-3 rounded-2xl shadow-xl flex items-center gap-2.5 text-xs md:text-sm font-medium max-w-md">
           <CheckCircle2 className="w-5 h-5 text-emerald-400 shrink-0" />
@@ -668,12 +863,12 @@ export default function ListeYazdirmaAraci({
               seciliDeger={seciliTurId}
               onDegistir={(val) => setSeciliTurId(val)}
               tumunuGoster={ciktiModu === "yolcu-listesi"}
-              tumuEtiketi={`Tüm Turlar (${umreciler.length} Kişi)`}
+              tumuEtiketi={`Tüm Turlar (${mevcutUmreciler.length} Kişi)`}
               compact={true}
             />
           </div>
 
-          <div className="grid grid-cols-3 sm:flex sm:flex-wrap items-center gap-2 w-full lg:w-auto">
+          <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2 w-full lg:w-auto">
             <button
               type="button"
               onClick={() => setAyarlarAcik((p) => !p)}
@@ -687,6 +882,14 @@ export default function ListeYazdirmaAraci({
                 <ChevronDown className="w-3.5 h-3.5 shrink-0" />
               )}
             </button>
+
+            {ciktiModu === "yolcu-listesi" && (
+              <ExcelSablonAraci
+                yolcular={kafileYolculari}
+                turlar={turlar}
+                aktifTurAdi={aktifTurBasligi}
+              />
+            )}
 
             {ciktiModu === "yolcu-listesi" && (
               <button
@@ -811,8 +1014,8 @@ export default function ListeYazdirmaAraci({
         <div className="bg-white p-4 md:p-5 rounded-2xl border border-stone-200 shadow-xs space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-stone-100 pb-3">
             <span className="text-xs font-bold uppercase tracking-wider text-stone-500 flex items-center gap-1.5">
-              <BedDouble className="w-4 h-4 text-[var(--ns-accent-text,#B88B4A)]" /> Oda Dağılımı (
-              {aktifTurBasligi})
+              <BedDouble className="w-4 h-4 text-[var(--ns-accent-text,#B88B4A)]" />{" "}
+              Oda Dağılımı ({aktifTurBasligi})
             </span>
             <span className="text-xs text-stone-400">
               {seciliTurOdalari.length} Oda • {kafileYolculari.length} Yolcu
@@ -827,7 +1030,9 @@ export default function ListeYazdirmaAraci({
           ) : (
             <div className="space-y-5">
               {([2, 3, 4] as const).map((kapasite) => {
-                const grup = seciliTurOdalari.filter((o) => o.kapasite === kapasite);
+                const grup = seciliTurOdalari.filter(
+                  (o) => o.kapasite === kapasite
+                );
                 if (grup.length === 0) return null;
                 return (
                   <div key={kapasite} className="space-y-2.5">
@@ -837,12 +1042,14 @@ export default function ListeYazdirmaAraci({
                     <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
                       {grup.map((oda, idx) => {
                         const uyeler = oda.uyelerIds
-                          .map((id) => kafileYolculari.find((u) => u.id === id))
+                          .map((id) =>
+                            kafileYolculari.find((u) => u.id === id)
+                          )
                           .filter(Boolean) as Umreci[];
                         return (
                           <div
                             key={oda.id}
-                            className="rounded-xl border border-stone-200 overflow-hidden bg-stone-50/60"
+                            className="rounded-xl border border-stone-200 overflow-hidden bg-white"
                           >
                             <div className="bg-[#141416] text-[var(--ns-accent,#DFB468)] px-3 py-2 text-xs font-bold flex justify-between">
                               <span>
@@ -853,30 +1060,33 @@ export default function ListeYazdirmaAraci({
                               </span>
                             </div>
                             <div className="divide-y divide-stone-200/70 text-xs">
-                              {Array.from({ length: kapasite }).map((_, bIdx) => {
-                                const uye = uyeler[bIdx];
-                                return (
-                                  <div
-                                    key={bIdx}
-                                    className="px-3 py-2 flex items-center justify-between"
-                                  >
-                                    <span
-                                      className={
-                                        uye
-                                          ? "font-semibold text-stone-800"
-                                          : "text-stone-400 italic"
-                                      }
+                              {Array.from({ length: kapasite }).map(
+                                (_, bIdx) => {
+                                  const uye = uyeler[bIdx];
+                                  return (
+                                    <div
+                                      key={bIdx}
+                                      className="px-3 py-2 flex items-center justify-between"
                                     >
-                                      {bIdx + 1}. {uye ? uye.adSoyad : "Boş Yatak"}
-                                    </span>
-                                    {uye?.pasaportNo && (
-                                      <span className="font-mono text-[11px] text-stone-500">
-                                        {uye.pasaportNo}
+                                      <span
+                                        className={
+                                          uye
+                                            ? "font-semibold text-stone-800"
+                                            : "text-stone-400 italic"
+                                        }
+                                      >
+                                        {bIdx + 1}.{" "}
+                                        {uye ? uye.adSoyad : "Boş Yatak"}
                                       </span>
-                                    )}
-                                  </div>
-                                );
-                              })}
+                                      {uye?.pasaportNo && (
+                                        <span className="font-mono text-[11px] text-stone-500">
+                                          {uye.pasaportNo}
+                                        </span>
+                                      )}
+                                    </div>
+                                  );
+                                }
+                              )}
                             </div>
                           </div>
                         );
@@ -892,8 +1102,8 @@ export default function ListeYazdirmaAraci({
         <div className="bg-white p-4 md:p-5 rounded-2xl border border-stone-200 shadow-xs space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-stone-100 pb-3">
             <span className="text-xs font-bold uppercase tracking-wider text-stone-500 flex items-center gap-1.5">
-              <Users className="w-4 h-4 text-[var(--ns-accent-text,#B88B4A)]" /> Belge Önizlemesi (
-              {aktifTurBasligi})
+              <Users className="w-4 h-4 text-[var(--ns-accent-text,#B88B4A)]" />{" "}
+              Belge Önizlemesi ({aktifTurBasligi})
             </span>
             <span className="text-xs text-stone-400">
               {kafileYolculari.length} Yolcu
@@ -904,15 +1114,104 @@ export default function ListeYazdirmaAraci({
             <table className="w-full text-left text-xs">
               <thead className="bg-[#141416] text-[var(--ns-accent,#DFB468)]">
                 <tr>
-                  {sutunlar.siraNo && <th className="p-3 w-12 text-center">#</th>}
-                  {sutunlar.adSoyad && <th className="p-3">AD SOYAD</th>}
-                  {tumTurlarMi && <th className="p-3">KAFİLE / TUR</th>}
-                  {sutunlar.tcNo && <th className="p-3">T.C. KİMLİK NO</th>}
-                  {sutunlar.pasaportNo && <th className="p-3">PASAPORT NO</th>}
-                  {sutunlar.telefon && <th className="p-3">TELEFON</th>}
-                  {sutunlar.odaTipi && <th className="p-3">ODA TİPİ</th>}
-                  {sutunlar.pnrKodu && <th className="p-3">PNR / BİLET</th>}
-                  {sutunlar.imzaKutusu && <th className="p-3 w-24 text-center">İMZA</th>}
+                  {sutunlar.siraNo && (
+                    <th className="p-3 w-12 text-center">#</th>
+                  )}
+                  {sutunlar.adSoyad && (
+                    <th className="p-3">
+                      <OzelSecici
+                        sadeceYazi={true}
+                        koyuBaslik={true}
+                        secenekler={[
+                          { value: "", label: "AD SOYAD" },
+                          { value: "ad-asc", label: "Ad (A → Z)" },
+                          { value: "ad-desc", label: "Ad (Z → A)" },
+                          { value: "soyad-asc", label: "Soyad / Aile (A → Z)" },
+                          {
+                            value: "soyad-desc",
+                            label: "Soyad / Aile (Z → A)",
+                          },
+                        ]}
+                        seciliDeger={
+                          siralama.alan === "adSoyad"
+                            ? `ad-${siralama.yon}`
+                            : siralama.alan === "soyad"
+                            ? `soyad-${siralama.yon}`
+                            : ""
+                        }
+                        onDegistir={(v) => {
+                          if (v === "ad-asc")
+                            setSiralama({ alan: "adSoyad", yon: "asc" });
+                          else if (v === "ad-desc")
+                            setSiralama({ alan: "adSoyad", yon: "desc" });
+                          else if (v === "soyad-asc")
+                            setSiralama({ alan: "soyad", yon: "asc" });
+                          else if (v === "soyad-desc")
+                            setSiralama({ alan: "soyad", yon: "desc" });
+                          else setSiralama({ alan: null, yon: "asc" });
+                        }}
+                      />
+                    </th>
+                  )}
+                  {[
+                    {
+                      goster: tumTurlarMi,
+                      id: "tur" as const,
+                      etiket: "KAFİLE / TUR",
+                    },
+                    {
+                      goster: sutunlar.tcNo,
+                      id: "tcNo" as const,
+                      etiket: "T.C. KİMLİK NO",
+                    },
+                    {
+                      goster: sutunlar.pasaportNo,
+                      id: "pasaportNo" as const,
+                      etiket: "PASAPORT NO",
+                    },
+                    {
+                      goster: sutunlar.telefon,
+                      id: "telefon" as const,
+                      etiket: "TELEFON",
+                    },
+                    {
+                      goster: sutunlar.odaTipi,
+                      id: "odaTipi" as const,
+                      etiket: "ODA TİPİ",
+                    },
+                    {
+                      goster: sutunlar.pnrKodu,
+                      id: "pnrKodu" as const,
+                      etiket: "PNR / BİLET",
+                    },
+                  ].map((sutun) => {
+                    if (!sutun.goster) return null;
+                    const aktif = siralama.alan === sutun.id;
+                    return (
+                      <th key={sutun.id} className="p-3">
+                        <button
+                          type="button"
+                          onClick={() => siralamaDegistir(sutun.id)}
+                          className={`inline-flex items-center gap-1 px-2 py-1 -ml-2 rounded-lg font-bold transition select-none cursor-pointer ${
+                            aktif
+                              ? "bg-white/15 text-white"
+                              : "hover:bg-white/10 hover:text-white"
+                          }`}
+                        >
+                          <span>{sutun.etiket}</span>
+                          {aktif &&
+                            (siralama.yon === "asc" ? (
+                              <ChevronUp className="w-3.5 h-3.5" />
+                            ) : (
+                              <ChevronDown className="w-3.5 h-3.5" />
+                            ))}
+                        </button>
+                      </th>
+                    );
+                  })}
+                  {sutunlar.imzaKutusu && (
+                    <th className="p-3 w-24 text-center">İMZA</th>
+                  )}
                 </tr>
               </thead>
               <tbody className="divide-y divide-stone-200">
@@ -924,22 +1223,30 @@ export default function ListeYazdirmaAraci({
                   </tr>
                 ) : (
                   kafileYolculari.map((u, idx) => {
-                    const turAdi = turlar.find((t) => t.id === u.turId)?.ad || "-";
+                    const turAdi =
+                      turlar.find((t) => t.id === u.turId)?.ad || "-";
                     return (
-                      <tr key={u.id} className="odd:bg-white even:bg-stone-50/60">
+                      <tr
+                        key={u.id}
+                        className="odd:bg-white even:bg-stone-50/60"
+                      >
                         {sutunlar.siraNo && (
                           <td className="p-3 text-center font-bold text-stone-500">
                             {idx + 1}
                           </td>
                         )}
                         {sutunlar.adSoyad && (
-                          <td className="p-3 font-bold text-stone-800">{u.adSoyad}</td>
+                          <td className="p-3 font-bold text-stone-800">
+                            {u.adSoyad}
+                          </td>
                         )}
                         {tumTurlarMi && (
                           <td className="p-3 text-stone-600">{turAdi}</td>
                         )}
                         {sutunlar.tcNo && (
-                          <td className="p-3 font-mono text-stone-700">{u.tcNo || "-"}</td>
+                          <td className="p-3 font-mono text-stone-700">
+                            {u.tcNo || "-"}
+                          </td>
                         )}
                         {sutunlar.pasaportNo && (
                           <td className="p-3 font-mono text-stone-700">
@@ -947,7 +1254,9 @@ export default function ListeYazdirmaAraci({
                           </td>
                         )}
                         {sutunlar.telefon && (
-                          <td className="p-3 text-stone-600">{u.telefon || "-"}</td>
+                          <td className="p-3 text-stone-600">
+                            {u.telefon || "-"}
+                          </td>
                         )}
                         {sutunlar.odaTipi && (
                           <td className="p-3 text-stone-600">{u.odaTipi}</td>

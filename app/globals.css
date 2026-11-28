@@ -287,11 +287,13 @@ button:not(:disabled):active {
 }
 
 .ns-dark .bg-stone-50,
-.ns-dark .bg-stone-50\/70,
-.ns-dark .bg-stone-50\/80,
 .ns-dark .bg-stone-50\/90,
-.ns-dark .bg-stone-50\/50 {
-  background-color: #1c1c22 !important;
+.ns-dark .bg-stone-50\/80,
+.ns-dark .bg-stone-50\/70,
+.ns-dark .bg-stone-50\/60,
+.ns-dark .bg-stone-50\/50,
+.ns-dark .bg-stone-50\/40 {
+  background-color: var(--ns-card-dark) !important;
   color: #e4e2dc !important;
   border-color: #2b2b34 !important;
 }
@@ -620,11 +622,28 @@ textarea:focus {
   letter-spacing: 0.01em;
 }
 /* Sadece açık modda gri (stone-50) kutuları temiz beyaza çevir; koyu modu ezme */
-html:not(.dark):not([data-theme="dark"]) .bg-stone-50,
-html:not(.dark):not([data-theme="dark"]) .bg-stone-50\/90,
-html:not(.dark):not([data-theme="dark"]) .bg-stone-50\/80,
-html:not(.dark):not([data-theme="dark"]) .bg-stone-50\/70,
-html:not(.dark):not([data-theme="dark"]) .bg-stone-50\/60,
-html:not(.dark):not([data-theme="dark"]) .bg-stone-50\/40 {
+html:not(.ns-dark) .bg-stone-50,
+html:not(.ns-dark) .bg-stone-50\/90,
+html:not(.ns-dark) .bg-stone-50\/80,
+html:not(.ns-dark) .bg-stone-50\/70,
+html:not(.ns-dark) .bg-stone-50\/60,
+html:not(.ns-dark) .bg-stone-50\/40 {
   background-color: #ffffff;
 }
+/* ==========================================================================
+   BÜYÜK & RAHAT OKUMA MODU (SABİT PX KÜÇÜK YAZILARI VE KONTRASTI GÜÇLENDİRİR)
+   ========================================================================== */
+html.ns-font-buyuk .text-\[9px\] { font-size: 11px !important; }
+html.ns-font-buyuk .text-\[10px\] { font-size: 12px !important; }
+html.ns-font-buyuk .text-\[11px\] { font-size: 13px !important; }
+
+html.ns-font-rahat .text-\[9px\] { font-size: 12.5px !important; font-weight: 600 !important; }
+html.ns-font-rahat .text-\[10px\] { font-size: 13px !important; font-weight: 600 !important; }
+html.ns-font-rahat .text-\[11px\] { font-size: 14px !important; font-weight: 500 !important; }
+html.ns-font-rahat .text-xs { font-size: 0.875rem !important; line-height: 1.35 !important; }
+
+/* Rahat modda silik gri alt yazıları daha okunaklı yap */
+html.ns-font-rahat:not(.ns-dark) .text-stone-400 { color: #57534e !important; }
+html.ns-font-rahat:not(.ns-dark) .text-stone-500 { color: #44403c !important; }
+html.ns-font-rahat.ns-dark .text-stone-400 { color: #d6d3d1 !important; }
+html.ns-font-rahat.ns-dark .text-stone-500 { color: #e7e5e4 !important; }

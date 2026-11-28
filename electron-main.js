@@ -82,10 +82,96 @@ async function createWindow() {
     }
   });
 
-  // Arayüzdeki "Tam Ekran Modu" butonundan gelen isteği yakala
-  mainWindow.webContents.on("console-message", (_event, _level, message) => {
+  // Arayüzdeki "Tam Ekran Modu" ve "PDF Yazdır" isteklerini yakala
+  mainWindow.webContents.on("console-message", async (_event, _level, message) => {
     if (message === "__NS_TOGGLE_FULLSCREEN__") {
       mainWindow.setFullScreen(!mainWindow.isFullScreen());
+      return;
+    }
+
+    if (message === "__NS_PRINT_PDF__") {
+      try {
+        const printData = await mainWindow.webContents.executeJavaScript(`
+          (() => {
+            const root = document.getElementById("ns-print-root");
+            const styleEl = document.getElementById("ns-print-style");
+            const titleEl = root ? root.querySelector(".doc-title") : null;
+            return {
+              html: root ? root.innerHTML : "",
+              css: styleEl ? styleEl.textContent : "",
+              title: titleEl ? titleEl.textContent.trim() : "Nurusiyah_Liste"
+            };
+          })()
+        `);
+
+        if (!printData || !printData.html) return;
+
+        const safeName = (printData.title || "Nurusiyah_Liste")
+          .replace(/[^a-zA-Z0-9ğüşıöçĞÜŞİÖÇ\s_-]/g, "")
+          .replace(/\s+/g, "_");
+
+        const saveRes = await dialog.showSaveDialog(mainWindow, {
+          title: "PDF Olarak Kaydet",
+          defaultPath: path.join(app.getPath("desktop"), `${safeName}.pdf`),
+          filters: [{ name: "PDF Dosyası", extensions: ["pdf"] }],
+        });
+
+        if (saveRes.canceled || !saveRes.filePath) return;
+
+        const pdfWin = new BrowserWindow({
+          show: false,
+          webPreferences: { offscreen: true },
+        });
+
+        const fullHtml = `
+          <!DOCTYPE html>
+          <html lang="tr">
+          <head>
+            <meta charset="UTF-8" />
+            <style>
+              html, body {
+                margin: 0 !important;
+                padding: 0 !important;
+                background: #ffffff !important;
+                color: #141416 !important;
+                color-scheme: light !important;
+              }
+              #ns-print-root {
+                display: block !important;
+                position: static !important;
+                width: 100% !important;
+                background: #ffffff !important;
+                color: #141416 !important;
+              }
+              ${printData.css || ""}
+            </style>
+          </head>
+          <body>
+            <div id="ns-print-root">${printData.html}</div>
+          </body>
+          </html>
+        `;
+
+        await pdfWin.loadURL(
+          `data:text/html;charset=utf-8,${encodeURIComponent(fullHtml)}`
+        );
+
+        const pdfBuffer = await pdfWin.webContents.printToPDF({
+          pageSize: "A4",
+          printBackground: true,
+          margins: {
+            top: 0.45,
+            bottom: 0.45,
+            left: 0.45,
+            right: 0.45,
+          },
+        });
+
+        fs.writeFileSync(saveRes.filePath, pdfBuffer);
+        pdfWin.destroy();
+      } catch (err) {
+        console.error("PDF üretim hatası:", err);
+      }
     }
   });
 
