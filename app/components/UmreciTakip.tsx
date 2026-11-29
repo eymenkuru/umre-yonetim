@@ -31,6 +31,7 @@ import PasaportTarayici from "./PasaportTarayici";
 import TurSecici from "./TurSecici";
 import OzelSecici from "./OzelSecici";
 import SilOnayBalonu from "./SilOnayBalonu";
+import OzelTarihSecici from "./OzelTarihSecici";
 
 interface Props {
   aktifSekme?: string;
@@ -910,13 +911,32 @@ export default function UmreciTakip({
     indirimUsd
   );
 
+  const [sabitTemsilciler, setSabitTemsilciler] = useState<string[]>(() => {
+    const varsayilan = ["ENVER SÜĞLÜN"];
+    if (typeof window === "undefined") return varsayilan;
+    try {
+      const kayitli = JSON.parse(
+        localStorage.getItem("nurusiyah_sabit_temsilciler_v1") || "[]"
+      );
+      const temiz = Array.isArray(kayitli)
+        ? kayitli
+            .map((s) => String(s || "").trim().toLocaleUpperCase("tr-TR"))
+            .filter(Boolean)
+        : [];
+      return Array.from(new Set([...varsayilan, ...temiz]));
+    } catch {
+      return varsayilan;
+    }
+  });
+
   const referansAdaylari = Array.from(
-    new Set(
-      umreciler
+    new Set([
+      ...sabitTemsilciler,
+      ...umreciler
         .filter((u) => u.hocaMi || u.referansKisiMi)
         .map((u) => u.adSoyad.trim())
-        .filter(Boolean)
-    )
+        .filter(Boolean),
+    ])
   );
 
   const kayitEkle = (e?: React.FormEvent) => {
@@ -939,6 +959,18 @@ export default function UmreciTakip({
         ? Math.max(0, Number(referansOzelPrimUsd))
         : undefined;
 
+    if (disReferansModu && referansHoca.trim()) {
+      const yeniTemsilci = referansHoca.trim().toLocaleUpperCase("tr-TR");
+      const guncelTemsilciler = Array.from(new Set([...sabitTemsilciler, yeniTemsilci]));
+      setSabitTemsilciler(guncelTemsilciler);
+      if (typeof window !== "undefined") {
+        localStorage.setItem(
+          "nurusiyah_sabit_temsilciler_v1",
+          JSON.stringify(guncelTemsilciler)
+        );
+      }
+    }
+
     onUmreciEkle({
       id: Date.now(),
       adSoyad: yeniIsim,
@@ -952,7 +984,7 @@ export default function UmreciTakip({
       hocaOzelPrimUsd: ozelPrimDegeri,
       ucretsizMi,
       indirimUsd: ucretsizMi ? 0 : Number(indirimUsd || 0),
-      referansHoca: rolSahibiMi ? "" : referansHoca.trim(),
+      referansHoca: hocaMi ? "" : referansHoca.trim().toLocaleUpperCase("tr-TR"),
       referansOzelPrimUsd: disRefPrimDegeri,
       pasaportNo: pasaportNo.toUpperCase(),
       dogumTarihi: dogumTarihi || undefined,
@@ -1040,9 +1072,9 @@ export default function UmreciTakip({
       ...editForm,
       adSoyad: editForm.adSoyad.toLocaleUpperCase("tr-TR"),
       hocaOzelPrimUsd: editRolSahibi ? editForm.hocaOzelPrimUsd : undefined,
-      referansHoca: editRolSahibi ? "" : editForm.referansHoca || "",
+      referansHoca: editForm.hocaMi ? "" : editForm.referansHoca || "",
       referansOzelPrimUsd:
-        editRolSahibi || !(editForm.referansHoca || "").trim()
+        editForm.hocaMi || !(editForm.referansHoca || "").trim()
           ? undefined
           : editForm.referansOzelPrimUsd,
       pasaportNo: editForm.pasaportNo.toUpperCase(),
@@ -1685,42 +1717,39 @@ export default function UmreciTakip({
                       <label className="block text-[11px] font-semibold text-stone-500 mb-1">
                         Doğum Tarihi
                       </label>
-                      <input
-                        type="date"
+                      <OzelTarihSecici
                         value={editForm.dogumTarihi || ""}
-                        onChange={(e) =>
-                          setEditForm({ ...editForm, dogumTarihi: e.target.value })
+                        onChange={(val) =>
+                          setEditForm({ ...editForm, dogumTarihi: val })
                         }
-                        className="w-full h-9 border border-stone-200 rounded-xl px-2 bg-white focus:outline-none focus:border-[var(--ns-accent,#DFB468)]"
+                        className="h-9"
                       />
                     </div>
                     <div>
                       <label className="block text-[11px] font-semibold text-stone-500 mb-1">
                         Pas. Veriliş
                       </label>
-                      <input
-                        type="date"
+                      <OzelTarihSecici
                         value={editForm.pasaportVerilisTarihi || ""}
-                        onChange={(e) =>
-                          setEditForm({ ...editForm, pasaportVerilisTarihi: e.target.value })
+                        onChange={(val) =>
+                          setEditForm({ ...editForm, pasaportVerilisTarihi: val })
                         }
-                        className="w-full h-9 border border-stone-200 rounded-xl px-2 bg-white focus:outline-none focus:border-[var(--ns-accent,#DFB468)]"
+                        className="h-9"
                       />
                     </div>
                     <div>
                       <label className="block text-[11px] font-semibold text-stone-500 mb-1">
                         Pas. Bitiş
                       </label>
-                      <input
-                        type="date"
+                      <OzelTarihSecici
                         value={editForm.pasaportGecerlilikTarihi || ""}
-                        onChange={(e) =>
+                        onChange={(val) =>
                           setEditForm({
                             ...editForm,
-                            pasaportGecerlilikTarihi: e.target.value,
+                            pasaportGecerlilikTarihi: val,
                           })
                         }
-                        className="w-full h-9 border border-stone-200 rounded-xl px-2 bg-white focus:outline-none focus:border-[var(--ns-accent,#DFB468)]"
+                        className="h-9"
                       />
                     </div>
                   </div>
@@ -1848,6 +1877,38 @@ export default function UmreciTakip({
                     </div>
                   </div>
 
+                  {!editForm.hocaMi && (
+                    <div>
+                      <label className="block text-[11px] font-semibold text-stone-500 mb-1">
+                        {editForm.referansKisiMi
+                          ? "Prim Alıcısı / Bağlı Temsilci (Örn: Enver Süğlün)"
+                          : "Referans Kişi / Temsilci"}
+                      </label>
+                      <OzelSecici
+                        compact={true}
+                        secenekler={[
+                          {
+                            value: "",
+                            label: editForm.referansKisiMi
+                              ? "Primi Kendisi Alır"
+                              : "Referans Yok",
+                          },
+                          ...referansAdaylari
+                            .filter(
+                              (h) =>
+                                h.toLocaleLowerCase("tr-TR") !==
+                                editForm.adSoyad.trim().toLocaleLowerCase("tr-TR")
+                            )
+                            .map((h) => ({ value: h, label: h })),
+                        ]}
+                        seciliDeger={editForm.referansHoca || ""}
+                        onDegistir={(val) =>
+                          setEditForm({ ...editForm, referansHoca: val })
+                        }
+                      />
+                    </div>
+                  )}
+
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1">
                     <button
                       type="button"
@@ -1969,7 +2030,7 @@ export default function UmreciTakip({
           }`}
         >
           <UserPlus className="w-4 h-4 shrink-0" />
-          <span>+ Yeni Kayıt Al</span>
+          <span>Kayıt &amp; Güncelleme</span>
         </button>
       </div>
 
@@ -3025,11 +3086,10 @@ export default function UmreciTakip({
                       <label className="block text-[11px] font-semibold text-stone-500 mb-1">
                         Doğum Tarihi
                       </label>
-                      <input
-                        type="date"
+                      <OzelTarihSecici
                         value={dogumTarihi}
-                        onChange={(e) => setDogumTarihi(e.target.value)}
-                        className="w-full h-9 border border-stone-200 rounded-xl px-2.5 text-xs bg-white focus:outline-none focus:border-[var(--ns-accent,#DFB468)]"
+                        onChange={(val) => setDogumTarihi(val)}
+                        className="h-9"
                       />
                     </div>
 
@@ -3078,11 +3138,10 @@ export default function UmreciTakip({
                       <label className="block text-[11px] font-semibold text-stone-500 mb-1">
                         Pasaport Veriliş
                       </label>
-                      <input
-                        type="date"
+                      <OzelTarihSecici
                         value={pasaportVerilisTarihi}
-                        onChange={(e) => setPasaportVerilisTarihi(e.target.value)}
-                        className="w-full h-9 border border-stone-200 rounded-xl px-2.5 text-xs bg-white focus:outline-none focus:border-[var(--ns-accent,#DFB468)]"
+                        onChange={(val) => setPasaportVerilisTarihi(val)}
+                        className="h-9"
                       />
                     </div>
 
@@ -3090,11 +3149,10 @@ export default function UmreciTakip({
                       <label className="block text-[11px] font-semibold text-stone-500 mb-1">
                         Pasaport Bitiş (Geçerlilik)
                       </label>
-                      <input
-                        type="date"
+                      <OzelTarihSecici
                         value={pasaportGecerlilikTarihi}
-                        onChange={(e) => setPasaportGecerlilikTarihi(e.target.value)}
-                        className="w-full h-9 border border-stone-200 rounded-xl px-2.5 text-xs bg-white focus:outline-none focus:border-[var(--ns-accent,#DFB468)]"
+                        onChange={(val) => setPasaportGecerlilikTarihi(val)}
+                        className="h-9"
                       />
                     </div>
                   </div>
@@ -3191,16 +3249,21 @@ export default function UmreciTakip({
 
                     <div>
                       <label className="block text-[11px] sm:text-xs font-semibold text-stone-600 mb-1.5">
-                        Referans Kişi / Hoca Seçimi
+                        {referansKisiMi
+                          ? "Prim Alıcısı / Bağlı Temsilci (Örn: Enver Süğlün)"
+                          : "Referans Kişi / Temsilci Seçimi"}
                       </label>
                       <OzelSecici
-                        disabled={hocaMi || referansKisiMi}
+                        disabled={hocaMi}
                         secenekler={[
-                          { value: "", label: "Referans Yok" },
+                          {
+                            value: "",
+                            label: referansKisiMi ? "Primi Kendisi Alır" : "Referans Yok",
+                          },
                           ...referansAdaylari.map((h) => ({ value: h, label: h })),
                           {
                             value: "__DIS_REFERANS__",
-                            label: "+ Dışarıdan İsim Yaz (Enver Abi vb.)",
+                            label: "+ Yeni Dış Temsilci Ekle",
                           },
                         ]}
                         seciliDeger={disReferansModu ? "__DIS_REFERANS__" : referansHoca}
@@ -3216,11 +3279,11 @@ export default function UmreciTakip({
                         }}
                       />
 
-                      {!hocaMi && !referansKisiMi && disReferansModu && (
+                      {!hocaMi && disReferansModu && (
                         <div className="flex gap-2 mt-2">
                           <input
                             type="text"
-                            placeholder="Referans Adı (Örn: Enver Abi)"
+                            placeholder="Temsilci Adı (Örn: Enver Süğlün)"
                             value={referansHoca}
                             onChange={(e) => setReferansHoca(e.target.value)}
                             className="flex-1 min-w-0 h-9 border border-stone-300 rounded-xl px-3 bg-white text-xs font-semibold focus:outline-none focus:border-[var(--ns-accent,#DFB468)] transition"

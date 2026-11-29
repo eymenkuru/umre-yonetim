@@ -46,6 +46,8 @@ export default function OzelSecici({
 
   useEffect(() => {
     const disariTiklandi = (e: MouseEvent) => {
+      const hedef = e.target as HTMLElement | null;
+      if (hedef?.closest("[data-ns-geri-buton='true']")) return;
       if (kapsayiciRef.current && !kapsayiciRef.current.contains(e.target as Node)) {
         setAcik(false);
       }
@@ -91,7 +93,7 @@ export default function OzelSecici({
                 disabled
                   ? "bg-stone-100 border-stone-200 text-stone-400 cursor-not-allowed"
                   : acik
-                  ? "bg-white border-[var(--ns-accent,#C59B52)] ring-2 ring-[var(--ns-accent,#DFB468)]/20 text-stone-900 shadow-xs"
+                  ? "bg-white border-[var(--ns-accent,#DFB468)] text-stone-900"
                   : "bg-white border-stone-200/90 hover:border-stone-300 text-stone-800 shadow-2xs"
               }`
         }

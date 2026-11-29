@@ -35,6 +35,7 @@ import { TurPaketi, Umreci, TaksitKalemi } from "./TurHesaplayici";
 import TurSecici from "./TurSecici";
 import OzelSecici from "./OzelSecici";
 import SilOnayBalonu from "./SilOnayBalonu";
+import OzelTarihSecici from "./OzelTarihSecici";
 
 interface Props {
   tur: TurPaketi;
@@ -239,9 +240,11 @@ export default function TurDetay({
       ...editForm,
       adSoyad: editForm.adSoyad.toLocaleUpperCase("tr-TR"),
       hocaOzelPrimUsd: editRolSahibi ? editForm.hocaOzelPrimUsd : undefined,
-      referansHoca: editRolSahibi ? "" : editForm.referansHoca || "",
+      referansHoca: editForm.hocaMi
+        ? ""
+        : (editForm.referansHoca || "").trim().toLocaleUpperCase("tr-TR"),
       referansOzelPrimUsd:
-        editRolSahibi || !(editForm.referansHoca || "").trim()
+        editForm.hocaMi || !(editForm.referansHoca || "").trim()
           ? undefined
           : editForm.referansOzelPrimUsd,
       pasaportNo: editForm.pasaportNo.toUpperCase(),
@@ -589,60 +592,130 @@ export default function TurDetay({
     setOdaDuzenleModal({ odaNo: yeniOdaNo, tip });
   };
 
+  const sabitTemsilciler = (() => {
+    const varsayilan = ["ENVER SÜĞLÜN"];
+    if (typeof window === "undefined") return varsayilan;
+    try {
+      const kayitli = JSON.parse(
+        localStorage.getItem("nurusiyah_sabit_temsilciler_v1") || "[]"
+      );
+      const temiz = Array.isArray(kayitli)
+        ? kayitli
+            .map((s) => String(s || "").trim().toLocaleUpperCase("tr-TR"))
+            .filter(Boolean)
+        : [];
+      return Array.from(new Set([...varsayilan, ...temiz]));
+    } catch {
+      return varsayilan;
+    }
+  })();
+
+  const editReferansAdaylari = Array.from(
+    new Set([
+      ...sabitTemsilciler,
+      ...umreciler
+        .filter((u) => u.hocaMi || u.referansKisiMi)
+        .map((u) => u.adSoyad.trim())
+        .filter(Boolean),
+    ])
+  );
+
   const hocaPrimRaporu = (() => {
     const gruplar = new Map<
       string,
       {
         hocaAdi: string;
-        kendiKayitMi: boolean;
-        yolcular: { yolcu: Umreci; primTutari: number }[];
+        rol: "hoca" | "referans" | "temsilci";
+        primAlicisi?: string;
+        ucretsizMi?: boolean;
+        yolcular: { yolcu: Umreci; primTutari: number; kaynakRef?: string }[];
         toplamPrim: number;
       }
     >();
 
+    const grupGetirVeyaAc = (ad: string) => {
+      const anahtar = ad.trim().toLocaleLowerCase("tr-TR");
+      const mevcut = gruplar.get(anahtar);
+      if (mevcut) return mevcut;
+
+      const eslesen = turYolculari.find(
+        (u) =>
+          (u.hocaMi || u.referansKisiMi) &&
+          u.adSoyad.trim().toLocaleLowerCase("tr-TR") === anahtar
+      );
+
+      const rol: "hoca" | "referans" | "temsilci" = eslesen?.hocaMi
+        ? "hoca"
+        : eslesen?.referansKisiMi
+        ? "referans"
+        : "temsilci";
+
+      const yeni = {
+        hocaAdi: (eslesen ? eslesen.adSoyad : ad.trim()).toLocaleUpperCase("tr-TR"),
+        rol,
+        primAlicisi:
+          eslesen?.referansKisiMi && (eslesen.referansHoca || "").trim()
+            ? eslesen.referansHoca!.trim().toLocaleUpperCase("tr-TR")
+            : undefined,
+        ucretsizMi: Boolean(eslesen?.ucretsizMi),
+        yolcular: [] as { yolcu: Umreci; primTutari: number; kaynakRef?: string }[],
+        toplamPrim: 0,
+      };
+      gruplar.set(anahtar, yeni);
+      return yeni;
+    };
+
+    // Önce turdaki hoca ve referans kişileri ekle
+    turYolculari
+      .filter((u) => u.hocaMi || u.referansKisiMi)
+      .forEach((kisi) => {
+        grupGetirVeyaAc(kisi.adSoyad);
+      });
+
+    // Yolcuların referanslarını ve prim yönlendirmelerini işle
     turYolculari.forEach((yolcu) => {
+      if (yolcu.hocaMi || yolcu.referansKisiMi) return;
       const refAdi = (yolcu.referansHoca || "").trim();
       if (!refAdi) return;
 
-      const anahtar = refAdi.toLowerCase();
-      const eslesenHocaKaydi = turYolculari.find(
+      const anahtar = refAdi.toLocaleLowerCase("tr-TR");
+      const eslesenKayit = turYolculari.find(
         (u) =>
           (u.hocaMi || u.referansKisiMi) &&
-          u.adSoyad.trim().toLowerCase() === anahtar
+          u.adSoyad.trim().toLocaleLowerCase("tr-TR") === anahtar
       );
 
       let kisiPrim = varsayilanPrimUsd;
       if (yolcu.referansOzelPrimUsd !== undefined) {
         kisiPrim = Number(yolcu.referansOzelPrimUsd) || 0;
-      } else if (eslesenHocaKaydi && eslesenHocaKaydi.hocaOzelPrimUsd !== undefined) {
-        kisiPrim = Number(eslesenHocaKaydi.hocaOzelPrimUsd) || 0;
+      } else if (eslesenKayit && eslesenKayit.hocaOzelPrimUsd !== undefined) {
+        kisiPrim = Number(eslesenKayit.hocaOzelPrimUsd) || 0;
       }
 
-      const mevcut = gruplar.get(anahtar) || {
-        hocaAdi: eslesenHocaKaydi ? eslesenHocaKaydi.adSoyad : refAdi,
-        kendiKayitMi: Boolean(eslesenHocaKaydi),
-        yolcular: [],
-        toplamPrim: 0,
-      };
+      const yonlendirilenTemsilci =
+        eslesenKayit?.referansKisiMi && (eslesenKayit.referansHoca || "").trim()
+          ? eslesenKayit.referansHoca!.trim()
+          : "";
 
-      mevcut.yolcular.push({ yolcu, primTutari: kisiPrim });
-      mevcut.toplamPrim += kisiPrim;
-      gruplar.set(anahtar, mevcut);
+      if (yonlendirilenTemsilci) {
+        // Referans kişinin kartında yolcu görünür ama prim 0$ olarak işlenir
+        const refGrup = grupGetirVeyaAc(refAdi);
+        refGrup.yolcular.push({ yolcu, primTutari: 0 });
+
+        // Prim asıl temsilciye (ör. Enver Süğlün) yazılır
+        const temsilciGrup = grupGetirVeyaAc(yonlendirilenTemsilci);
+        temsilciGrup.yolcular.push({
+          yolcu,
+          primTutari: kisiPrim,
+          kaynakRef: refGrup.hocaAdi,
+        });
+        temsilciGrup.toplamPrim += kisiPrim;
+      } else {
+        const hedefGrup = grupGetirVeyaAc(refAdi);
+        hedefGrup.yolcular.push({ yolcu, primTutari: kisiPrim });
+        hedefGrup.toplamPrim += kisiPrim;
+      }
     });
-
-    turYolculari
-      .filter((u) => u.hocaMi || u.referansKisiMi)
-      .forEach((hoca) => {
-        const anahtar = hoca.adSoyad.trim().toLowerCase();
-        if (!gruplar.has(anahtar)) {
-          gruplar.set(anahtar, {
-            hocaAdi: hoca.adSoyad,
-            kendiKayitMi: true,
-            yolcular: [],
-            toplamPrim: 0,
-          });
-        }
-      });
 
     return Array.from(gruplar.values()).sort((a, b) => b.toplamPrim - a.toplamPrim);
   })();
@@ -841,42 +914,39 @@ return (
                       <label className="block text-[11px] font-semibold text-stone-500 mb-1">
                         Doğum Tarihi
                       </label>
-                      <input
-                        type="date"
+                      <OzelTarihSecici
                         value={editForm.dogumTarihi || ""}
-                        onChange={(e) =>
-                          setEditForm({ ...editForm, dogumTarihi: e.target.value })
+                        onChange={(val) =>
+                          setEditForm({ ...editForm, dogumTarihi: val })
                         }
-                        className="w-full h-9 border border-stone-200 rounded-xl px-2 bg-white focus:outline-none focus:border-[var(--ns-accent,#DFB468)]"
+                        className="h-9"
                       />
                     </div>
                     <div>
                       <label className="block text-[11px] font-semibold text-stone-500 mb-1">
                         Pas. Veriliş
                       </label>
-                      <input
-                        type="date"
+                      <OzelTarihSecici
                         value={editForm.pasaportVerilisTarihi || ""}
-                        onChange={(e) =>
-                          setEditForm({ ...editForm, pasaportVerilisTarihi: e.target.value })
+                        onChange={(val) =>
+                          setEditForm({ ...editForm, pasaportVerilisTarihi: val })
                         }
-                        className="w-full h-9 border border-stone-200 rounded-xl px-2 bg-white focus:outline-none focus:border-[var(--ns-accent,#DFB468)]"
+                        className="h-9"
                       />
                     </div>
                     <div>
                       <label className="block text-[11px] font-semibold text-stone-500 mb-1">
                         Pas. Bitiş
                       </label>
-                      <input
-                        type="date"
+                      <OzelTarihSecici
                         value={editForm.pasaportGecerlilikTarihi || ""}
-                        onChange={(e) =>
+                        onChange={(val) =>
                           setEditForm({
                             ...editForm,
-                            pasaportGecerlilikTarihi: e.target.value,
+                            pasaportGecerlilikTarihi: val,
                           })
                         }
-                        className="w-full h-9 border border-stone-200 rounded-xl px-2 bg-white focus:outline-none focus:border-[var(--ns-accent,#DFB468)]"
+                        className="h-9"
                       />
                     </div>
                   </div>
@@ -1003,6 +1073,38 @@ return (
                       </div>
                     </div>
                   </div>
+
+                  {!editForm.hocaMi && (
+                    <div>
+                      <label className="block text-[11px] font-semibold text-stone-500 mb-1">
+                        {editForm.referansKisiMi
+                          ? "Prim Alıcısı / Bağlı Temsilci (Örn: Enver Süğlün)"
+                          : "Referans Kişi / Temsilci"}
+                      </label>
+                      <OzelSecici
+                        compact={true}
+                        secenekler={[
+                          {
+                            value: "",
+                            label: editForm.referansKisiMi
+                              ? "Primi Kendisi Alır"
+                              : "Referans Yok",
+                          },
+                          ...editReferansAdaylari
+                            .filter(
+                              (h) =>
+                                h.toLocaleLowerCase("tr-TR") !==
+                                editForm.adSoyad.trim().toLocaleLowerCase("tr-TR")
+                            )
+                            .map((h) => ({ value: h, label: h })),
+                        ]}
+                        seciliDeger={editForm.referansHoca || ""}
+                        onDegistir={(val) =>
+                          setEditForm({ ...editForm, referansHoca: val })
+                        }
+                      />
+                    </div>
+                  )}
 
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1">
                     <button
@@ -1182,18 +1284,18 @@ return (
               ikon: BedDouble,
             },
             {
-              id: "detaylar",
-              ad: "Detaylar",
-              ikon: BarChart3,
-            },
-            {
               id: "hoca-prim",
               ad: `Hoca & Prim (${hocaPrimRaporu.length})`,
               ikon: Award,
             },
             { id: "ucus", ad: "Uçuş & PNR", ikon: Plane },
+            {
+              id: "detaylar",
+              ad: "Detaylar",
+              ikon: BarChart3,
+            },
           ] as const
-        ).map((tab) => {
+        ).map((tab, idx) => {
           const Ikon = tab.ikon;
           const secili = altSekme === tab.id;
           return (
@@ -1202,6 +1304,8 @@ return (
               type="button"
               onClick={() => setAltSekme(tab.id)}
               className={`touch-manipulation flex items-center justify-center gap-2 px-3 py-3 rounded-xl text-xs font-semibold border transition ${
+                idx === 4 ? "col-span-2 sm:col-span-1" : ""
+              } ${
                 secili
                   ? "bg-[#141416] text-[var(--ns-accent,#DFB468)] border-[#141416] shadow-xs"
                   : "bg-white text-stone-600 border-stone-200 hover:bg-stone-50"
@@ -1337,8 +1441,7 @@ return (
                             </span>
                             {u.tcNo && <span>• TC: {u.tcNo}</span>}
                             {u.referansHoca && (
-                              <span className="text-[var(--ns-accent-text,#9E7538)] font-semibold">
-                                - Ref: {u.referansHoca}
+                              <span className="text-[var(--ns-accent-text,#9E7538)] font-semibold">- Ref: {u.referansHoca.toLocaleUpperCase("tr-TR")}
                               </span>
                             )}
                           </div>
@@ -2375,19 +2478,34 @@ return (
                   >
                     <div className="flex items-start justify-between gap-2 border-b border-stone-100 pb-3">
                       <div>
-                        <div className="flex items-center gap-2">
+                        <div className="flex flex-wrap items-center gap-2">
                           <h4 className="font-bold text-stone-800 text-base">
                             {hoca.hocaAdi}
                           </h4>
-                          {hoca.kendiKayitMi && (
+                          {hoca.rol === "hoca" && (
                             <span className="px-2 py-0.5 rounded-md bg-[#141416] text-[var(--ns-accent,#DFB468)] text-[10px] font-bold">
                               Kafile Hocası
+                            </span>
+                          )}
+                          {hoca.rol === "referans" && (
+                            <span className="px-2 py-0.5 rounded-md bg-amber-100 text-amber-900 border border-amber-200 text-[10px] font-bold">
+                              Referans
+                            </span>
+                          )}
+                          {hoca.rol === "temsilci" && (
+                            <span className="px-2 py-0.5 rounded-md bg-stone-100 text-stone-700 border border-stone-200 text-[10px] font-bold">
+                              Temsilci / Referans
                             </span>
                           )}
                         </div>
                         <p className="text-xs text-stone-500 mt-0.5">
                           Getirdiği Yolcu Sayısı:{" "}
                           <strong>{hoca.yolcular.length} Kişi</strong>
+                          {hoca.primAlicisi && (
+                            <span className="ml-2 text-[var(--ns-accent-text,#9E7538)] font-semibold">
+                              • Prim → {hoca.primAlicisi}
+                            </span>
+                          )}
                         </p>
                       </div>
 
@@ -2403,16 +2521,21 @@ return (
 
                     {hoca.yolcular.length > 0 && (
                       <div className="space-y-1.5 max-h-48 overflow-y-auto">
-                        {hoca.yolcular.map(({ yolcu, primTutari }, idx) => (
+                        {hoca.yolcular.map(({ yolcu, primTutari, kaynakRef }, idx) => (
                           <div
                             key={yolcu.id}
-                            className="flex items-center justify-between text-xs bg-stone-50 px-3 py-2 rounded-xl border border-stone-200/70"
+                            className="flex items-center justify-between gap-2 text-xs bg-stone-50 px-3 py-2 rounded-xl border border-stone-200/70"
                           >
                             <span className="font-semibold text-stone-700 truncate">
-                              {idx + 1}. {yolcu.adSoyad} ({yolcu.odaTipi})
+                              {idx + 1}. {yolcu.adSoyad} ({yolcu.odaTipi || "—"})
+                              {kaynakRef && (
+                                <span className="ml-1.5 text-[10px] text-stone-400 font-normal">
+                                  ({kaynakRef} üzerinden)
+                                </span>
+                              )}
                             </span>
                             <span className="font-bold text-[var(--ns-accent-text,#9E7538)] shrink-0">
-                              +{primTutari} $
+                              {primTutari > 0 ? `+${primTutari} $` : "0 $"}
                             </span>
                           </div>
                         ))}
@@ -2465,6 +2588,12 @@ return (
           if (!u.ucretsizMi && (!u.odaTipi || Number(u.toplamTutar || 0) <= 0)) {
             return 0;
           }
+          if (u.yolcuTipi === "Bebek") {
+            return tur.maliyetBebek ?? 220;
+          }
+          if (u.yolcuTipi === "Çocuk") {
+            return tur.maliyetCocuk ?? Number(tur.ucakBiletiUsd || 0) + 120;
+          }
           const bolen = u.odaTipi === "2 Kişilik" ? 2 : u.odaTipi === "4 Kişilik" ? 4 : 3;
           return tur.ucakBiletiUsd + toplamOdaUsd / bolen + kisiBasiEkstraUsd;
         };
@@ -2489,6 +2618,10 @@ return (
         const ucretsizKisiPayi =
           ucretsizler.length > 0 && odeyenler.length > 0
             ? ucretsizToplamMaliyet / odeyenler.length
+            : 0;
+        const primKisiPayi =
+          toplamDagıtılacakPrim > 0 && odeyenler.length > 0
+            ? toplamDagıtılacakPrim / odeyenler.length
             : 0;
 
         const toplamIndirimTutari = indirimliler.reduce(
@@ -2524,7 +2657,7 @@ return (
           const bazMaliyet = Math.round(
             tur.ucakBiletiUsd + toplamOdaUsd / o.bolen + kisiBasiEkstraUsd
           );
-          const nihaiMaliyet = Math.round(bazMaliyet + ucretsizKisiPayi);
+          const nihaiMaliyet = Math.round(bazMaliyet + ucretsizKisiPayi + primKisiPayi);
           const normalKar = o.satis - nihaiMaliyet;
           return { ...o, kisiSayisi: gruptakiler.length, bazMaliyet, nihaiMaliyet, normalKar };
         });
@@ -2626,6 +2759,12 @@ return (
                           <span className="font-bold">+{Math.round(ucretsizKisiPayi)} $</span>
                         </div>
                       )}
+                      {primKisiPayi > 0 && (
+                        <div className="flex justify-between text-amber-800">
+                          <span>Hoca / Temsilci Prim Payı</span>
+                          <span className="font-bold">+{Math.round(primKisiPayi)} $</span>
+                        </div>
+                      )}
                       <div className="flex justify-between">
                         <span>Liste Satış Fiyatı</span>
                         <span className="font-bold text-stone-900">{o.satis} $</span>
@@ -2668,7 +2807,7 @@ return (
                     </thead>
                     <tbody className="divide-y divide-stone-100">
                       {indirimliler.map((u) => {
-                        const maliyet = Math.round(kisiBazMaliyet(u) + ucretsizKisiPayi);
+                        const maliyet = Math.round(kisiBazMaliyet(u) + ucretsizKisiPayi + primKisiPayi);
                         const kar = u.toplamTutar - maliyet;
                         return (
                           <tr key={u.id}>
@@ -2858,3 +2997,5 @@ return (
     </div>
   );
 }
+ 
+ 

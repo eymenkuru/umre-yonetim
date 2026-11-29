@@ -40,6 +40,8 @@ export default function TurSecici({
 
   useEffect(() => {
     const disariTiklandi = (e: MouseEvent) => {
+      const hedef = e.target as HTMLElement | null;
+      if (hedef?.closest("[data-ns-geri-buton='true']")) return;
       if (kapsayiciRef.current && !kapsayiciRef.current.contains(e.target as Node)) {
         setAcik(false);
       }
@@ -70,7 +72,7 @@ export default function TurSecici({
           compact ? "h-9 px-3 text-xs" : "h-11 px-3.5 text-xs md:text-sm"
         } ${
           acik
-            ? "bg-white border-[var(--ns-accent,#C59B52)] ring-2 ring-[var(--ns-accent,#DFB468)]/20 text-stone-900 shadow-xs"
+            ? "bg-white border-[var(--ns-accent,#DFB468)] text-stone-900"
             : "bg-white border-stone-200/90 hover:border-stone-300 text-stone-800 shadow-2xs"
         }`}
       >

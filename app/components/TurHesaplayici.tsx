@@ -19,6 +19,7 @@ import {
   Receipt,
 } from "lucide-react";
 import OzelSecici from "./OzelSecici";
+import OzelTarihSecici from "./OzelTarihSecici";
 
 export interface SabitGiderKalemi {
   id: string;
@@ -47,6 +48,8 @@ export interface TurPaketi {
   fiyat4Lu: number;
   fiyatCocuk?: number;
   fiyatBebek?: number;
+  maliyetCocuk?: number;
+  maliyetBebek?: number;
   hocaPrimUsd?: number;
   kilitliEkstraGiderler?: SabitGiderKalemi[];
 }
@@ -218,8 +221,10 @@ export default function TurHesaplayici({
   const [fiyat3Lu, setFiyat3Lu] = useState(1350);
   const [fiyat4Lu, setFiyat4Lu] = useState(1300);
 
-  const [fiyatCocuk, setFiyatCocuk] = useState<number>(950);
+  const [fiyatCocuk, setFiyatCocuk] = useState<number>(900);
   const [fiyatBebek, setFiyatBebek] = useState<number>(550);
+  const [maliyetCocuk, setMaliyetCocuk] = useState<number | "">("");
+  const [maliyetBebek, setMaliyetBebek] = useState<number>(220);
   const [ornekHocaPrimi, setOrnekHocaPrimi] = useState<number>(50);
   const [ornekUcretsizSayisi, setOrnekUcretsizSayisi] = useState<number>(0);
 
@@ -368,8 +373,10 @@ export default function TurHesaplayici({
     setFiyat2Li(1450);
     setFiyat3Lu(1350);
     setFiyat4Lu(1300);
-    setFiyatCocuk(950);
+    setFiyatCocuk(900);
     setFiyatBebek(550);
+    setMaliyetCocuk("");
+    setMaliyetBebek(220);
     setEkstraGiderler(sabitSablonuYukle());
     setEkFiyatlarAcik(false);
   };
@@ -393,6 +400,8 @@ export default function TurHesaplayici({
     setFiyat4Lu(tur.fiyat4Lu);
     setFiyatCocuk(tur.fiyatCocuk ?? Math.round(tur.fiyat4Lu * 0.75));
     setFiyatBebek(tur.fiyatBebek ?? Math.round(tur.fiyat4Lu * 0.45));
+    setMaliyetCocuk(tur.maliyetCocuk ?? "");
+    setMaliyetBebek(tur.maliyetBebek ?? 220);
     setEkstraGiderler(
       tur.kilitliEkstraGiderler && tur.kilitliEkstraGiderler.length > 0
         ? tur.kilitliEkstraGiderler
@@ -430,6 +439,8 @@ export default function TurHesaplayici({
       fiyat4Lu: Number(fiyat4Lu),
       fiyatCocuk: Number(fiyatCocuk),
       fiyatBebek: Number(fiyatBebek),
+      maliyetCocuk: maliyetCocuk === "" ? Number(ucakBiletiUsd) + 120 : Number(maliyetCocuk),
+      maliyetBebek: Number(maliyetBebek),
       kilitliEkstraGiderler: hesaplanmisGiderler,
     };
 
@@ -838,22 +849,20 @@ export default function TurHesaplayici({
                     <label className="block text-[11px] sm:text-xs font-bold text-stone-700 mb-1">
                       Gidiş Tarihi
                     </label>
-                    <input
-                      type="date"
+                    <OzelTarihSecici
                       value={baslangicTarihi}
-                      onChange={(e) => setBaslangicTarihi(e.target.value)}
-                      className="w-full h-10 border border-stone-300 rounded-xl px-2.5 text-xs sm:text-sm font-medium bg-white focus:outline-none focus:border-[var(--ns-accent,#DFB468)] focus:ring-2 focus:ring-[var(--ns-accent,#DFB468)]/20 transition"
+                      onChange={(val) => setBaslangicTarihi(val)}
+                      className="h-10"
                     />
                   </div>
                   <div className="md:col-span-3">
                     <label className="block text-[11px] sm:text-xs font-bold text-stone-700 mb-1">
                       Dönüş Tarihi
                     </label>
-                    <input
-                      type="date"
+                    <OzelTarihSecici
                       value={donusTarihi}
-                      onChange={(e) => setDonusTarihi(e.target.value)}
-                      className="w-full h-10 border border-stone-300 rounded-xl px-2.5 text-xs sm:text-sm font-medium bg-white focus:outline-none focus:border-[var(--ns-accent,#DFB468)] focus:ring-2 focus:ring-[var(--ns-accent,#DFB468)]/20 transition"
+                      onChange={(val) => setDonusTarihi(val)}
+                      className="h-10"
                     />
                   </div>
                   <div className="col-span-2 md:col-span-6 grid grid-cols-3 gap-2">
@@ -1326,32 +1335,92 @@ export default function TurHesaplayici({
                 {ekFiyatlarAcik ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
               </button>
 
-              {ekFiyatlarAcik && (
-                <div className="mt-3 grid grid-cols-1 sm:grid-cols-2 gap-4 p-4 rounded-xl bg-white border border-stone-200">
-                  <div>
-                    <label className="block text-xs font-semibold text-stone-700 mb-1.5">Çocuk Fiyatı (2-11 Yaş) ($)</label>
-                    <input
-                      type="number"
-                      min={0}
-                      placeholder="0"
-                      value={fiyatCocuk || ""}
-                      onChange={(e) => setFiyatCocuk(e.target.value === "" ? 0 : Number(e.target.value))}
-                      className="w-full h-10 border border-stone-300 rounded-xl px-3 bg-white text-sm font-bold focus:outline-none focus:border-[var(--ns-accent,#DFB468)] focus:ring-2 focus:ring-[var(--ns-accent,#DFB468)]/25 transition"
-                    />
+              {ekFiyatlarAcik && (() => {
+                const aktifCocukMaliyet =
+                  maliyetCocuk === "" ? Number(ucakBiletiUsd) + 120 : Number(maliyetCocuk);
+                const cocukKar = Number(fiyatCocuk) - aktifCocukMaliyet;
+                const bebekKar = Number(fiyatBebek) - Number(maliyetBebek);
+
+                return (
+                  <div className="mt-3 grid grid-cols-1 sm:grid-cols-2 gap-4 p-4 rounded-xl bg-white border border-stone-200">
+                    <div className="space-y-2.5">
+                      <div className="flex items-center justify-between text-xs font-bold text-stone-800">
+                        <span>Çocuk (2-11 Yaş)</span>
+                        <span className={cocukKar >= 0 ? "text-emerald-700" : "text-red-600"}>
+                          Net Kâr: {cocukKar >= 0 ? "+" : ""}{cocukKar}$
+                        </span>
+                      </div>
+                      <div className="grid grid-cols-2 gap-2">
+                        <div>
+                          <label className="block text-[11px] font-semibold text-stone-500 mb-1">
+                            Satış Fiyatı ($)
+                          </label>
+                          <input
+                            type="number"
+                            min={0}
+                            placeholder="900"
+                            value={fiyatCocuk || ""}
+                            onChange={(e) => setFiyatCocuk(e.target.value === "" ? 0 : Number(e.target.value))}
+                            className="w-full h-10 border border-stone-300 rounded-xl px-3 bg-white text-sm font-bold"
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-[11px] font-semibold text-stone-500 mb-1">
+                            Maliyet (Uçak+120$)
+                          </label>
+                          <input
+                            type="number"
+                            min={0}
+                            placeholder={String(Number(ucakBiletiUsd) + 120)}
+                            value={maliyetCocuk}
+                            onChange={(e) =>
+                              setMaliyetCocuk(e.target.value === "" ? "" : Number(e.target.value))
+                            }
+                            className="w-full h-10 border border-stone-300 rounded-xl px-3 bg-white text-sm font-bold"
+                          />
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="space-y-2.5">
+                      <div className="flex items-center justify-between text-xs font-bold text-stone-800">
+                        <span>Bebek (0-2 Yaş)</span>
+                        <span className={bebekKar >= 0 ? "text-emerald-700" : "text-red-600"}>
+                          Net Kâr: {bebekKar >= 0 ? "+" : ""}{bebekKar}$
+                        </span>
+                      </div>
+                      <div className="grid grid-cols-2 gap-2">
+                        <div>
+                          <label className="block text-[11px] font-semibold text-stone-500 mb-1">
+                            Satış Fiyatı ($)
+                          </label>
+                          <input
+                            type="number"
+                            min={0}
+                            placeholder="550"
+                            value={fiyatBebek || ""}
+                            onChange={(e) => setFiyatBebek(e.target.value === "" ? 0 : Number(e.target.value))}
+                            className="w-full h-10 border border-stone-300 rounded-xl px-3 bg-white text-sm font-bold"
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-[11px] font-semibold text-stone-500 mb-1">
+                            Maliyet (100$+120$)
+                          </label>
+                          <input
+                            type="number"
+                            min={0}
+                            placeholder="220"
+                            value={maliyetBebek || ""}
+                            onChange={(e) => setMaliyetBebek(e.target.value === "" ? 0 : Number(e.target.value))}
+                            className="w-full h-10 border border-stone-300 rounded-xl px-3 bg-white text-sm font-bold"
+                          />
+                        </div>
+                      </div>
+                    </div>
                   </div>
-                  <div>
-                    <label className="block text-xs font-semibold text-stone-700 mb-1.5">Bebek Fiyatı (0-2 Yaş) ($)</label>
-                    <input
-                      type="number"
-                      min={0}
-                      placeholder="0"
-                      value={fiyatBebek || ""}
-                      onChange={(e) => setFiyatBebek(e.target.value === "" ? 0 : Number(e.target.value))}
-                      className="w-full h-10 border border-stone-300 rounded-xl px-3 bg-white text-sm font-bold focus:outline-none focus:border-[var(--ns-accent,#DFB468)] focus:ring-2 focus:ring-[var(--ns-accent,#DFB468)]/25 transition"
-                    />
-                  </div>
-                </div>
-              )}
+                );
+              })()}
             </div>
           </div>
 

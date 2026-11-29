@@ -505,7 +505,7 @@ export default function ListeYazdirmaAraci({
             letter-spacing: 2px; padding: 0; margin: 2px 0 10px 0;
           }
           .table-wrap {
-            width: 100%; border: 1px solid #9E9891; border-radius: 10px; overflow: hidden;
+            width: 100%; border: none; border-radius: 0; overflow: visible;
           }
           table { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 11.5px; }
           thead { display: table-header-group; }
@@ -514,13 +514,25 @@ export default function ListeYazdirmaAraci({
             background-color: #141416; color: #DFB468; text-align: left;
             padding: 8px 10px; font-size: 11px; font-weight: 800;
             letter-spacing: 0.4px; border-right: 1px solid #3A3A40;
+            border-top: 1px solid #141416;
           }
-          th:last-child { border-right: none; }
+          th:first-child { border-left: 1px solid #141416; border-top-left-radius: 10px; }
+          th:last-child { border-right: 1px solid #141416; border-top-right-radius: 10px; }
           td {
             padding: 7px 10px; border-bottom: 1px solid #BDB7B0; border-right: 1px solid #BDB7B0;
           }
-          td:last-child { border-right: none; }
-          tbody tr:last-child td { border-bottom: none; }
+          td:first-child { border-left: 1px solid #9E9891; }
+          td:last-child { border-right: 1px solid #9E9891; }
+          tfoot { display: table-footer-group; }
+          tfoot td {
+            height: 8px; padding: 0; background-color: #FFFFFF;
+            border-top: none;
+            border-left: 1px solid #9E9891;
+            border-right: 1px solid #9E9891;
+            border-bottom: 1px solid #9E9891;
+            border-bottom-left-radius: 10px;
+            border-bottom-right-radius: 10px;
+          }
           tbody tr:nth-child(even) td { background-color: #FAFAF9; }
           .footer { margin-top: 14px; font-size: 11px; color: #555; display: flex; justify-content: space-between; }
         </style>
@@ -547,6 +559,9 @@ export default function ListeYazdirmaAraci({
                 `<tr><td colspan="${baslikSatirlari.length}" style="text-align:center; padding:20px;">Bu seçimde kayıtlı yolcu bulunmuyor.</td></tr>`
               }
             </tbody>
+            <tfoot>
+              <tr><td colspan="${baslikSatirlari.length}"></td></tr>
+            </tfoot>
           </table>
         </div>
         <div class="footer">
@@ -642,12 +657,12 @@ export default function ListeYazdirmaAraci({
             color: #78716C !important;
           }
           #ns-print-root .table-wrap {
-            border-color: #9E9891 !important;
+            border: none !important;
           }
           #ns-print-root table {
             background: #ffffff !important;
-            color: #141416 !important;
-          }
+            color:  #141416 !important;
+          } 
           #ns-print-root thead,
           #ns-print-root thead th {
             background-color: #141416 !important;
@@ -664,6 +679,13 @@ export default function ListeYazdirmaAraci({
           }
           #ns-print-root td {
             border-color: #BDB7B0 !important;
+          }
+          #ns-print-root tfoot td {
+            background-color: #ffffff !important;
+            border-top: none !important;
+            border-left-color: #9E9891 !important;
+            border-right-color: #9E9891 !important;
+            border-bottom-color: #9E9891 !important;
           }
         }
       `;

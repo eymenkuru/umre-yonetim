@@ -63,7 +63,7 @@ import Logo from "./components/Logo";
 const SUPABASE_URL = "https://qujpptzycjoiesrmuhmw.supabase.co";
 const SUPABASE_KEY = "sb_publishable_vHKonYCTIWcLekgvLi-RaA_0QvVtmJw";
 
-const MEVCUT_SURUM = "1.4.0";
+const MEVCUT_SURUM = "1.4.1";
 const SURUM_KONTROL_URL =
   "https://raw.githubusercontent.com/eymenkuru/umre-yonetim/main/public/version.json";
 
@@ -1075,17 +1075,77 @@ export default function UmreYonetimApp() {
         } else {
           aramaPenceresiniAc();
         }
-      } else if (e.altKey && e.key === "ArrowLeft") {
+        return;
+      }
+
+      if (e.altKey && e.key === "ArrowLeft") {
         e.preventDefault();
         geriGit();
-      } else if (e.key === "Escape") {
+        return;
+      }
+
+      if (e.key === "Escape") {
         setHizliAramaAcik(false);
         if (menuAcik) setMenuAcik(false);
+        return;
+      }
+
+      // Masaüstünde Sağ / Sol yön tuşlarıyla sekmeler arası geçiş
+      if (
+        (e.key === "ArrowRight" || e.key === "ArrowLeft") &&
+        !e.ctrlKey &&
+        !e.metaKey &&
+        !e.altKey &&
+        !e.shiftKey
+      ) {
+        if (
+          hizliAramaAcik ||
+          menuAcik ||
+          devirSihirbaziAcik ||
+          ekranKilitli ||
+          seciliTurDetayId !== null
+        ) {
+          return;
+        }
+
+        const aktifEl = document.activeElement as HTMLElement | null;
+        if (
+          aktifEl &&
+          (aktifEl.tagName === "INPUT" ||
+            aktifEl.tagName === "TEXTAREA" ||
+            aktifEl.tagName === "SELECT" ||
+            aktifEl.isContentEditable)
+        ) {
+          return;
+        }
+
+        const acikModal = document.querySelector(
+          "[data-ns-modal-backdrop='true'], .fixed.inset-0.z-50, .fixed.inset-0.z-\\[999\\], .fixed.inset-0.z-\\[9999\\]"
+        );
+        if (acikModal) return;
+
+        if (e.key === "ArrowRight" && suAnkiSekmeIndex < SEKME_SIRASI.length - 1) {
+          e.preventDefault();
+          sekmeyeGec(SEKME_SIRASI[suAnkiSekmeIndex + 1]);
+        } else if (e.key === "ArrowLeft" && suAnkiSekmeIndex > 0) {
+          e.preventDefault();
+          sekmeyeGec(SEKME_SIRASI[suAnkiSekmeIndex - 1]);
+        }
       }
     };
+
     window.addEventListener("keydown", tusDinle);
     return () => window.removeEventListener("keydown", tusDinle);
-  }, [menuAcik, hizliAramaAcik, aramaPenceresiniAc, geriGit]);
+  }, [
+    menuAcik,
+    hizliAramaAcik,
+    devirSihirbaziAcik,
+    ekranKilitli,
+    seciliTurDetayId,
+    suAnkiSekmeIndex,
+    aramaPenceresiniAc,
+    geriGit,
+  ]);
 
   const surumKontrolEt = useCallback(async (manuelMi = false) => {
     if (manuelMi) setSurumKontrolEdiliyor(true);
@@ -1413,8 +1473,12 @@ export default function UmreYonetimApp() {
 
   const handleTouchStart = (e: React.TouchEvent) => {
     const hedef = e.target as HTMLElement;
+    const yatayKutu = hedef.closest(".overflow-x-auto") as HTMLElement | null;
+    const yatayKutuKayiyorMu =
+      yatayKutu && yatayKutu.scrollWidth > yatayKutu.clientWidth + 4;
+
     if (
-      hedef.closest(".overflow-x-auto") ||
+      yatayKutuKayiyorMu ||
       hedef.closest("input") ||
       hedef.closest("select") ||
       hedef.closest("textarea") ||
@@ -1427,6 +1491,18 @@ export default function UmreYonetimApp() {
     touchStartYRef.current = e.touches[0].clientY;
     yatayKaydirmaKilitRef.current = null;
     pagerDeltaXRef.current = 0;
+  };
+
+  const handleTouchCancel = () => {
+    if (rafIdRef.current !== null) {
+      cancelAnimationFrame(rafIdRef.current);
+      rafIdRef.current = null;
+    }
+    pagerPozisyonuUygula(0, true);
+    pagerDeltaXRef.current = 0;
+    touchStartXRef.current = null;
+    touchStartYRef.current = null;
+    yatayKaydirmaKilitRef.current = null;
   };
 
   const handleTouchMove = (e: React.TouchEvent) => {
@@ -2424,8 +2500,9 @@ export default function UmreYonetimApp() {
       onTouchStart={handleTouchStart}
       onTouchMove={handleTouchMove}
       onTouchEnd={handleTouchEnd}
+      onTouchCancel={handleTouchCancel}
       style={{ paddingTop: "env(safe-area-inset-top)" }}
-      className={`ns-root-bg h-[100dvh] overflow-hidden relative flex flex-col pt-3 md:pt-0 ${
+      className={`ns-root-bg h-[100dvh] overflow-hidden relative flex flex-col pt-3 md:pt-0 touch-pan-y ${
         animasyonAktif ? "transition-colors duration-300" : ""
       } ${koyuTema ? "ns-dark text-stone-100" : "text-stone-900"} ${
         !animasyonAktif ? "ns-no-anim" : ""
@@ -2547,10 +2624,10 @@ export default function UmreYonetimApp() {
                               setHizliAramaAcik(false);
                               setHizliAramaSorgu("");
                             }}
-                            className={`w-full flex items-center justify-between gap-3 p-2.5 rounded-xl text-left transition ${
+                            className={`w-full flex items-center justify-between gap-3 p-2.5 rounded-xl text-left ${
                               secili
                                 ? "bg-[#141416] text-white shadow-xs"
-                                : "hover:bg-stone-100 text-stone-800"
+                                : "text-stone-800"
                             }`}
                           >
                             <div className="min-w-0 flex-1">
@@ -2993,6 +3070,7 @@ export default function UmreYonetimApp() {
           {/* MASAÜSTÜ: BEYAZ KUTUNUN KONUMUNU HİÇ BOZMADAN HEMEN SOL DIŞINDA MİNİMAL GERİ OK UCU */}
           <button
             type="button"
+            data-ns-geri-buton="true"
             onClick={geriGit}
             disabled={gecmisIndeks <= 0}
             title="Geri Git (Alt + Sol Ok)"
@@ -3129,6 +3207,7 @@ export default function UmreYonetimApp() {
               <div className="relative px-4 mt-1.5 flex items-center justify-center transform translate-y-2">
                 <button
                   type="button"
+                  data-ns-geri-buton="true"
                   onClick={geriGit}
                   disabled={gecmisIndeks <= 0}
                   title="Geri Git"

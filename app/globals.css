@@ -647,3 +647,14 @@ html.ns-font-rahat:not(.ns-dark) .text-stone-400 { color: #57534e !important; }
 html.ns-font-rahat:not(.ns-dark) .text-stone-500 { color: #44403c !important; }
 html.ns-font-rahat.ns-dark .text-stone-400 { color: #d6d3d1 !important; }
 html.ns-font-rahat.ns-dark .text-stone-500 { color: #e7e5e4 !important; }
+
+/* Tüm input, textarea ve select alanlarında parlamasız, sade tema rengi çerçeve */
+input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]):focus,
+textarea:focus,
+select:focus {
+  outline: none !important;
+  --tw-ring-offset-shadow: 0 0 #0000 !important;
+  --tw-ring-shadow: 0 0 #0000 !important;
+  box-shadow: none !important;
+  border-color: var(--ns-accent, #DFB468) !important;
+}
