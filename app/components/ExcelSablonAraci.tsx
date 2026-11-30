@@ -1,6 +1,5 @@
 "use client";
 
-
 import React, { useState, useEffect } from "react";
 import { createPortal } from "react-dom";
 import ExcelJS from "exceljs";
@@ -15,6 +14,7 @@ import {
   Plus,
 } from "lucide-react";
 import { TurPaketi, Umreci } from "./TurHesaplayici";
+import { dosyaIndir } from "../lib/dosyaIndir";
 
 type AlanAnahtari =
   | ""
@@ -39,7 +39,7 @@ type AlanAnahtari =
   | "pnrKodu"
   | "turAdi";
 
-interface ExcelSablonu {
+export interface ExcelSablonu {
   id: string;
   ad: string;
   dosyaAdi: string;
@@ -48,6 +48,7 @@ interface ExcelSablonu {
   sutunlar: { harf: string; baslik: string; alan: AlanAnahtari }[];
   cocukRenk: string;
   bebekRenk: string;
+  ingilizceKarakter?: boolean;
 }
 
 const ALAN_SECENEKLERI: { value: AlanAnahtari; label: string }[] = [
@@ -165,25 +166,51 @@ interface Props {
   yolcular: Umreci[];
   turlar: TurPaketi[];
   aktifTurAdi: string;
+  seciliSablon?: ExcelSablonu | null;
+  onSablonSec?: (sablon: ExcelSablonu | null) => void;
+  onTetikHazir?: (fn: (ozelAd?: string) => void) => void;
+  onSablonlarYuklendi?: (liste: ExcelSablonu[]) => void;
+  acikDisaridan?: boolean;
+  onKapat?: () => void;
+  butonGizle?: boolean;
 }
 
-export default function ExcelSablonAraci({ yolcular, turlar, aktifTurAdi }: Props) {
-  const [acik, setAcik] = useState(false);
+export default function ExcelSablonAraci({
+  yolcular,
+  turlar,
+  aktifTurAdi,
+  seciliSablon,
+  onSablonSec,
+  onTetikHazir,
+  onSablonlarYuklendi,
+  acikDisaridan = false,
+  onKapat,
+  butonGizle = false,
+}: Props) {
+  const [icAcik, setIcAcik] = useState(false);
   const [sablonlar, setSablonlar] = useState<ExcelSablonu[]>([]);
   const [duzenlenen, setDuzenlenen] = useState<ExcelSablonu | null>(null);
   const [renkAyarAcik, setRenkAyarAcik] = useState(false);
   const [bildirim, setBildirim] = useState("");
 
+  const acik = acikDisaridan || icAcik;
+  const setAcik = (val: boolean) => {
+    setIcAcik(val);
+    if (!val && onKapat) onKapat();
+  };
+
   useEffect(() => {
     try {
       const kayitli = localStorage.getItem(STORAGE_KEY);
       if (kayitli) {
+        const parsed: ExcelSablonu[] = JSON.parse(kayitli);
         // Browser storage is read after hydration to avoid server/client mismatches.
         // eslint-disable-next-line react-hooks/set-state-in-effect
-        setSablonlar(JSON.parse(kayitli));
+        setSablonlar(parsed);
+        onSablonlarYuklendi?.(parsed);
       }
     } catch {}
-  }, []);
+  }, [onSablonlarYuklendi, acik]);
 
   useEffect(() => {
     if (!acik) return;
@@ -216,6 +243,7 @@ export default function ExcelSablonAraci({ yolcular, turlar, aktifTurAdi }: Prop
 
   const kaydetVeGuncelle = (yeniListe: ExcelSablonu[]) => {
     setSablonlar(yeniListe);
+    onSablonlarYuklendi?.(yeniListe);
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(yeniListe));
     } catch {
@@ -287,6 +315,7 @@ export default function ExcelSablonAraci({ yolcular, turlar, aktifTurAdi }: Prop
         sutunlar,
         cocukRenk: "",
         bebekRenk: "",
+        ingilizceKarakter: true,
       });
     } catch {
       bildirimGoster("Dosya okunamadı. Geçerli bir Excel dosyası seçin.");
@@ -301,17 +330,23 @@ export default function ExcelSablonAraci({ yolcular, turlar, aktifTurAdi }: Prop
       ? sablonlar.map((s) => (s.id === duzenlenen.id ? duzenlenen : s))
       : [duzenlenen, ...sablonlar];
     kaydetVeGuncelle(guncel);
+    if (seciliSablon?.id === duzenlenen.id) {
+      onSablonSec?.(duzenlenen);
+    }
     setDuzenlenen(null);
     bildirimGoster(`"${duzenlenen.ad}" kaydedildi.`);
   };
 
   const sablonSil = (id: string) => {
-    kaydetVeGuncelle(sablonlar.filter((s) => s.id !== id));
+    const guncel = sablonlar.filter((s) => s.id !== id);
+    kaydetVeGuncelle(guncel);
+    if (seciliSablon?.id === id) {
+      onSablonSec?.(null);
+    }
   };
 
-  const sablonlaIndir = async (sablon: ExcelSablonu) => {
+  const sablonlaIndir = async (sablon: ExcelSablonu, ozelAd?: string) => {
     try {
-      // Şablondan sayfa adı ve mevcut sütun genişliklerini oku
       const kaynakWb = new ExcelJS.Workbook();
       const bytes = base64ToUint8Array(sablon.base64);
       await kaynakWb.xlsx.load(bytes.buffer as ArrayBuffer);
@@ -322,7 +357,6 @@ export default function ExcelSablonAraci({ yolcular, turlar, aktifTurAdi }: Prop
       const sayfaAdi = (kaynakWs?.name || "NAME LIST").slice(0, 31);
       const baslikSatirNo = Math.max(1, sablon.baslangicSatiri - 1);
 
-      // Sıfırdan temiz çalışma kitabı oluştur (Excel onarım uyarısını %100 önler)
       const yeniWb = new ExcelJS.Workbook();
       const ws = yeniWb.addWorksheet(sayfaAdi);
 
@@ -338,7 +372,6 @@ export default function ExcelSablonAraci({ yolcular, turlar, aktifTurAdi }: Prop
         return Math.max(sablonW, (s.baslik || "").length + 4, 12);
       });
 
-      // Başlık satırını yaz
       const baslikRow = ws.getRow(baslikSatirNo);
       baslikRow.height = 22;
       sablon.sutunlar.forEach((s, colIdx) => {
@@ -359,7 +392,6 @@ export default function ExcelSablonAraci({ yolcular, turlar, aktifTurAdi }: Prop
         cell.border = inceKenarlik;
       });
 
-      // Yolcu satırlarını birebir aynı font, ortalama, kenarlık ve renklerle yaz
       yolcular.forEach((u, idx) => {
         const targetRow = ws.getRow(sablon.baslangicSatiri + idx);
         targetRow.height = 19;
@@ -381,9 +413,13 @@ export default function ExcelSablonAraci({ yolcular, turlar, aktifTurAdi }: Prop
 
         const satirRengi =
           u.yolcuTipi === "Bebek"
-            ? (sablon.bebekRenk ? `FF${sablon.bebekRenk.replace("#", "").toUpperCase()}` : "FF339966")
+            ? sablon.bebekRenk
+              ? `FF${sablon.bebekRenk.replace("#", "").toUpperCase()}`
+              : "FF339966"
             : u.yolcuTipi === "Çocuk"
-            ? (sablon.cocukRenk ? `FF${sablon.cocukRenk.replace("#", "").toUpperCase()}` : "FFFFFF00")
+            ? sablon.cocukRenk
+              ? `FF${sablon.cocukRenk.replace("#", "").toUpperCase()}`
+              : "FFFFFF00"
             : "FF99CCFF";
 
         sablon.sutunlar.forEach((sutun, colIdx) => {
@@ -424,7 +460,9 @@ export default function ExcelSablonAraci({ yolcular, turlar, aktifTurAdi }: Prop
           }
 
           cell.value =
-            typeof deger === "string" ? ingilizceKaraktereCevir(deger) : deger;
+            typeof deger === "string" && sablon.ingilizceKarakter !== false
+              ? ingilizceKaraktereCevir(deger)
+              : deger;
           cell.font = {
             name: "Times New Roman",
             size: 10,
@@ -445,21 +483,26 @@ export default function ExcelSablonAraci({ yolcular, turlar, aktifTurAdi }: Prop
         });
       });
 
-      // Tüm sütun genişliklerini kesin olarak ayarla
       maxGenislikler.forEach((w, colIdx) => {
         ws.getColumn(colIdx + 1).width = Math.min(42, Math.ceil(w));
       });
 
+      const temizOzelAd = (ozelAd || "")
+        .replace(/\.xlsx$/i, "")
+        .trim()
+        .replace(/[^a-zA-Z0-9ğüşıöçĞÜŞİÖÇ\s-]/g, "")
+        .replace(/\s+/g, " ");
+      const varsayilanAd = `${sablon.ad} ${aktifTurAdi}`
+        .replace(/[^a-zA-Z0-9ğüşıöçĞÜŞİÖÇ\s-]/g, "")
+        .replace(/\s+/g, " ")
+        .trim()
+        .toLocaleUpperCase("tr-TR");
+      const dosyaAdi = `${temizOzelAd || varsayilanAd}.xlsx`;
       const outBuffer = await yeniWb.xlsx.writeBuffer();
       const blob = new Blob([outBuffer], {
         type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
       });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = `${sablon.ad}_${aktifTurAdi.replace(/\s+/g, "_")}.xlsx`;
-      a.click();
-      URL.revokeObjectURL(url);
+      await dosyaIndir(blob, dosyaAdi);
 
       bildirimGoster(`"${sablon.ad}" indirildi.`);
     } catch {
@@ -467,19 +510,29 @@ export default function ExcelSablonAraci({ yolcular, turlar, aktifTurAdi }: Prop
     }
   };
 
+  useEffect(() => {
+    if (onTetikHazir && seciliSablon) {
+      onTetikHazir((ozelAd?: string) => {
+        void sablonlaIndir(seciliSablon, ozelAd);
+      });
+    }
+  });
+
   return (
     <>
-      <button
-        type="button"
-        onClick={() => setAcik(true)}
-        className="touch-manipulation inline-flex items-center justify-center gap-1 bg-stone-100 hover:bg-stone-200 text-stone-700 px-2.5 py-2.5 rounded-xl text-xs font-semibold transition"
-        title="Havayolu / Özel Excel Şablonları"
-      >
-        <FileSpreadsheet className="w-3.5 h-3.5 text-[var(--ns-accent-text,#9E7538)] shrink-0" />
-        <span className="truncate">
-          Şablon{sablonlar.length > 0 ? ` (${sablonlar.length})` : ""}
-        </span>
-      </button>
+      {!butonGizle && (
+        <button
+          type="button"
+          onClick={() => setAcik(true)}
+          className="touch-manipulation inline-flex items-center justify-center gap-1 bg-stone-100 hover:bg-stone-200 text-stone-700 px-2.5 py-2.5 rounded-xl text-xs font-semibold transition"
+          title="Havayolu / Özel Excel Şablonları"
+        >
+          <FileSpreadsheet className="w-3.5 h-3.5 text-[var(--ns-accent-text,#9E7538)] shrink-0" />
+          <span className="truncate">
+            Şablon{sablonlar.length > 0 ? ` (${sablonlar.length})` : ""}
+          </span>
+        </button>
+      )}
 
       {acik &&
         typeof document !== "undefined" &&
@@ -493,15 +546,23 @@ export default function ExcelSablonAraci({ yolcular, turlar, aktifTurAdi }: Prop
           >
             <div
               onClick={(e) => e.stopPropagation()}
-              className="w-full max-w-lg bg-white rounded-2xl border border-stone-200 shadow-2xl overflow-hidden flex flex-col max-h-[85vh]"
+              className="w-full max-w-xl bg-white rounded-3xl border border-stone-200 shadow-2xl overflow-hidden flex flex-col max-h-[85vh]"
             >
-              {/* Üst Başlık */}
-              <div className="px-5 py-3.5 border-b border-stone-100 flex items-center justify-between gap-2">
-                <div className="flex items-center gap-2 min-w-0">
-                  <FileSpreadsheet className="w-4 h-4 text-[var(--ns-accent-text,#9E7538)] shrink-0" />
-                  <h3 className="text-sm font-bold text-stone-800 truncate">
-                    {duzenlenen ? "Şablon Sütunlarını Ayarla" : "Özel Excel Şablonları"}
-                  </h3>
+              <div className="px-5 py-4 bg-[#141416] text-white flex items-center justify-between gap-3">
+                <div className="flex items-center gap-3 min-w-0">
+                  <div className="w-9 h-9 rounded-xl bg-white/10 border border-white/10 flex items-center justify-center shrink-0">
+                    <FileSpreadsheet className="w-4 h-4 text-[var(--ns-accent,#DFB468)]" />
+                  </div>
+                  <div className="min-w-0">
+                    <h3 className="text-sm font-bold text-white truncate">
+                      {duzenlenen ? "Şablon Sütunlarını Ayarla" : "Excel Şablon Yönetimi"}
+                    </h3>
+                    <p className="text-[11px] text-stone-400 truncate">
+                      {duzenlenen
+                        ? duzenlenen.dosyaAdi
+                        : `${sablonlar.length} kayıtlı şablon • Havayolu ve özel listeler`}
+                    </p>
+                  </div>
                 </div>
                 <button
                   type="button"
@@ -509,13 +570,12 @@ export default function ExcelSablonAraci({ yolcular, turlar, aktifTurAdi }: Prop
                     setAcik(false);
                     setDuzenlenen(null);
                   }}
-                  className="p-1 rounded-lg text-stone-400 hover:text-stone-700"
+                  className="p-1.5 rounded-xl bg-white/10 hover:bg-white/20 text-stone-300 hover:text-white transition"
                 >
                   <X className="w-4 h-4" />
                 </button>
               </div>
 
-              {/* İçerik */}
               <div className="p-5 overflow-y-auto space-y-4">
                 {bildirim && (
                   <div className="p-2.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-700 text-xs font-semibold flex items-center gap-2">
@@ -594,6 +654,36 @@ export default function ExcelSablonAraci({ yolcular, turlar, aktifTurAdi }: Prop
                           </div>
                         ))}
                       </div>
+                    </div>
+
+                    <div className="p-3 rounded-xl bg-stone-50 border border-stone-200 flex items-center justify-between gap-2">
+                      <div className="min-w-0">
+                        <p className="text-xs font-bold text-stone-800">
+                          İngilizce Karakter Dönüşümü
+                        </p>
+                        <p className="text-[10px] text-stone-500">
+                          Açıkken Türkçe harfler İngilizceye çevrilir (Ş→S, İ→I)
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setDuzenlenen({
+                            ...duzenlenen,
+                            ingilizceKarakter:
+                              duzenlenen.ingilizceKarakter === false,
+                          })
+                        }
+                        className={`touch-manipulation px-3 py-1.5 rounded-lg text-[11px] font-bold shrink-0 transition ${
+                          duzenlenen.ingilizceKarakter !== false
+                            ? "bg-[#141416] text-[var(--ns-accent,#DFB468)]"
+                            : "bg-white text-stone-600 border border-stone-300"
+                        }`}
+                      >
+                        {duzenlenen.ingilizceKarakter !== false
+                          ? "Açık"
+                          : "Kapalı"}
+                      </button>
                     </div>
 
                     <div>
@@ -690,66 +780,113 @@ export default function ExcelSablonAraci({ yolcular, turlar, aktifTurAdi }: Prop
                     </div>
                   </div>
                 ) : (
-                  <div className="space-y-3">
+                  <div className="space-y-4">
                     {sablonlar.length === 0 ? (
-                      <div className="py-6 text-center text-xs text-stone-500 space-y-1">
-                        <p className="font-semibold text-stone-700">
+                      <div className="py-8 px-4 text-center rounded-2xl bg-stone-50 border border-dashed border-stone-300 space-y-2">
+                        <div className="w-10 h-10 mx-auto rounded-2xl bg-white border border-stone-200 flex items-center justify-center shadow-2xs">
+                          <FileSpreadsheet className="w-5 h-5 text-[var(--ns-accent-text,#9E7538)]" />
+                        </div>
+                        <p className="text-xs font-bold text-stone-800">
                           Henüz kayıtlı şablon yok
                         </p>
-                        <p>
-                          Havayolunun verdiği örnek Excel dosyasını yükleyin; font, renk ve
-                          sütun düzeni korunarak yolcular otomatik doldurulur.
+                        <p className="text-[11px] text-stone-500 max-w-xs mx-auto leading-relaxed">
+                          Havayolunun verdiği örnek Excel dosyasını yükleyin; sütun, font ve
+                          renk düzeni korunarak yolcular otomatik doldurulur.
                         </p>
                       </div>
                     ) : (
-                      <div className="space-y-2">
-                        {sablonlar.map((s) => (
-                          <div
-                            key={s.id}
-                            className="p-3 rounded-xl bg-stone-50 border border-stone-200 flex items-center justify-between gap-2"
-                          >
-                            <div className="min-w-0">
-                              <p className="text-xs font-bold text-stone-800 truncate">
-                                {s.ad}
-                              </p>
-                              <p className="text-[10px] text-stone-500 truncate">
-                                {s.dosyaAdi}
-                              </p>
+                      <div className="space-y-2.5">
+                        {sablonlar.map((s) => {
+                          const aktif = seciliSablon?.id === s.id;
+                          return (
+                            <div
+                              key={s.id}
+                              className={`p-3.5 rounded-2xl border transition flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
+                                aktif
+                                  ? "bg-[var(--ns-accent-soft,rgba(223,180,104,0.12))] border-[var(--ns-accent,#DFB468)] shadow-xs"
+                                  : "bg-stone-50/80 border-stone-200 hover:border-stone-300"
+                              }`}
+                            >
+                              <div className="flex items-center gap-3 min-w-0">
+                                <div
+                                  className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${
+                                    aktif
+                                      ? "bg-[#141416] text-[var(--ns-accent,#DFB468)]"
+                                      : "bg-white border border-stone-200 text-emerald-700"
+                                  }`}
+                                >
+                                  <FileSpreadsheet className="w-4 h-4" />
+                                </div>
+                                <div className="min-w-0">
+                                  <div className="flex items-center gap-1.5">
+                                    <p className="text-xs font-bold text-stone-800 truncate">
+                                      {s.ad}
+                                    </p>
+                                    {aktif && (
+                                      <span className="px-1.5 py-0.5 rounded-md bg-[#141416] text-[var(--ns-accent,#DFB468)] text-[9px] font-bold uppercase shrink-0">
+                                        Aktif
+                                      </span>
+                                    )}
+                                  </div>
+                                  <p className="text-[11px] text-stone-500 truncate mt-0.5">
+                                    {s.sutunlar.length} Sütun • Satır {s.baslangicSatiri} •{" "}
+                                    {s.ingilizceKarakter !== false ? "EN" : "TR"}
+                                  </p>
+                                </div>
+                              </div>
+
+                              <div className="flex items-center justify-end gap-1.5 shrink-0">
+                                {onSablonSec && (
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      onSablonSec(s);
+                                      setAcik(false);
+                                    }}
+                                    className="touch-manipulation inline-flex items-center gap-1 bg-[#141416] hover:bg-zinc-800 text-[var(--ns-accent,#DFB468)] px-3 py-1.5 rounded-xl text-xs font-bold transition"
+                                  >
+                                    {aktif ? "Önizle" : "Seç"}
+                                  </button>
+                                )}
+                                <button
+                                  type="button"
+                                  onClick={() => sablonlaIndir(s)}
+                                  className="touch-manipulation inline-flex items-center gap-1 bg-emerald-700 hover:bg-emerald-800 text-white px-3 py-1.5 rounded-xl text-xs font-bold transition"
+                                >
+                                  <Download className="w-3.5 h-3.5" />
+                                  İndir
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => setDuzenlenen(s)}
+                                  title="Düzenle"
+                                  className="p-2 rounded-xl bg-white border border-stone-200 text-stone-600 hover:bg-stone-100 transition"
+                                >
+                                  <Settings2 className="w-3.5 h-3.5" />
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => sablonSil(s.id)}
+                                  title="Sil"
+                                  className="p-2 rounded-xl bg-white border border-stone-200 text-red-500 hover:bg-red-50 transition"
+                                >
+                                  <Trash2 className="w-3.5 h-3.5" />
+                                </button>
+                              </div>
                             </div>
-                            <div className="flex items-center gap-1.5 shrink-0">
-                              <button
-                                type="button"
-                                onClick={() => sablonlaIndir(s)}
-                                className="inline-flex items-center gap-1 bg-emerald-700 hover:bg-emerald-800 text-white px-3 py-1.5 rounded-lg text-xs font-bold transition"
-                              >
-                                <Download className="w-3.5 h-3.5" />
-                                İndir ({yolcular.length})
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => setDuzenlenen(s)}
-                                title="Düzenle"
-                                className="p-1.5 rounded-lg bg-white border border-stone-200 text-stone-600 hover:bg-stone-100"
-                              >
-                                <Settings2 className="w-3.5 h-3.5" />
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => sablonSil(s.id)}
-                                title="Sil"
-                                className="p-1.5 rounded-lg bg-white border border-stone-200 text-red-500 hover:bg-red-50"
-                              >
-                                <Trash2 className="w-3.5 h-3.5" />
-                              </button>
-                            </div>
-                          </div>
-                        ))}
+                          );
+                        })}
                       </div>
                     )}
 
-                    <label className="touch-manipulation cursor-pointer w-full flex items-center justify-center gap-1.5 bg-[#141416] hover:bg-zinc-800 text-[var(--ns-accent,#DFB468)] py-2.5 px-4 rounded-xl text-xs font-bold transition">
-                      <Plus className="w-4 h-4" />
-                      <span>Yeni Excel Şablonu Yükle (.xlsx, .xls, .csv)</span>
+                    <label className="touch-manipulation cursor-pointer w-full flex flex-col items-center justify-center gap-1.5 bg-stone-50 hover:bg-[#141416] text-stone-700 hover:text-[var(--ns-accent,#DFB468)] border-2 border-dashed border-stone-300 hover:border-[#141416] py-4 px-4 rounded-2xl text-xs font-bold transition group">
+                      <div className="flex items-center gap-1.5">
+                        <Plus className="w-4 h-4" />
+                        <span>Yeni Excel Şablonu Yükle</span>
+                      </div>
+                      <span className="text-[10px] font-medium text-stone-400 group-hover:text-stone-300">
+                        .xlsx, .xls, .csv veya .ods formatları desteklenir
+                      </span>
                       <input
                         type="file"
                         accept=".xlsx,.xls,.xlsm,.xlsb,.csv,.ods"

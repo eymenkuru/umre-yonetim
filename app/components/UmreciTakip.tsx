@@ -83,6 +83,23 @@ export default function UmreciTakip({
     "manuel-ekle" | "pasaport-tara" | "excel-aktar"
   >("manuel-ekle");
 
+  useEffect(() => {
+    const uygula = (hedef?: string) => {
+      if (
+        hedef === "manuel-ekle" ||
+        hedef === "pasaport-tara" ||
+        hedef === "excel-aktar"
+      ) {
+        setKayitYontemi(hedef);
+        (window as unknown as { __nsBekleyenAltSekme?: string }).__nsBekleyenAltSekme = undefined;
+      }
+    };
+    uygula((window as unknown as { __nsBekleyenAltSekme?: string }).__nsBekleyenAltSekme);
+    const dinle = (e: Event) => uygula((e as CustomEvent<string>).detail);
+    window.addEventListener("ns:alt-sekme-git", dinle);
+    return () => window.removeEventListener("ns:alt-sekme-git", dinle);
+  }, []);
+
   // Excel'den Toplu Aktarım State'leri
   const [excelDosyaAdi, setExcelDosyaAdi] = useState<string>("");
   const [excelHedefTurId, setExcelHedefTurId] = useState<number>(turlar[0]?.id ?? 1);
@@ -1225,6 +1242,15 @@ export default function UmreciTakip({
     return gruplar;
   })();
 
+  const kisaTarihGoster = (iso?: string) => {
+    if (!iso) return "";
+    const m = iso.match(/^(\d{4})-(\d{2})-(\d{2})/);
+    return m ? `${m[3]}.${m[2]}.${m[1]}` : iso;
+  };
+
+  const kisaCinsiyet = (c?: string) =>
+    c === "Erkek" || c === "Bay" ? "Bay" : c === "Kadın" || c === "Bayan" ? "Bayan" : "";
+
   const renderYolcuKarti = (u: Umreci, siraNo: number) => {
     const kalan = Math.max(0, u.toplamTutar - u.odenenTutar);
     const odemeYuzdesi =
@@ -1234,7 +1260,7 @@ export default function UmreciTakip({
     const aktifTaksitSayisi = (u.taksitPlani || []).filter((t) => !t.odendi).length;
 
     return (
-      <tr key={u.id} className="hover:bg-stone-50/80">
+      <tr key={u.id} data-ns-umreci={u.id} className="hover:bg-stone-50/80">
         <td className="p-3.5">
           <div className="font-bold text-stone-800 flex items-center gap-1.5 flex-wrap">
             <span className="text-[11px] font-bold text-stone-400 mr-0.5">
@@ -1261,23 +1287,49 @@ export default function UmreciTakip({
                 Çocuk
               </span>
             )}
+            {kisaCinsiyet(u.cinsiyet) && (
+              <span className="px-1.5 py-0.5 rounded bg-stone-100 text-stone-600 text-[10px] font-semibold">
+                {kisaCinsiyet(u.cinsiyet)}
+              </span>
+            )}
             {(u.indirimUsd || 0) > 0 && !u.ucretsizMi && (
               <span className="px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 text-[10px]">
                 -{u.indirimUsd}$
               </span>
             )}
           </div>
-          <div className="text-[11px] text-stone-500 flex flex-wrap items-center gap-2 mt-0.5">
-            <span className="flex items-center gap-1">
-              <Phone className="w-3 h-3" /> {u.telefon || "-"}
-            </span>
-            {u.tcNo && <span className="font-mono">• TC: {u.tcNo}</span>}
+          <div className="text-[11px] text-stone-500 flex flex-wrap items-center gap-x-2.5 gap-y-0.5 mt-1">
+            {u.telefon && (
+              <span className="inline-flex items-center gap-1">
+                <Phone className="w-3 h-3 text-stone-400" /> {u.telefon}
+              </span>
+            )}
+            {u.tcNo && <span className="font-mono">T.C.: {u.tcNo}</span>}
             {u.referansHoca && (
               <span className="text-[var(--ns-accent-text,#9E7538)] font-semibold">
-                • Ref: {u.referansHoca}
+                Ref: {u.referansHoca}
               </span>
             )}
           </div>
+          {(u.dogumTarihi || u.pasaportVerilisTarihi || u.pasaportGecerlilikTarihi) && (
+            <div className="text-[10.5px] text-stone-500 flex flex-wrap items-center gap-x-2.5 gap-y-0.5 mt-1">
+              {u.dogumTarihi && (
+                <span>
+                  Doğum: <strong className="font-mono font-semibold text-stone-700">{kisaTarihGoster(u.dogumTarihi)}</strong>
+                </span>
+              )}
+              {u.pasaportVerilisTarihi && (
+                <span>
+                  Veriliş: <strong className="font-mono font-semibold text-stone-700">{kisaTarihGoster(u.pasaportVerilisTarihi)}</strong>
+                </span>
+              )}
+              {u.pasaportGecerlilikTarihi && (
+                <span>
+                  Bitiş: <strong className="font-mono font-semibold text-stone-700">{kisaTarihGoster(u.pasaportGecerlilikTarihi)}</strong>
+                </span>
+              )}
+            </div>
+          )}
         </td>
 
         <td className="p-3.5 whitespace-nowrap">
@@ -2323,6 +2375,61 @@ export default function UmreciTakip({
 
                             {/* MOBİL: KAYDIRMASIZ ŞIK KART GÖRÜNÜMÜ */}
                             <div className="lg:hidden p-2.5 space-y-2.5 bg-stone-50/40">
+                              {/* MOBİL & YARI EKRAN SIRALAMA BAŞLIĞI (MASAÜSTÜYLE AYNI) */}
+                              <div className="-mx-2.5 -mt-2.5 mb-2 px-3 py-2 bg-stone-50/60 border-b border-stone-200 text-stone-500 text-xs flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
+                                <OzelSecici
+                                  sadeceYazi={true}
+                                  secenekler={[
+                                    { value: "", label: "Ad Soyad" },
+                                    { value: "ad-asc", label: "Ad (A → Z)" },
+                                    { value: "ad-desc", label: "Ad (Z → A)" },
+                                    { value: "soyad-asc", label: "Soyad / Aile (A → Z)" },
+                                    { value: "soyad-desc", label: "Soyad / Aile (Z → A)" },
+                                    { value: "cinsiyet-asc", label: "Cinsiyet (Bayan → Bay)" },
+                                    { value: "cinsiyet-desc", label: "Cinsiyet (Bay → Bayan)" },
+                                    { value: "yas-asc", label: "Yaş Grubu (Bebek/Çocuk)" },
+                                    { value: "rol-asc", label: "Rol (Hoca / Referans)" },
+                                    { value: "referans-asc", label: "Referansa Göre (A → Z)" },
+                                  ]}
+                                  seciliDeger={adSiralamaDegeri}
+                                  onDegistir={(val) => adSiralamaSecildi(val)}
+                                />
+
+                                <div className="flex flex-wrap items-center gap-1">
+                                  {(
+                                    [
+                                      { id: "odaTipi", etiket: "Oda" },
+                                      { id: "pasaport", etiket: "Pasaport" },
+                                      { id: "vize", etiket: "Vize" },
+                                      { id: "canta", etiket: "Çanta" },
+                                      { id: "odeme", etiket: "Ödeme" },
+                                    ] as const
+                                  ).map((sutun) => {
+                                    const aktif = siralama.alan === sutun.id;
+                                    return (
+                                      <button
+                                        key={sutun.id}
+                                        type="button"
+                                        onClick={() => siralamaDegistir(sutun.id)}
+                                        className={`touch-manipulation inline-flex items-center gap-1 px-1.5 py-1 rounded-lg font-semibold transition select-none cursor-pointer ${
+                                          aktif
+                                            ? "bg-stone-200/80 text-[var(--ns-accent-text,#9E7538)] font-bold"
+                                            : "hover:bg-stone-200/60 hover:text-stone-800"
+                                        }`}
+                                      >
+                                        <span>{sutun.etiket}</span>
+                                        {aktif &&
+                                          (siralama.yon === "asc" ? (
+                                            <ChevronUp className="w-3.5 h-3.5" />
+                                          ) : (
+                                            <ChevronDown className="w-3.5 h-3.5" />
+                                          ))}
+                                      </button>
+                                    );
+                                  })}
+                                </div>
+                              </div>
+
                               {grup.yolcular.map((u, idx) => {
                                 const kalan = Math.max(0, u.toplamTutar - u.odenenTutar);
                                 const odemeYuzdesi =
@@ -2336,6 +2443,7 @@ export default function UmreciTakip({
                                 return (
                                   <div
                                     key={u.id}
+                                    data-ns-umreci={u.id}
                                     className="bg-white p-3.5 rounded-2xl border border-stone-200/90 shadow-2xs space-y-3"
                                   >
                                     {/* ÜST SATIR: İSİM, ODA & İŞLEMLER */}
@@ -2361,14 +2469,23 @@ export default function UmreciTakip({
                                               Referans
                                             </span>
                                           )}
+                                          {kisaCinsiyet(u.cinsiyet) && (
+                                            <span className="px-1.5 py-0.5 rounded bg-stone-100 text-stone-600 text-[10px] font-semibold">
+                                              {kisaCinsiyet(u.cinsiyet)}
+                                            </span>
+                                          )}
                                         </div>
 
-                                        <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-[11px] text-stone-500">
-                                          <span className="inline-flex items-center gap-1">
-                                            <Phone className="w-3 h-3 text-stone-400" />
-                                            {u.telefon || "-"}
-                                          </span>
-                                          {u.tcNo && <span className="font-mono">TC: {u.tcNo}</span>}
+                                        <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-stone-500">
+                                          {u.telefon && (
+                                            <span className="inline-flex items-center gap-1">
+                                              <Phone className="w-3 h-3 text-stone-400 shrink-0" />
+                                              <span>{u.telefon}</span>
+                                            </span>
+                                          )}
+                                          {u.tcNo && (
+                                            <span className="font-mono">T.C.: {u.tcNo}</span>
+                                          )}
                                           {u.referansHoca && (
                                             <span className="text-[var(--ns-accent-text,#9E7538)] font-semibold">
                                               Ref: {u.referansHoca}
@@ -2450,6 +2567,38 @@ export default function UmreciTakip({
                                         </span>
                                       </button>
                                     </div>
+
+                                    {/* KİMLİK & PASAPORT TARİH ŞERİDİ (TAM GENİŞLİK) */}
+                                    {(u.dogumTarihi ||
+                                      u.pasaportVerilisTarihi ||
+                                      u.pasaportGecerlilikTarihi) && (
+                                      <div className="grid grid-cols-3 gap-1.5 px-2.5 py-1.5 rounded-xl bg-stone-50 border border-stone-200/70 text-[10px] text-stone-500">
+                                        <div className="truncate">
+                                          <span className="block text-[9px] text-stone-400">
+                                            Doğum
+                                          </span>
+                                          <strong className="font-mono font-semibold text-stone-700">
+                                            {kisaTarihGoster(u.dogumTarihi) || "—"}
+                                          </strong>
+                                        </div>
+                                        <div className="truncate">
+                                          <span className="block text-[9px] text-stone-400">
+                                            Pas. Veriliş
+                                          </span>
+                                          <strong className="font-mono font-semibold text-stone-700">
+                                            {kisaTarihGoster(u.pasaportVerilisTarihi) || "—"}
+                                          </strong>
+                                        </div>
+                                        <div className="truncate">
+                                          <span className="block text-[9px] text-stone-400">
+                                            Pas. Bitiş
+                                          </span>
+                                          <strong className="font-mono font-semibold text-stone-700">
+                                            {kisaTarihGoster(u.pasaportGecerlilikTarihi) || "—"}
+                                          </strong>
+                                        </div>
+                                      </div>
+                                    )}
 
                                     {/* ALT SATIR: ÖDEME BARI & TAKSİT */}
                                     {u.ucretsizMi ? (

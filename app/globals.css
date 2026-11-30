@@ -658,3 +658,140 @@ select:focus {
   box-shadow: none !important;
   border-color: var(--ns-accent, #DFB468) !important;
 }
+@keyframes nsSearchHighlight {
+  0% {
+    background-color: var(--ns-accent-soft, rgba(223, 180, 104, 0.28));
+    box-shadow: inset 0 0 0 1.5px var(--ns-accent, #DFB468);
+  }
+  70% {
+    background-color: var(--ns-accent-soft, rgba(223, 180, 104, 0.14));
+    box-shadow: inset 0 0 0 1.5px var(--ns-accent, #DFB468);
+  }
+  100% {
+    background-color: transparent;
+    box-shadow: inset 0 0 0 0 transparent;
+  }
+}
+
+.ns-search-highlight {
+  animation: nsSearchHighlight 2.2s ease-out forwards;
+  border-radius: 12px;
+}
+@keyframes nsSearchBarExpand {
+  0% {
+    opacity: 0.4;
+    transform: scaleX(0.22);
+  }
+  100% {
+    opacity: 1;
+    transform: scaleX(1);
+  }
+}
+
+.animate-ns-search-bar {
+  animation: nsSearchBarExpand 220ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  transform-origin: right center;
+}
+
+@keyframes nsSearchDrop {
+  0% {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.animate-ns-search-drop {
+  animation: nsSearchDrop 180ms cubic-bezier(0.16, 1, 0.3, 1) 80ms both;
+}
+
+@keyframes nsTextPopHighlight {
+  0% {
+    transform: scale(1);
+    color: var(--ns-accent-text, #9E7538);
+  }
+  25% {
+    transform: scale(1.07);
+    color: var(--ns-accent-text, #9E7538);
+    box-shadow: 0 0 0 2px var(--ns-accent, #DFB468);
+  }
+  65% {
+    transform: scale(1.03);
+    box-shadow: 0 0 0 2px var(--ns-accent, #DFB468);
+  }
+  100% {
+    transform: scale(1);
+    box-shadow: 0 0 0 0 transparent;
+  }
+}
+
+.ns-text-pop-highlight {
+  animation: nsTextPopHighlight 1.6s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  border-radius: 10px;
+}
+/* Tüm kaydırılabilir alanlarda scrollbar çubuğunu gizle (kaydırma aktif kalır) */
+* {
+  scrollbar-width: none !important;
+  -ms-overflow-style: none !important;
+}
+
+*::-webkit-scrollbar {
+  display: none !important;
+  width: 0 !important;
+  height: 0 !important;
+}
+/* Arama kutusu içindeki input arka planını hem açık hem koyu modda şeffaf tut */
+.ns-search-input {
+  background-color: transparent !important;
+  border: none !important;
+  box-shadow: none !important;
+}
+
+/* Arama sonuçları: Açık modda siyah hover, Koyu modda tema rengi hover */
+.ns-search-item:hover,
+.ns-search-item.is-active {
+  background-color: #141416 !important;
+  color: #ffffff !important;
+}
+.ns-search-item:hover .ns-search-title,
+.ns-search-item.is-active .ns-search-title {
+  color: var(--ns-accent, #DFB468) !important;
+}
+.ns-search-item:hover .ns-search-sub,
+.ns-search-item.is-active .ns-search-sub {
+  color: #d6d3d1 !important;
+}
+.ns-search-item:hover .ns-search-badge,
+.ns-search-item.is-active .ns-search-badge {
+  background-color: #27272a !important;
+  color: var(--ns-accent, #DFB468) !important;
+}
+
+.ns-dark .ns-search-item:hover,
+.ns-dark .ns-search-item.is-active {
+  background-color: var(--ns-accent, #DFB468) !important;
+  color: var(--ns-accent-fg, #111113) !important;
+}
+.ns-dark .ns-search-item:hover .ns-search-title,
+.ns-dark .ns-search-item.is-active .ns-search-title {
+  color: var(--ns-accent-fg, #111113) !important;
+}
+.ns-dark .ns-search-item:hover .ns-search-sub,
+.ns-dark .ns-search-item.is-active .ns-search-sub {
+  color: var(--ns-accent-fg, #111113) !important;
+  opacity: 0.8 !important;
+}
+.ns-dark .ns-search-item:hover .ns-search-badge,
+.ns-dark .ns-search-item.is-active .ns-search-badge {
+  background-color: rgba(0, 0, 0, 0.16) !important;
+  color: var(--ns-accent-fg, #111113) !important;
+}
+
+/* Koyu modda siyah (#141416) seçili buton ve sekmeleri arka plandan ayır */
+.ns-dark button.bg-\[\#141416\] {
+  background-color: #25252c !important;
+  border-color: color-mix(in srgb, var(--ns-accent, #DFB468) 45%, transparent) !important;
+}

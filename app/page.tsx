@@ -47,6 +47,7 @@ import {
   Trash2,
   History,
   Calculator,
+  FlaskConical,
 } from "lucide-react";
 import TurHesaplayici, {
   TurPaketi,
@@ -59,11 +60,12 @@ import KasaYonetimi, { Islem } from "./components/KasaYonetimi";
 import ListeYazdirmaAraci from "./components/ListeYazdirmaAraci";
 import OzelSecici from "./components/OzelSecici";
 import Logo from "./components/Logo";
+import { dosyaIndir } from "./lib/dosyaIndir";
 
 const SUPABASE_URL = "https://qujpptzycjoiesrmuhmw.supabase.co";
 const SUPABASE_KEY = "sb_publishable_vHKonYCTIWcLekgvLi-RaA_0QvVtmJw";
 
-const MEVCUT_SURUM = "1.4.1";
+const MEVCUT_SURUM = "1.4.2";
 const SURUM_KONTROL_URL =
   "https://raw.githubusercontent.com/eymenkuru/umre-yonetim/main/public/version.json";
 
@@ -284,12 +286,33 @@ export default function UmreYonetimApp() {
     usdTrySabit: boolean;
     sarTrySabit: boolean;
     usdSarSabit: boolean;
-  }>({
-    usdTrySabit: false,
-    sarTrySabit: false,
-    usdSarSabit: false,
+  }>(() => {
+    if (typeof window === "undefined") {
+      return { usdTrySabit: false, sarTrySabit: false, usdSarSabit: false };
+    }
+    try {
+      const kayitli = localStorage.getItem("nurusiyah_kur_modlari_v2");
+      return kayitli
+        ? {
+            usdTrySabit: false,
+            sarTrySabit: false,
+            usdSarSabit: false,
+            ...JSON.parse(kayitli),
+          }
+        : { usdTrySabit: false, sarTrySabit: false, usdSarSabit: false };
+    } catch {
+      return { usdTrySabit: false, sarTrySabit: false, usdSarSabit: false };
+    }
   });
-  const [usdSarKur, setUsdSarKur] = useState<number>(3.75);
+  const [usdSarKur, setUsdSarKur] = useState<number>(() => {
+    if (typeof window === "undefined") return 3.75;
+    try {
+      const sk = JSON.parse(localStorage.getItem("nurusiyah_sabit_kurlar_v2") || "{}");
+      return sk.usdSarKur ? Number(sk.usdSarKur) : 3.75;
+    } catch {
+      return 3.75;
+    }
+  });
   const [acilisSekmesi, setAcilisSekmesi] = useState<string>("genel-bakis");
   const [varsayilanDoviz, setVarsayilanDoviz] = useState<"USD" | "SAR" | "TL">("USD");
   const [tlKarsiligiGoster, setTlKarsiligiGoster] = useState<boolean>(true);
@@ -382,6 +405,91 @@ export default function UmreYonetimApp() {
     }
   };
 
+  const [testOzellikleri, setTestOzellikleri] = useState<boolean>(false);
+
+  const testOzellikleriDegistir = () => {
+    titresimVer(12);
+    const yeni = !testOzellikleri;
+    setTestOzellikleri(yeni);
+    localStorage.setItem("nurusiyah_test_ozellikleri_v1", yeni ? "1" : "0");
+    window.dispatchEvent(new Event("ns:test-modu-degisti"));
+    setYedekMesaji(
+      yeni
+        ? "Test & geliştirici özellikleri açıldı."
+        : "Test & geliştirici özellikleri kapatıldı."
+    );
+    setTimeout(() => setYedekMesaji(""), 3000);
+  };
+
+  const ornekDenemeYolculariEkle = (adet: number) => {
+    const hedefTur = turlar[0];
+    if (!hedefTur) return;
+    const adHavuzu = [
+      "AHMET",
+      "MEHMET",
+      "FATMA",
+      "AYŞE",
+      "MUSTAFA",
+      "ZEYNEP",
+      "HASAN",
+      "HATİCE",
+      "İBRAHİM",
+      "EMİNE",
+    ];
+    const soyadHavuzu = ["YILMAZ", "KAYA", "DEMİR", "ŞAHİN", "ÇELİK"];
+    const uretilenler: Umreci[] = Array.from({ length: adet }).map((_, i) => {
+      const ad = adHavuzu[i % adHavuzu.length];
+      const soyad = soyadHavuzu[Math.floor(i / 2) % soyadHavuzu.length];
+      const kadinMi = ["FATMA", "AYŞE", "ZEYNEP", "HATİCE", "EMİNE"].includes(ad);
+      const odaTipi: Umreci["odaTipi"] =
+        i % 3 === 0 ? "2 Kişilik" : i % 3 === 1 ? "3 Kişilik" : "4 Kişilik";
+      const tutar =
+        odaTipi === "2 Kişilik"
+          ? hedefTur.fiyat2Li
+          : odaTipi === "3 Kişilik"
+          ? hedefTur.fiyat3Lu
+          : hedefTur.fiyat4Lu;
+
+      return {
+        id: Date.now() + i + 5000,
+        adSoyad: `${ad} ${soyad} (TEST)`,
+        tcNo: `10000000${String(100 + i).slice(-3)}`,
+        telefon: `0532 000 ${String(1000 + i).slice(-4)}`,
+        turId: hedefTur.id,
+        odaTipi,
+        yolcuTipi: "Yetişkin",
+        hocaMi: false,
+        referansKisiMi: false,
+        ucretsizMi: false,
+        indirimUsd: 0,
+        referansHoca: "",
+        pasaportNo: `U99${String(100000 + i).slice(-6)}`,
+        dogumTarihi: "1985-05-15",
+        cinsiyet: kadinMi ? "Kadın" : "Erkek",
+        uyruk: "TR",
+        pasaportVerilisTarihi: "2023-03-10",
+        pasaportGecerlilikTarihi: "2033-03-10",
+        pasaportTeslim: true,
+        vizeDurumu: i % 2 === 0 ? "Onaylandı" : "Bekliyor",
+        pnrKodu: "TESTPNR",
+        toplamTutar: tutar,
+        odenenTutar: i % 2 === 0 ? tutar : 0,
+      };
+    });
+
+    setUmreciler((prev) => [...uretilenler, ...prev]);
+    setYedekMesaji(`"${hedefTur.ad}" turuna ${adet} deneme yolcusu eklendi.`);
+    setTimeout(() => setYedekMesaji(""), 3000);
+  };
+
+  const ornekDenemeYolculariniSil = () => {
+    const kalanlar = umreciler.filter((u) => !u.adSoyad.endsWith("(TEST)"));
+    const silinenSayi = umreciler.length - kalanlar.length;
+    setUmreciler(kalanlar);
+    setYedekMesaji(`${silinenSayi} test yolcusu temizlendi.`);
+    setTimeout(() => setYedekMesaji(""), 3000);
+  };
+
   const [kayitliPin, setKayitliPin] = useState<string>("");
   const [ekranKilitli, setEkranKilitli] = useState<boolean>(false);
   const [cikisUyarisiGoster, setCikisUyarisiGoster] = useState<boolean>(false);
@@ -393,7 +501,7 @@ export default function UmreYonetimApp() {
 
   const [hizliAramaAcik, setHizliAramaAcik] = useState<boolean>(false);
   const [hizliAramaSorgu, setHizliAramaSorgu] = useState<string>("");
-  const [seciliAramaIndeks, setSeciliAramaIndeks] = useState<number>(0);
+  const [seciliAramaIndeks, setSeciliAramaIndeks] = useState<number>(-1);
   const [kasaAramaListesi, setKasaAramaListesi] = useState<Islem[]>([]);
 
   const [yedekMesaji, setYedekMesaji] = useState<string>("");
@@ -979,6 +1087,10 @@ export default function UmreYonetimApp() {
         } catch {}
       }
 
+      if (localStorage.getItem("nurusiyah_test_ozellikleri_v1") === "1") {
+        setTestOzellikleri(true);
+      }
+
       const pin = localStorage.getItem("nurusiyah_pin_kodu") || "";
       if (pin.length === 4) {
         setKayitliPin(pin);
@@ -1054,6 +1166,97 @@ export default function UmreYonetimApp() {
     }
   }, [yuklendi, umreciler.length, otomatikYedekOlustur]);
 
+  const hedefeOdakla = useCallback((secici: string) => {
+    if (typeof document === "undefined") return;
+    let deneme = 0;
+    const bulVeVurgula = () => {
+      const elemanlar = Array.from(document.querySelectorAll<HTMLElement>(secici));
+      const gorunur = elemanlar.find((el) => el.offsetParent !== null) || elemanlar[0];
+      if (gorunur) {
+        gorunur.scrollIntoView({ behavior: "smooth", block: "center" });
+        gorunur.classList.remove("ns-search-highlight");
+        void gorunur.offsetWidth;
+        gorunur.classList.add("ns-search-highlight");
+        setTimeout(() => gorunur.classList.remove("ns-search-highlight"), 2300);
+        return;
+      }
+      if (deneme < 8) {
+        deneme++;
+        setTimeout(bulVeVurgula, 120);
+      }
+    };
+    setTimeout(bulVeVurgula, 180);
+  }, []);
+
+  const metinIleHedefeOdakla = useCallback(
+    (arananMetin: string, hedefSekme?: string) => {
+      if (typeof document === "undefined" || !arananMetin) return;
+      const hedefNorm = trNormal(arananMetin);
+      const hedefIdx = hedefSekme
+        ? SEKME_SIRASI.indexOf(hedefSekme as (typeof SEKME_SIRASI)[number])
+        : -1;
+      let deneme = 0;
+
+      const bulVeVurgula = () => {
+        const aktifSayfa =
+          hedefIdx >= 0 && pagerTrackRef.current?.children[hedefIdx]
+            ? pagerTrackRef.current.children[hedefIdx]
+            : document.body;
+
+        const adaylar = Array.from(
+          aktifSayfa.querySelectorAll<HTMLElement>(
+            "button, h1, h2, h3, h4, p, span, label, th, td"
+          )
+        ).filter((el) => {
+          if (el.offsetParent === null) return false;
+          const metin = trNormal(el.textContent || "");
+          return metin.includes(hedefNorm) && metin.length < 160;
+        });
+
+        adaylar.sort(
+          (a, b) => (a.textContent?.length || 999) - (b.textContent?.length || 999)
+        );
+        const bulunan = adaylar[0];
+
+        if (bulunan) {
+          const hedefEl =
+            bulunan.closest("tr") ||
+            bulunan.closest("button") ||
+            bulunan;
+          const tabloSatiriMi = hedefEl.tagName === "TR";
+          const animSinifi = tabloSatiriMi
+            ? "ns-search-highlight"
+            : "ns-text-pop-highlight";
+
+          if (!tabloSatiriMi && getComputedStyle(hedefEl).display === "inline") {
+            hedefEl.style.display = "inline-block";
+          }
+
+          hedefEl.scrollIntoView({ behavior: "smooth", block: "center" });
+          hedefEl.classList.remove("ns-search-highlight", "ns-text-pop-highlight");
+          void hedefEl.offsetWidth;
+          hedefEl.classList.add(animSinifi);
+          setTimeout(() => hedefEl.classList.remove(animSinifi), 1800);
+          return;
+        }
+
+        if (deneme < 12) {
+          deneme++;
+          setTimeout(bulVeVurgula, 120);
+        }
+      };
+
+      setTimeout(bulVeVurgula, 240);
+    },
+    []
+  );
+
+  const altSekmeyeGit = useCallback((hedef: string) => {
+    if (typeof window === "undefined") return;
+    (window as unknown as { __nsBekleyenAltSekme?: string }).__nsBekleyenAltSekme = hedef;
+    window.dispatchEvent(new CustomEvent("ns:alt-sekme-git", { detail: hedef }));
+  }, []);
+
   const aramaPenceresiniAc = useCallback(() => {
     try {
       const kayitliKasa = JSON.parse(localStorage.getItem("nurusiyah_kasa_v2") || "[]");
@@ -1062,7 +1265,7 @@ export default function UmreYonetimApp() {
       setKasaAramaListesi([]);
     }
     setHizliAramaSorgu("");
-    setSeciliAramaIndeks(0);
+    setSeciliAramaIndeks(-1);
     setHizliAramaAcik(true);
   }, []);
 
@@ -1090,9 +1293,12 @@ export default function UmreYonetimApp() {
         return;
       }
 
-      // Masaüstünde Sağ / Sol yön tuşlarıyla sekmeler arası geçiş
+      // Masaüstünde Yön Tuşlarıyla Sekme Geçişi (Sağ/Sol) ve Sayfa Kaydırma (Yukarı/Aşağı)
       if (
-        (e.key === "ArrowRight" || e.key === "ArrowLeft") &&
+        (e.key === "ArrowRight" ||
+          e.key === "ArrowLeft" ||
+          e.key === "ArrowDown" ||
+          e.key === "ArrowUp") &&
         !e.ctrlKey &&
         !e.metaKey &&
         !e.altKey &&
@@ -1123,6 +1329,20 @@ export default function UmreYonetimApp() {
           "[data-ns-modal-backdrop='true'], .fixed.inset-0.z-50, .fixed.inset-0.z-\\[999\\], .fixed.inset-0.z-\\[9999\\]"
         );
         if (acikModal) return;
+
+        if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+          const aktifSayfa = pagerTrackRef.current?.children[suAnkiSekmeIndex] as
+            | HTMLElement
+            | undefined;
+          if (aktifSayfa) {
+            e.preventDefault();
+            aktifSayfa.scrollBy({
+              top: e.key === "ArrowDown" ? 140 : -140,
+              behavior: "smooth",
+            });
+          }
+          return;
+        }
 
         if (e.key === "ArrowRight" && suAnkiSekmeIndex < SEKME_SIRASI.length - 1) {
           e.preventDefault();
@@ -1373,9 +1593,38 @@ export default function UmreYonetimApp() {
       }
 
       if (tryOrani > 0 && sarOrani > 0) {
-        if (!kurModlari.usdTrySabit) setUsdKur(Number(tryOrani.toFixed(2)));
-        if (!kurModlari.sarTrySabit) setSarKur(Number((tryOrani / sarOrani).toFixed(2)));
-        if (!kurModlari.usdSarSabit) setUsdSarKur(Number(sarOrani.toFixed(2)));
+        let modlar = kurModlari;
+        let sabitDegerler: { usdKur?: number; sarKur?: number; usdSarKur?: number } = {};
+        try {
+          const hamMod = localStorage.getItem("nurusiyah_kur_modlari_v2");
+          if (hamMod) modlar = { ...modlar, ...JSON.parse(hamMod) };
+          sabitDegerler = JSON.parse(
+            localStorage.getItem("nurusiyah_sabit_kurlar_v2") || "{}"
+          );
+        } catch {}
+
+        const sabitUsd = Number(sabitDegerler.usdKur) || usdKur;
+        const sabitSar = Number(sabitDegerler.sarKur) || sarKur;
+        const sabitUsdSar = Number(sabitDegerler.usdSarKur) || usdSarKur;
+
+        const guncelUsd = modlar.usdTrySabit ? sabitUsd : Number(tryOrani.toFixed(2));
+        const guncelUsdSar = modlar.usdSarSabit
+          ? sabitUsdSar
+          : Number(sarOrani.toFixed(2));
+
+        if (!modlar.usdTrySabit) setUsdKur(guncelUsd);
+        else setUsdKur(sabitUsd);
+
+        if (!modlar.usdSarSabit) setUsdSarKur(guncelUsdSar);
+        else setUsdSarKur(sabitUsdSar);
+
+        if (!modlar.sarTrySabit) {
+          const oran = guncelUsdSar > 0 ? guncelUsdSar : sarOrani;
+          setSarKur(Number((guncelUsd / oran).toFixed(2)));
+        } else {
+          setSarKur(sabitSar);
+        }
+
         const simdi = new Date();
         setSonKurSaati(
           simdi.toLocaleTimeString("tr-TR", { hour: "2-digit", minute: "2-digit" })
@@ -1864,7 +2113,7 @@ export default function UmreYonetimApp() {
     setTimeout(() => setYedekMesaji(""), 4000);
   };
 
-  const handleYedekIndir = () => {
+const handleYedekIndir = async () => {
     const kasaVerisi = JSON.parse(localStorage.getItem("nurusiyah_kasa_v2") || "[]");
     const yedekPaketi = {
       surum: MEVCUT_SURUM,
@@ -1874,15 +2123,11 @@ export default function UmreYonetimApp() {
       umreciler,
       kasa: kasaVerisi,
     };
+    const dosyaAdi = `Nurusiyah_Panel_Yedek_${new Date().toISOString().slice(0, 10)}.json`;
     const blob = new Blob([JSON.stringify(yedekPaketi, null, 2)], {
       type: "application/json",
     });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `Nurusiyah_Panel_Yedek_${new Date().toISOString().slice(0, 10)}.json`;
-    a.click();
-    URL.revokeObjectURL(url);
+    await dosyaIndir(blob, dosyaAdi);
     setYedekMesaji("JSON yedek dosyası başarıyla indirildi.");
     setTimeout(() => setYedekMesaji(""), 3500);
   };
@@ -2101,6 +2346,23 @@ export default function UmreYonetimApp() {
         : 0
       : kasaNetUsd * usdKur;
   const kasaOzetSembol = varsayilanDoviz === "TL" ? "₺" : varsayilanDoviz;
+
+  const usdToSeciliDoviz = (usdTutar: number): number => {
+    if (varsayilanDoviz === "USD") return usdTutar;
+    if (varsayilanDoviz === "SAR") {
+      return sarKur > 0 ? (usdTutar * usdKur) / sarKur : 0;
+    }
+    return usdTutar * usdKur;
+  };
+
+  const formatSeciliDoviz = (usdTutar: number): string => {
+    const cevrilmis = usdToSeciliDoviz(usdTutar);
+    const sembol = varsayilanDoviz === "TL" ? "₺" : varsayilanDoviz === "SAR" ? "SAR" : "$";
+    return `${cevrilmis.toLocaleString("tr-TR", {
+      maximumFractionDigits: varsayilanDoviz === "TL" ? 0 : 2,
+    })} ${sembol}`;
+  };
+
   const kalanToplamAlacak = aktifUmreciler.reduce(
     (acc, u) =>
       acc +
@@ -2145,15 +2407,81 @@ export default function UmreYonetimApp() {
 
   const sabitKomutlar: EvrenselAramaOgesi[] = [
     {
+      id: "cmd-canta",
+      grup: "Özellikler & Sayfalar",
+      baslik: "Çanta Teslim Durumu (Aldı / Almadı)",
+      altBilgi: "Umreciler → Yolcuların çanta teslim sütunu ve durumu",
+      etiket: "Çanta",
+      anahtarKelimeler: "canta aldi almadi bagaj valiz teslim",
+      aksiyon: () => {
+        const hedefKelime = trNormal(hizliAramaSorgu).includes("almadi")
+          ? "Almadı"
+          : trNormal(hizliAramaSorgu).includes("aldi")
+          ? "Aldı"
+          : "Çanta";
+        navigasyonKaydet({
+          sekme: "umreciler",
+          turDetayId: null,
+          umreciMod: "liste",
+          eksikFiltre: false,
+        });
+        metinIleHedefeOdakla(hedefKelime, "umreciler");
+      },
+    },
+    {
+      id: "cmd-odeme-umreci",
+      grup: "Özellikler & Sayfalar",
+      baslik: "Ödeme & Taksit İşlemleri (Yolcu Tahsilatı)",
+      altBilgi: "Umreciler → Ödeme gir, taksit böl veya kalan bakiyeyi gör",
+      etiket: "Ödeme",
+      anahtarKelimeler: "odeme taksit tahsilat borc bakiye kalan para al",
+      aksiyon: () => {
+        navigasyonKaydet({
+          sekme: "umreciler",
+          turDetayId: null,
+          umreciMod: "liste",
+          eksikFiltre: false,
+        });
+        metinIleHedefeOdakla("Ödeme", "umreciler");
+      },
+    },
+    {
+      id: "cmd-vize-durum",
+      grup: "Özellikler & Sayfalar",
+      baslik: "Vize Durumu (Başvurulmadı / Bekliyor / Onaylandı)",
+      altBilgi: "Umreciler → Yolcu vize durumlarını güncelle",
+      etiket: "Vize",
+      anahtarKelimeler: "vize basvurulmadi bekliyor onaylandi evrak",
+      aksiyon: () => {
+        const qNorm = trNormal(hizliAramaSorgu);
+        const hedef = qNorm.includes("bekliyor")
+          ? "Bekliyor"
+          : qNorm.includes("onaylandi")
+          ? "Onaylandı"
+          : qNorm.includes("basvurulmadi")
+          ? "Başvurulmadı"
+          : "Vize";
+        navigasyonKaydet({
+          sekme: "umreciler",
+          turDetayId: null,
+          umreciMod: "liste",
+          eksikFiltre: false,
+        });
+        metinIleHedefeOdakla(hedef, "umreciler");
+      },
+    },
+    {
       id: "cmd-gider",
       grup: "Özellikler & Sayfalar",
       baslik: "Gider / Harcama / Tahsilat Gir (Kasa)",
       altBilgi: "Kasa & Ödemeler → Yeni gelir veya gider hareketi ekle",
       etiket: "Kasa",
       anahtarKelimeler:
-        "gider harcama masraf fatura odeme tahsilat gelir para kasa nakit havale eft bilet otel canta vize",
-      aksiyon: () =>
-        navigasyonKaydet({ sekme: "kasa", turDetayId: null, kasaAlt: "islem-ekle" }),
+        "gider harcama masraf fatura tahsilat gelir para kasa nakit havale eft bilet otel",
+      aksiyon: () => {
+        navigasyonKaydet({ sekme: "kasa", turDetayId: null, kasaAlt: "islem-ekle" });
+        metinIleHedefeOdakla("İşlem Ekle", "kasa");
+      },
     },
     {
       id: "cmd-kar",
@@ -2184,17 +2512,52 @@ export default function UmreYonetimApp() {
     {
       id: "cmd-ocr",
       grup: "Özellikler & Sayfalar",
-      baslik: "Kamera / Fotoğraftan Pasaport Tara (OCR)",
-      altBilgi: "Umreciler & Evrak → Toplu pasaport okutma ve otomatik oda atama",
-      etiket: "OCR",
-      anahtarKelimeler:
-        "pasaport tara ocr kamera fotograf okut mrz kimlik tc okuma",
-      aksiyon: () =>
+      baslik: "Pasaport Tara (OCR)",
+      altBilgi: "Umreciler → Kayıt & Güncelleme → Pasaport Tara",
+      etiket: "Pasaport",
+      anahtarKelimeler: "pasaport tara ocr kamera fotograf okut mrz kimlik tc okuma",
+      aksiyon: () => {
         navigasyonKaydet({
           sekme: "umreciler",
           turDetayId: null,
           umreciMod: "kayit-al",
-        }),
+        });
+        altSekmeyeGit("pasaport-tara");
+        metinIleHedefeOdakla("Pasaport", "umreciler");
+      },
+    },
+    {
+      id: "cmd-excel-aktar",
+      grup: "Özellikler & Sayfalar",
+      baslik: "Excel'den Toplu Yolcu Aktar",
+      altBilgi: "Umreciler → Kayıt & Güncelleme → Excel Aktar",
+      etiket: "Excel",
+      anahtarKelimeler: "excel aktar toplu yukle guncelleme xlsx csv dosya",
+      aksiyon: () => {
+        navigasyonKaydet({
+          sekme: "umreciler",
+          turDetayId: null,
+          umreciMod: "kayit-al",
+        });
+        altSekmeyeGit("excel-aktar");
+        metinIleHedefeOdakla("Excel Dosyası Seç", "umreciler");
+      },
+    },
+    {
+      id: "cmd-hoca-prim",
+      grup: "Özellikler & Sayfalar",
+      baslik: "Kafile Hocaları, Temsilci & Prim Hakedişi",
+      altBilgi: "Turlar → Tur Detayı → Hoca & Prim",
+      etiket: "Prim",
+      anahtarKelimeler: "hoca prim referans temsilci hakedis komisyon enver",
+      aksiyon: () => {
+        navigasyonKaydet({
+          sekme: "turlar",
+          turDetayId: turlar[0]?.id ?? null,
+        });
+        altSekmeyeGit("hoca-prim");
+        metinIleHedefeOdakla("Prim", "turlar");
+      },
     },
     {
       id: "cmd-eksik",
@@ -2231,11 +2594,14 @@ export default function UmreYonetimApp() {
       etiket: "Odalar",
       anahtarKelimeler:
         "oda yerlesimi odalama 2 kisilik 3 kisilik 4 kisilik yatak aile",
-      aksiyon: () =>
+      aksiyon: () => {
         navigasyonKaydet({
           sekme: "turlar",
           turDetayId: turlar[0]?.id ?? null,
-        }),
+        });
+        altSekmeyeGit("odalar");
+        metinIleHedefeOdakla("Otel Oda Yerleşimi", "turlar");
+      },
     },
     {
       id: "cmd-excel-pdf",
@@ -2260,17 +2626,117 @@ export default function UmreYonetimApp() {
     {
       id: "cmd-tema",
       grup: "Özellikler & Sayfalar",
-      baslik: "Tema, Renk Paleti, Yazı Boyutu & Genel Bakış Stili",
-      altBilgi: "Ayarlar → Koyu tema, Altın/Zümrüt/Mavi/Kızıl/Siyah Beyaz/Mor/Safir ve görünüm",
+      baslik: "Koyu Tema (Obsidyen) & Görünüm",
+      altBilgi: "Ayarlar → Görünüm, koyu tema, renk ve yazı ölçeği",
       etiket: "Görünüm",
-      anahtarKelimeler:
-        "tema koyu acik renk palet zumrut mavi kizil siyah beyaz mor safir yazi boyutu buyuk kucuk gorunum yan panel alt bar",
-      aksiyon: () =>
-        navigasyonKaydet({
-          sekme: "ayarlar",
-          turDetayId: null,
-          ayarlarAlt: "gorunum",
-        }),
+      anahtarKelimeler: "tema koyu acik obsidyen karanlik gorunum",
+      aksiyon: () => {
+        navigasyonKaydet({ sekme: "ayarlar", turDetayId: null, ayarlarAlt: "gorunum" });
+        metinIleHedefeOdakla("Koyu Tema", "ayarlar");
+      },
+    },
+    ...(
+      [
+        { id: "gold", ad: "Klasik Altın", kw: "klasik altin sari gold tema renk" },
+        { id: "emerald", ad: "Zümrüt Vaha", kw: "zumrut vaha yesil emerald tema renk" },
+        { id: "sapphire", ad: "Gece Mavisi", kw: "gece mavisi mavi sapphire tema renk" },
+        { id: "crimson", ad: "Kızıl Vaha", kw: "kizil vaha kirmizi bordo crimson tema renk" },
+        { id: "monochrome", ad: "Siyah Beyaz", kw: "siyah beyaz monokrom gri tema renk" },
+        { id: "amethyst", ad: "Mor Kehribar", kw: "mor kehribar lila amethyst tema renk" },
+        { id: "turquoise", ad: "Safir Kubbe", kw: "safir kubbe turkuaz camgobegi tema renk" },
+      ] as const
+    ).map((r) => ({
+      id: `cmd-renk-${r.id}`,
+      grup: "Özellikler & Sayfalar" as const,
+      baslik: `${r.ad} — Kurumsal Vurgu Rengi`,
+      altBilgi: "Ayarlar → Görünüm → Kurumsal Vurgu Rengi",
+      etiket: "Renk",
+      anahtarKelimeler: r.kw,
+      aksiyon: () => {
+        navigasyonKaydet({ sekme: "ayarlar", turDetayId: null, ayarlarAlt: "gorunum" });
+        metinIleHedefeOdakla(r.ad, "ayarlar");
+      },
+    })),
+    ...(
+      [
+        { ad: "Büyük Kartlar", kw: "buyuk kartlar genel bakis duzeni" },
+        { ad: "Hızlı Başlangıç", kw: "hizli baslangic vitrin genel bakis" },
+        { ad: "Yönetici Özeti", kw: "yonetici ozeti minimal genel bakis" },
+        { ad: "Görev Odaklı", kw: "gorev odakli aksiyon genel bakis" },
+        { ad: "Finans Kokpiti", kw: "finans kokpiti genel bakis" },
+        { ad: "Uçuş Takvimi", kw: "ucus takvimi genel bakis" },
+      ] as const
+    ).map((g, i) => ({
+      id: `cmd-gb-${i}`,
+      grup: "Özellikler & Sayfalar" as const,
+      baslik: `${g.ad} — Genel Bakış Düzeni`,
+      altBilgi: "Ayarlar → Görünüm → Genel Bakış Sayfa Düzeni",
+      etiket: "Düzen",
+      anahtarKelimeler: g.kw,
+      aksiyon: () => {
+        navigasyonKaydet({ sekme: "ayarlar", turDetayId: null, ayarlarAlt: "gorunum" });
+        metinIleHedefeOdakla(g.ad, "ayarlar");
+      },
+    })),
+    {
+      id: "cmd-yan-panel",
+      grup: "Özellikler & Sayfalar",
+      baslik: "Sol Yan Panel (Döviz, Hesap Makinesi, Notlar, Rehber)",
+      altBilgi: "Ayarlar → Görünüm → Sol Yan Panel modu",
+      etiket: "Panel",
+      anahtarKelimeler: "sol yan panel doviz cevirici hesap makinesi notlar rehber gizle",
+      aksiyon: () => {
+        navigasyonKaydet({ sekme: "ayarlar", turDetayId: null, ayarlarAlt: "gorunum" });
+        metinIleHedefeOdakla("Sol Yan Panel", "ayarlar");
+      },
+    },
+    {
+      id: "cmd-alt-bar",
+      grup: "Özellikler & Sayfalar",
+      baslik: "Alt Menü Stili (Cam, Kapsül, Ada, Çizgili, Tam Bar)",
+      altBilgi: "Ayarlar → Görünüm → Alt Menü Stili",
+      etiket: "Menü",
+      anahtarKelimeler: "alt menu stili bar cam kapsul ada cizgili tam bar",
+      aksiyon: () => {
+        navigasyonKaydet({ sekme: "ayarlar", turDetayId: null, ayarlarAlt: "gorunum" });
+        metinIleHedefeOdakla("Alt Menü Stili", "ayarlar");
+      },
+    },
+    {
+      id: "cmd-fiili-kasa",
+      grup: "Özellikler & Sayfalar",
+      baslik: "Gerçekleşen Fiili Kasa & Net Bakiye",
+      altBilgi: "Kasa & Ödemeler → Fiili kasa özeti ve gelir/gider toplamları",
+      etiket: "Kasa",
+      anahtarKelimeler: "gerceklesen fiili kasa net bakiye nakit kasa ozeti",
+      aksiyon: () => {
+        navigasyonKaydet({ sekme: "kasa", turDetayId: null, kasaAlt: "rapor" });
+        metinIleHedefeOdakla("Fiili", "kasa");
+      },
+    },
+    {
+      id: "cmd-sekme-hafiza",
+      grup: "Özellikler & Sayfalar",
+      baslik: "Sekme Dönüş Hafızası (Kaldığı Yerden Devam Et)",
+      altBilgi: "Ayarlar → Operasyon → Sekme Dönüş Hafızası",
+      etiket: "Operasyon",
+      anahtarKelimeler: "sekme donus hafizasi kaldigi yerden devam et varsayilan",
+      aksiyon: () => {
+        navigasyonKaydet({ sekme: "ayarlar", turDetayId: null, ayarlarAlt: "operasyon" });
+        metinIleHedefeOdakla("Sekme Dönüş Hafızası", "ayarlar");
+      },
+    },
+    {
+      id: "cmd-devir",
+      grup: "Özellikler & Sayfalar",
+      baslik: "Sistem İlk Kurulum / Devir Sihirbazı",
+      altBilgi: "Ayarlar → Veri & Bulut → Kasa devir ve geçmiş ödemeler",
+      etiket: "Kurulum",
+      anahtarKelimeler: "devir sihirbazi ilk kurulum acilis bakiyesi kapora",
+      aksiyon: () => {
+        navigasyonKaydet({ sekme: "ayarlar", turDetayId: null, ayarlarAlt: "veri-bulut" });
+        metinIleHedefeOdakla("Devir Sihirbazı", "ayarlar");
+      },
     },
     {
       id: "cmd-pin",
@@ -2331,7 +2797,7 @@ export default function UmreYonetimApp() {
     const q = trNormal(hizliAramaSorgu);
 
     if (!q) {
-      const varsayilanTurlar: EvrenselAramaOgesi[] = turlar.slice(0, 3).map((t) => ({
+      const varsayilanTurlar: EvrenselAramaOgesi[] = aktifTurlar.slice(0, 2).map((t) => ({
         id: `tur-${t.id}`,
         grup: "Turlar & Kafileler",
         baslik: t.ad,
@@ -2342,8 +2808,21 @@ export default function UmreYonetimApp() {
         anahtarKelimeler: "",
         aksiyon: () => navigasyonKaydet({ sekme: "turlar", turDetayId: t.id }),
       }));
+
+      const oncelikliIdler = [
+        "cmd-umreci-ekle",
+        "cmd-ocr",
+        "cmd-gider",
+        "cmd-excel-pdf",
+        "cmd-eksik",
+        "cmd-tur-olustur",
+      ];
       // eslint-disable-next-line react-hooks/refs -- Command actions are invoked only after selection.
-      return [...varsayilanTurlar, ...sabitKomutlar.slice(0, 6)];
+      const varsayilanKomutlar = oncelikliIdler
+        .map((id) => sabitKomutlar.find((k) => k.id === id))
+        .filter((k): k is EvrenselAramaOgesi => Boolean(k));
+
+      return [...varsayilanTurlar, ...varsayilanKomutlar];
     }
 
     const kelimeler = q.split(/\s+/).filter(Boolean);
@@ -2353,9 +2832,17 @@ export default function UmreYonetimApp() {
     };
 
     // eslint-disable-next-line react-hooks/refs -- Command actions are invoked only after selection.
-    const komutSonuclari = sabitKomutlar.filter((item) =>
-      eslesiyorMu(`${item.baslik} ${item.altBilgi} ${item.anahtarKelimeler}`)
-    );
+    const komutSonuclari = sabitKomutlar
+      .filter((item) =>
+        eslesiyorMu(`${item.baslik} ${item.altBilgi} ${item.anahtarKelimeler}`)
+      )
+      .sort((a, b) => {
+        const aBaslik = trNormal(a.baslik);
+        const bBaslik = trNormal(b.baslik);
+        const aSkor = aBaslik.startsWith(q) ? 3 : aBaslik.includes(q) ? 2 : 1;
+        const bSkor = bBaslik.startsWith(q) ? 3 : bBaslik.includes(q) ? 2 : 1;
+        return bSkor - aSkor;
+      });
 
     const turSonuclari: EvrenselAramaOgesi[] = turlar
       .filter((t) =>
@@ -2380,21 +2867,47 @@ export default function UmreYonetimApp() {
           `${u.adSoyad} ${u.tcNo} ${u.pasaportNo} ${u.pnrKodu} ${u.telefon} ${u.odaTipi} ${u.vizeDurumu} ${u.referansHoca || ""} ${turAdi}`
         );
       })
-      .slice(0, 10)
-      .map((u) => {
+      .slice(0, 6)
+      .flatMap((u) => {
         const turAdi = turlar.find((t) => t.id === u.turId)?.ad || "Umre Turu";
         const kalan = Math.max(0, u.toplamTutar - u.odenenTutar);
-        return {
-          id: `umreci-${u.id}`,
-          grup: "Umreciler",
-          baslik: u.adSoyad,
-          altBilgi: `${turAdi} • Pasaport: ${u.pasaportNo || "-"} • ${
-            u.ucretsizMi ? "Ücretsiz" : kalan > 0 ? `Kalan: ${kalan}$` : "Ödendi ✓"
-          }`,
-          etiket: u.odaTipi,
-          anahtarKelimeler: "",
-          aksiyon: () => navigasyonKaydet({ sekme: "turlar", turDetayId: u.turId }),
-        };
+        const durum = u.ucretsizMi
+          ? "Ücretsiz"
+          : kalan > 0
+          ? `Kalan: ${kalan}$`
+          : "Ödendi ✓";
+
+        return [
+          {
+            id: `umreci-tur-${u.id}`,
+            grup: "Umreciler" as const,
+            baslik: u.adSoyad,
+            altBilgi: `Tur Kartı: ${turAdi} • ${u.pasaportNo || "-"} • ${durum}`,
+            etiket: "Tur Kartı",
+            anahtarKelimeler: "",
+            aksiyon: () => {
+              navigasyonKaydet({ sekme: "turlar", turDetayId: u.turId });
+              hedefeOdakla(`[data-ns-umreci="${u.id}"]`);
+            },
+          },
+          {
+            id: `umreci-liste-${u.id}`,
+            grup: "Umreciler" as const,
+            baslik: u.adSoyad,
+            altBilgi: `Umreciler Listesi • ${turAdi} • ${u.odaTipi || "Oda Belirsiz"}`,
+            etiket: "Umreciler",
+            anahtarKelimeler: "",
+            aksiyon: () => {
+              navigasyonKaydet({
+                sekme: "umreciler",
+                turDetayId: null,
+                umreciMod: "liste",
+                eksikFiltre: false,
+              });
+              hedefeOdakla(`[data-ns-umreci="${u.id}"]`);
+            },
+          },
+        ];
       });
 
     const kasaSonuclari: EvrenselAramaOgesi[] = kasaAramaListesi
@@ -2520,152 +3033,6 @@ export default function UmreYonetimApp() {
             className="relative flex flex-col items-center justify-center animate-ns-splash"
           >
             <Logo className="w-72 h-48 sm:w-80 sm:h-52 md:w-96 md:h-64 relative z-10" />
-          </div>
-        </div>
-      )}
-
-      {/* EVRENSEL HIZLI ARAMA PENCERESİ */}
-      {hizliAramaAcik && (
-        <div
-          onClick={() => setHizliAramaAcik(false)}
-          className="fixed inset-0 z-50 bg-black/55 flex items-start justify-center pt-14 px-4"
-        >
-          <div
-            onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-2xl bg-white rounded-2xl border border-stone-200 shadow-2xl overflow-hidden"
-          >
-            <div className="p-3.5 border-b border-stone-200 flex items-center gap-3">
-              <Search className="w-5 h-5 text-[var(--ns-accent-text,#B88B4A)] shrink-0" />
-              <input
-                type="text"
-                autoFocus
-                placeholder="Ne arıyorsunuz? (Örn: gider, pasaport, oda, isim, PNR, kasa, tema, pdf...)"
-                value={hizliAramaSorgu}
-                onChange={(e) => {
-                  setHizliAramaSorgu(e.target.value);
-                  setSeciliAramaIndeks(0);
-                }}
-                onKeyDown={(e) => {
-                  if (e.key === "ArrowDown") {
-                    e.preventDefault();
-                    setSeciliAramaIndeks((prev) =>
-                      evrenselSonuclar.length > 0 ? (prev + 1) % evrenselSonuclar.length : 0
-                    );
-                  } else if (e.key === "ArrowUp") {
-                    e.preventDefault();
-                    setSeciliAramaIndeks((prev) =>
-                      evrenselSonuclar.length > 0
-                        ? (prev - 1 + evrenselSonuclar.length) % evrenselSonuclar.length
-                        : 0
-                    );
-                  } else if (e.key === "Enter" && evrenselSonuclar[seciliAramaIndeks]) {
-                    e.preventDefault();
-                    evrenselSonuclar[seciliAramaIndeks].aksiyon();
-                    setHizliAramaAcik(false);
-                    setHizliAramaSorgu("");
-                  }
-                }}
-                className="flex-1 text-sm bg-transparent focus:outline-none"
-              />
-              {hizliAramaSorgu && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setHizliAramaSorgu("");
-                    setSeciliAramaIndeks(0);
-                  }}
-                  className="text-xs text-stone-400 hover:text-stone-700 px-1.5"
-                >
-                  Temizle
-                </button>
-              )}
-              <button
-                type="button"
-                onClick={() => setHizliAramaAcik(false)}
-                className="p-1 text-stone-400 hover:text-stone-700"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-
-            <div className="max-h-[65vh] overflow-y-auto p-3 space-y-4 text-xs">
-              {evrenselSonuclar.length === 0 ? (
-                <p className="text-center text-stone-400 py-8">
-                  &quot;{hizliAramaSorgu}&quot; ile eşleşen bir sayfa, işlem veya kayıt bulunamadı.
-                </p>
-              ) : (
-                (
-                  [
-                    "Özellikler & Sayfalar",
-                    "Turlar & Kafileler",
-                    "Umreciler",
-                    "Kasa Hareketleri",
-                  ] as const
-                ).map((grupAdi) => {
-                  const grupOgeleri = evrenselSonuclar.filter((o) => o.grup === grupAdi);
-                  if (grupOgeleri.length === 0) return null;
-
-                  return (
-                    <div key={grupAdi} className="space-y-1">
-                      <p className="font-bold text-stone-400 uppercase tracking-wider text-[10px] px-2.5 pb-0.5">
-                        {grupAdi} ({grupOgeleri.length})
-                      </p>
-                      {grupOgeleri.map((oge) => {
-                        const globalIdx = evrenselSonuclar.findIndex((x) => x.id === oge.id);
-                        const secili = globalIdx === seciliAramaIndeks;
-
-                        return (
-                          <button
-                            key={oge.id}
-                            type="button"
-                            onMouseEnter={() => setSeciliAramaIndeks(globalIdx)}
-                            onClick={() => {
-                              oge.aksiyon();
-                              setHizliAramaAcik(false);
-                              setHizliAramaSorgu("");
-                            }}
-                            className={`w-full flex items-center justify-between gap-3 p-2.5 rounded-xl text-left ${
-                              secili
-                                ? "bg-[#141416] text-white shadow-xs"
-                                : "text-stone-800"
-                            }`}
-                          >
-                            <div className="min-w-0 flex-1">
-                              <p
-                                className={`font-bold truncate ${
-                                  secili ? "text-[var(--ns-accent,#DFB468)]" : "text-stone-800"
-                                }`}
-                              >
-                                {oge.baslik}
-                              </p>
-                              <p
-                                className={`text-[11px] truncate mt-0.5 ${
-                                  secili ? "text-stone-300" : "text-stone-500"
-                                }`}
-                              >
-                                {oge.altBilgi}
-                              </p>
-                            </div>
-
-                            {oge.etiket && (
-                              <span
-                                className={`shrink-0 px-2.5 py-1 rounded-lg text-[10px] font-bold ${
-                                  secili
-                                    ? "bg-zinc-800 text-[var(--ns-accent,#DFB468)]"
-                                    : "bg-stone-100 text-stone-600"
-                                }`}
-                              >
-                                {oge.etiket} →
-                              </span>
-                            )}
-                          </button>
-                        );
-                      })}
-                    </div>
-                  );
-                })
-              )}
-            </div>
           </div>
         </div>
       )}
@@ -3147,15 +3514,191 @@ export default function UmreYonetimApp() {
                   </button>
                 )}
 
-                <button
-                  type="button"
-                  onClick={aramaPenceresiniAc}
-                  title="Hızlı Arama (Ctrl+K)"
-                  className="touch-manipulation flex items-center gap-1.5 px-3 py-2 rounded-xl bg-stone-50 border border-stone-200 hover:bg-stone-100 text-xs font-semibold text-stone-600 transition"
-                >
-                  <Search className="w-4 h-4 text-[var(--ns-accent-text,#B88B4A)] shrink-0" />
-                  <span>Ara</span>
-                </button>
+                <div className="relative h-9 w-[74px] shrink-0">
+                  <div
+                    className={`absolute right-0 top-0 rounded-xl border overflow-hidden transform-gpu will-change-[width] transition-[width,background-color,border-color,box-shadow] duration-200 ease-out ${
+                      hizliAramaAcik
+                        ? "z-50 w-[360px] bg-white border-[var(--ns-accent,#DFB468)] shadow-2xl"
+                        : "z-10 w-[74px] bg-stone-50 border-stone-200 hover:bg-stone-100 hover:border-[var(--ns-accent,#DFB468)] hover:shadow-xs cursor-pointer select-none"
+                    }`}
+                    onClick={() => {
+                      if (!hizliAramaAcik) aramaPenceresiniAc();
+                    }}
+                  >
+                    <div
+                      className={`h-9 flex items-center ${
+                        hizliAramaAcik ? "px-2 gap-1.5" : "px-3 gap-1.5"
+                      }`}
+                    >
+                      {hizliAramaAcik ? (
+                        <button
+                          type="button"
+                          title="Ara (En Üstteki Sonuca Git)"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            const hedef = evrenselSonuclar[0];
+                            if (hedef) {
+                              hedef.aksiyon();
+                              setHizliAramaAcik(false);
+                              setHizliAramaSorgu("");
+                            }
+                          }}
+                          className="touch-manipulation p-1 rounded-lg hover:bg-stone-100 active:scale-75 transition-transform duration-150 shrink-0 cursor-pointer"
+                        >
+                          <Search className="w-4 h-4 text-[var(--ns-accent-text,#B88B4A)]" />
+                        </button>
+                      ) : (
+                        <Search className="w-4 h-4 text-[var(--ns-accent-text,#B88B4A)] shrink-0" />
+                      )}
+                      {hizliAramaAcik ? (
+                        <>
+                          <input
+                            type="text"
+                            autoFocus
+                            placeholder="Herhangi bir şey arayın..."
+                            value={hizliAramaSorgu}
+                            onChange={(e) => {
+                              setHizliAramaSorgu(e.target.value);
+                              setSeciliAramaIndeks(-1);
+                            }}
+                            onKeyDown={(e) => {
+                              if (e.key === "ArrowDown") {
+                                e.preventDefault();
+                                setSeciliAramaIndeks((prev) =>
+                                  evrenselSonuclar.length > 0
+                                    ? (prev + 1) % evrenselSonuclar.length
+                                    : -1
+                                );
+                              } else if (e.key === "ArrowUp") {
+                                e.preventDefault();
+                                setSeciliAramaIndeks((prev) =>
+                                  evrenselSonuclar.length > 0
+                                    ? prev <= 0
+                                      ? evrenselSonuclar.length - 1
+                                      : prev - 1
+                                    : -1
+                                );
+                              } else if (e.key === "Enter") {
+                                const hedef =
+                                  seciliAramaIndeks >= 0
+                                    ? evrenselSonuclar[seciliAramaIndeks]
+                                    : evrenselSonuclar[0];
+                                if (hedef) {
+                                  e.preventDefault();
+                                  hedef.aksiyon();
+                                  setHizliAramaAcik(false);
+                                  setHizliAramaSorgu("");
+                                }
+                              }
+                            }}
+                            className="ns-search-input flex-1 min-w-0 text-xs font-semibold bg-transparent focus:outline-none border-none placeholder:select-none"
+                          />
+                          {hizliAramaSorgu && (
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setHizliAramaSorgu("");
+                                setSeciliAramaIndeks(-1);
+                              }}
+                              className="text-[11px] text-stone-400 hover:text-stone-700 px-1 shrink-0"
+                            >
+                              Temizle
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setHizliAramaAcik(false);
+                            }}
+                            className="p-1 rounded-lg text-stone-400 hover:text-stone-700 hover:bg-stone-100 shrink-0"
+                          >
+                            <X className="w-3.5 h-3.5" />
+                          </button>
+                        </>
+                      ) : (
+                        <span className="text-xs font-semibold text-stone-600 whitespace-nowrap select-none">
+                          Ara
+                        </span>
+                      )}
+                    </div>
+
+                    {hizliAramaAcik && (
+                      <div
+                        onClick={(e) => e.stopPropagation()}
+                        onMouseMove={() => {
+                          if (seciliAramaIndeks !== -1) setSeciliAramaIndeks(-1);
+                        }}
+                        className="max-h-[340px] overflow-y-auto border-t border-stone-200 p-2 space-y-2.5 text-xs animate-ns-search-drop select-none"
+                      >
+                        {evrenselSonuclar.length === 0 ? (
+                          <p className="text-center text-stone-400 py-8">
+                            &quot;{hizliAramaSorgu}&quot; ile eşleşen bir sonuç bulunamadı.
+                          </p>
+                        ) : (
+                          (
+                            [
+                              "Özellikler & Sayfalar",
+                              "Turlar & Kafileler",
+                              "Umreciler",
+                              "Kasa Hareketleri",
+                            ] as const
+                          ).map((grupAdi) => {
+                            const grupOgeleri = evrenselSonuclar.filter(
+                              (o) => o.grup === grupAdi
+                            );
+                            if (grupOgeleri.length === 0) return null;
+
+                            return (
+                              <div key={grupAdi} className="space-y-0.5">
+                                <p className="font-bold text-stone-400 uppercase tracking-wider text-[10px] px-2 pb-0.5">
+                                  {grupAdi} ({grupOgeleri.length})
+                                </p>
+                                {grupOgeleri.map((oge) => {
+                                  const globalIdx = evrenselSonuclar.findIndex(
+                                    (x) => x.id === oge.id
+                                  );
+                                  const secili = globalIdx === seciliAramaIndeks;
+
+                                  return (
+                                    <button
+                                      key={oge.id}
+                                      type="button"
+                                      onClick={() => {
+                                        oge.aksiyon();
+                                        setHizliAramaAcik(false);
+                                        setHizliAramaSorgu("");
+                                      }}
+                                      className={`ns-search-item w-full flex items-center justify-between gap-2 p-2 rounded-xl text-left text-stone-800 ${
+                                        secili ? "is-active" : ""
+                                      }`}
+                                    >
+                                      <div className="min-w-0 flex-1">
+                                        <p className="ns-search-title font-bold truncate text-xs text-stone-800">
+                                          {oge.baslik}
+                                        </p>
+                                        <p className="ns-search-sub text-[10px] truncate mt-0.5 text-stone-500">
+                                          {oge.altBilgi}
+                                        </p>
+                                      </div>
+
+                                      {oge.etiket && (
+                                        <span className="ns-search-badge shrink-0 px-2 py-0.5 rounded-lg text-[10px] font-bold bg-stone-100 text-stone-600">
+                                          {oge.etiket} →
+                                        </span>
+                                      )}
+                                    </button>
+                                  );
+                                })}
+                              </div>
+                            );
+                          })
+                        )}
+                      </div>
+                    )}
+                  </div>
+                </div>
               </div>
             </div>
 
@@ -3169,7 +3712,7 @@ export default function UmreYonetimApp() {
                   <Logo className="h-10 scale-120 w-auto" />
                 </div>
 
-                <div className="flex items-center justify-end gap-3 shrink-0 pr-0 translate-x-3">
+                <div className="flex items-center justify-end gap-3 shrink-0 -mr-3">
                   {yanPanelModu === "kapali" && (
                     <button
                       type="button"
@@ -3191,15 +3734,150 @@ export default function UmreYonetimApp() {
                     </button>
                   )}
 
-                  <button
-                    type="button"
-                    onClick={aramaPenceresiniAc}
-                    title="Hızlı Arama (Ctrl+K)"
-                    className="touch-manipulation flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-stone-50 border border-stone-200 hover:bg-stone-100 text-xs font-semibold text-stone-600 transition shrink-0"
-                  >
-                    <Search className="w-3.5 h-3.5 text-[var(--ns-accent-text,#B88B4A)] shrink-0" />
-                    <span>Ara</span>
-                  </button>
+                  <div className="relative h-8 w-[64px] shrink-0">
+                    <div
+                      className={`absolute right-0 top-0 rounded-xl border overflow-hidden transform-gpu will-change-[width] transition-[width,background-color,border-color] duration-200 ease-out ${
+                        hizliAramaAcik
+                          ? "z-50 w-[calc(100vw-48px)] max-w-[340px] bg-white border-[var(--ns-accent,#DFB468)] shadow-2xl"
+                          : "z-10 w-[64px] bg-stone-50 border-stone-200 hover:border-[var(--ns-accent,#DFB468)] active:scale-95 cursor-pointer select-none"
+                      }`}
+                      onClick={() => {
+                        if (!hizliAramaAcik) aramaPenceresiniAc();
+                      }}
+                    >
+                      <div
+                        className={`h-8 flex items-center ${
+                          hizliAramaAcik ? "px-2 gap-1.5" : "px-2.5 gap-1"
+                        }`}
+                      >
+                        {hizliAramaAcik ? (
+                          <button
+                            type="button"
+                            title="Ara"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              const hedef = evrenselSonuclar[0];
+                              if (hedef) {
+                                hedef.aksiyon();
+                                setHizliAramaAcik(false);
+                                setHizliAramaSorgu("");
+                              }
+                            }}
+                            className="touch-manipulation p-1 rounded-lg active:scale-75 transition-transform duration-150 shrink-0"
+                          >
+                            <Search className="w-3.5 h-3.5 text-[var(--ns-accent-text,#B88B4A)]" />
+                          </button>
+                        ) : (
+                          <Search className="w-3.5 h-3.5 text-[var(--ns-accent-text,#B88B4A)] shrink-0" />
+                        )}
+                        {hizliAramaAcik ? (
+                          <>
+                            <input
+                              type="text"
+                              autoFocus
+                              placeholder="Herhangi bir şey arayın..."
+                              value={hizliAramaSorgu}
+                              onChange={(e) => {
+                                setHizliAramaSorgu(e.target.value);
+                                setSeciliAramaIndeks(-1);
+                              }}
+                              onKeyDown={(e) => {
+                                if (e.key === "Enter") {
+                                  const hedef =
+                                    seciliAramaIndeks >= 0
+                                      ? evrenselSonuclar[seciliAramaIndeks]
+                                      : evrenselSonuclar[0];
+                                  if (hedef) {
+                                    e.preventDefault();
+                                    hedef.aksiyon();
+                                    setHizliAramaAcik(false);
+                                    setHizliAramaSorgu("");
+                                  }
+                                }
+                              }}
+                              className="flex-1 min-w-0 text-xs font-semibold bg-transparent focus:outline-none border-none"
+                            />
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setHizliAramaAcik(false);
+                              }}
+                              className="p-0.5 rounded-lg text-stone-400 hover:text-stone-700 shrink-0"
+                            >
+                              <X className="w-3.5 h-3.5" />
+                            </button>
+                          </>
+                        ) : (
+                          <span className="text-xs font-semibold text-stone-600 whitespace-nowrap">
+                            Ara
+                          </span>
+                        )}
+                      </div>
+
+                      {hizliAramaAcik && (
+                        <div
+                          onClick={(e) => e.stopPropagation()}
+                          className="max-h-[320px] overflow-y-auto border-t border-stone-200 p-2 space-y-2.5 text-xs animate-ns-search-drop select-none"
+                        >
+                          {evrenselSonuclar.length === 0 ? (
+                            <p className="text-center text-stone-400 py-8">
+                              &quot;{hizliAramaSorgu}&quot; ile eşleşen bir sonuç bulunamadı.
+                            </p>
+                          ) : (
+                            (
+                              [
+                                "Özellikler & Sayfalar",
+                                "Turlar & Kafileler",
+                                "Umreciler",
+                                "Kasa Hareketleri",
+                              ] as const
+                            ).map((grupAdi) => {
+                              const grupOgeleri = evrenselSonuclar.filter(
+                                (o) => o.grup === grupAdi
+                              );
+                              if (grupOgeleri.length === 0) return null;
+
+                              return (
+                                <div key={grupAdi} className="space-y-0.5">
+                                  <p className="font-bold text-stone-400 uppercase tracking-wider text-[10px] px-2 pb-0.5">
+                                    {grupAdi} ({grupOgeleri.length})
+                                  </p>
+                                  {grupOgeleri.map((oge) => (
+                                    <button
+                                      key={oge.id}
+                                      type="button"
+                                      onClick={() => {
+                                        oge.aksiyon();
+                                        setHizliAramaAcik(false);
+                                        setHizliAramaSorgu("");
+                                      }}
+                                      className="ns-search-item w-full flex items-center justify-between gap-2 p-2 rounded-xl text-left text-stone-800"
+                                    >
+                                      <div className="min-w-0 flex-1">
+                                        <p className="ns-search-title font-bold truncate text-xs text-stone-800">
+                                          {oge.baslik}
+                                        </p>
+                                        <p className="ns-search-sub text-[10px] truncate mt-0.5 text-stone-500">
+                                          {oge.altBilgi}
+                                        </p>
+                                      </div>
+
+                                      {oge.etiket && (
+                                        <span className="ns-search-badge shrink-0 px-2 py-0.5 rounded-lg text-[10px] font-bold bg-stone-100 text-stone-600">
+                                          {oge.etiket} →
+                                        </span>
+                                      )}
+                                    </button>
+                                  ))}
+                                </div>
+                              );
+                            })
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  </div>
                 </div>
               </div>
 
@@ -3240,6 +3918,13 @@ export default function UmreYonetimApp() {
               </div>
             </div>
           </header>
+
+          {hizliAramaAcik && (
+            <div
+              onClick={() => setHizliAramaAcik(false)}
+              className="fixed inset-0 z-40 bg-black/15"
+            />
+          )}
         </div>
       </div>
 
@@ -3440,7 +4125,7 @@ export default function UmreYonetimApp() {
                         <ArrowUpRight className="w-4 h-4 text-[var(--ns-accent-text,#9E7538)] transition-transform duration-200 group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
                       </div>
                       <p className="text-2xl font-bold text-[var(--ns-accent-text,#9E7538)]">
-                        {kalanToplamAlacak.toLocaleString("tr-TR")} $
+                        {formatSeciliDoviz(kalanToplamAlacak)}
                       </p>
                       <span className="text-[11px] font-semibold text-stone-500">
                         Tahsilat Oranı: %{tahsilatOrani}
@@ -3556,13 +4241,13 @@ export default function UmreYonetimApp() {
                           <div className="p-3.5 rounded-xl bg-stone-50 border border-stone-200/80">
                             <span className="text-stone-500 block">Tahsil Edilen</span>
                             <span className="text-base font-bold text-emerald-700 mt-1 block">
-                              +{toplamTahsilEdilen.toLocaleString("tr-TR")} $
+                              +{formatSeciliDoviz(toplamTahsilEdilen)}
                             </span>
                           </div>
                           <div className="p-3.5 rounded-xl bg-stone-50 border border-stone-200/80">
                             <span className="text-stone-500 block">Toplam Sözleşme</span>
                             <span className="text-base font-bold text-stone-800 mt-1 block">
-                              {beklenenToplamCiro.toLocaleString("tr-TR")} $
+                              {formatSeciliDoviz(beklenenToplamCiro)}
                             </span>
                           </div>
                         </div>
@@ -3709,7 +4394,7 @@ export default function UmreYonetimApp() {
                       <div className="text-right">
                         <span className="text-xs text-stone-400 block">Kalan Alacak</span>
                         <span className="text-2xl font-bold text-[var(--ns-accent-text,#9E7538)]">
-                          {kalanToplamAlacak.toLocaleString("tr-TR")} $
+                          {formatSeciliDoviz(kalanToplamAlacak)}
                         </span>
                       </div>
                     </div>
@@ -3836,9 +4521,9 @@ export default function UmreYonetimApp() {
                         Toplam Sözleşme Cirosu
                       </span>
                       <p className="text-2xl font-bold text-stone-900 mt-1">
-                        {beklenenToplamCiro.toLocaleString("tr-TR")} $
+                        {formatSeciliDoviz(beklenenToplamCiro)}
                       </p>
-                      {tlKarsiligiGoster && (
+                      {tlKarsiligiGoster && varsayilanDoviz !== "TL" && (
                         <span className="text-[11px] text-stone-400">
                           ≈ {Math.round(beklenenToplamCiro * usdKur).toLocaleString("tr-TR")} ₺
                         </span>
@@ -3852,7 +4537,7 @@ export default function UmreYonetimApp() {
                         Tahsil Edilen Tutar
                       </span>
                       <p className="text-2xl font-bold text-emerald-700 mt-1">
-                        +{toplamTahsilEdilen.toLocaleString("tr-TR")} $
+                        +{formatSeciliDoviz(toplamTahsilEdilen)}
                       </p>
                       <span className="text-[11px] text-stone-400">
                         Tahsilat Oranı: %{tahsilatOrani}
@@ -3866,9 +4551,9 @@ export default function UmreYonetimApp() {
                         Kalan Toplam Alacak
                       </span>
                       <p className="text-2xl font-bold text-[var(--ns-accent-text,#9E7538)] mt-1">
-                        {kalanToplamAlacak.toLocaleString("tr-TR")} $
+                        {formatSeciliDoviz(kalanToplamAlacak)}
                       </p>
-                      {tlKarsiligiGoster && (
+                      {tlKarsiligiGoster && varsayilanDoviz !== "TL" && (
                         <span className="text-[11px] text-stone-400">
                           ≈ {Math.round(kalanToplamAlacak * usdKur).toLocaleString("tr-TR")} ₺
                         </span>
@@ -3915,9 +4600,9 @@ export default function UmreYonetimApp() {
                               </span>
                             </div>
                             <div className="flex justify-between text-xs text-stone-600">
-                              <span>Ciro: {ciro.toLocaleString("tr-TR")} $</span>
+                              <span>Ciro: {formatSeciliDoviz(ciro)}</span>
                               <span className="font-bold text-emerald-700">
-                                Tahsil: {odenen.toLocaleString("tr-TR")} $
+                                Tahsil: {formatSeciliDoviz(odenen)}
                               </span>
                             </div>
                           </div>
@@ -4611,7 +5296,7 @@ export default function UmreYonetimApp() {
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                       <div className="p-4 bg-stone-50 rounded-xl border border-stone-200/80 flex flex-wrap items-center justify-between gap-2">
                         <p className="font-semibold text-stone-800 text-xs md:text-sm">
-                          Kasa Varsayılan Döviz
+                          Varsayılan Döviz Birimi
                         </p>
                         <div className="inline-flex bg-white p-1 rounded-xl border border-stone-200 gap-1">
                           {(["USD", "SAR", "TL"] as const).map((birim) => (
@@ -4622,7 +5307,12 @@ export default function UmreYonetimApp() {
                                 titresimVer(10);
                                 setVarsayilanDoviz(birim);
                                 localStorage.setItem("nurusiyah_varsayilan_doviz", birim);
-                                setYedekMesaji(`Kasa varsayılan dövizi ${birim} yapıldı.`);
+                                window.dispatchEvent(
+                                  new CustomEvent("ns:varsayilan-doviz-degisti", {
+                                    detail: birim,
+                                  })
+                                );
+                                setYedekMesaji(`Varsayılan döviz birimi ${birim} yapıldı.`);
                                 setTimeout(() => setYedekMesaji(""), 2500);
                               }}
                               className={`touch-manipulation px-3 py-1.5 rounded-lg text-xs font-bold transition ${
@@ -4733,15 +5423,22 @@ export default function UmreYonetimApp() {
                                 <button
                                   type="button"
                                   onClick={() => {
+                                    const yeniSabit = !sabit;
                                     const guncel = {
                                       ...kurModlari,
-                                      [ikili.anahtar]: !sabit,
+                                      [ikili.anahtar]: yeniSabit,
                                     };
                                     setKurModlari(guncel);
                                     localStorage.setItem(
                                       "nurusiyah_kur_modlari_v2",
                                       JSON.stringify(guncel)
                                     );
+                                    if (yeniSabit) {
+                                      localStorage.setItem(
+                                        "nurusiyah_sabit_kurlar_v2",
+                                        JSON.stringify({ usdKur, sarKur, usdSarKur })
+                                      );
+                                    }
                                   }}
                                   className={`touch-manipulation px-2.5 py-1 rounded-lg text-[10px] font-bold transition ${
                                     sabit
@@ -4759,7 +5456,11 @@ export default function UmreYonetimApp() {
                                 value={ikili.deger || ""}
                                 onChange={(e) => {
                                   const temiz = e.target.value.replace(",", ".");
-                                  ikili.degistir(temiz === "" ? 0 : Number(temiz));
+                                  if (temiz === "") return;
+                                  const sayi = Number(temiz);
+                                  if (!Number.isNaN(sayi) && sayi >= 0) {
+                                    ikili.degistir(sayi);
+                                  }
                                 }}
                                 className="w-full h-9 px-2.5 rounded-lg border border-stone-200 bg-white text-xs font-bold disabled:bg-stone-50 disabled:text-stone-500"
                               />
@@ -4821,6 +5522,59 @@ export default function UmreYonetimApp() {
                           {kayitliPin ? "Güncelle" : "Kilidi Aç"}
                         </button>
                       </div>
+                    </div>
+
+                    <div className="p-4 bg-stone-50 rounded-xl border border-stone-200/80 space-y-3">
+                      <div className="flex items-center justify-between gap-3">
+                        <div className="flex items-center gap-3 min-w-0">
+                          <FlaskConical className="w-5 h-5 text-[var(--ns-accent-text,#9E7538)] shrink-0" />
+                          <div className="min-w-0">
+                            <p className="font-semibold text-stone-800">
+                              Test &amp; Geliştirici Özellikleri
+                            </p>
+                            <p className="text-xs text-stone-500">
+                              Pasaport tarayıcıda ham OCR logu, toplu yeni kayıt sıfırlama ve deneme yolcu üreticiyi açar
+                            </p>
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={testOzellikleriDegistir}
+                          className={`touch-manipulation px-4 py-2 rounded-xl text-xs font-bold shrink-0 transition ${
+                            testOzellikleri
+                              ? "bg-[#141416] text-[var(--ns-accent,#DFB468)]"
+                              : "bg-white hover:bg-stone-100 text-stone-700 border border-stone-200"
+                          }`}
+                        >
+                          {testOzellikleri ? "Açık" : "Kapalı"}
+                        </button>
+                      </div>
+
+                      {testOzellikleri && (
+                        <div className="pt-3 border-t border-stone-200 flex flex-wrap items-center gap-2">
+                          <button
+                            type="button"
+                            onClick={() => ornekDenemeYolculariEkle(5)}
+                            className="touch-manipulation px-3 py-1.5 rounded-xl bg-white hover:bg-stone-100 text-stone-800 border border-stone-300 text-xs font-bold transition"
+                          >
+                            +5 Deneme Yolcusu Ekle
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => ornekDenemeYolculariEkle(15)}
+                            className="touch-manipulation px-3 py-1.5 rounded-xl bg-white hover:bg-stone-100 text-stone-800 border border-stone-300 text-xs font-bold transition"
+                          >
+                            +15 Deneme Yolcusu Ekle
+                          </button>
+                          <button
+                            type="button"
+                            onClick={ornekDenemeYolculariniSil}
+                            className="touch-manipulation px-3 py-1.5 rounded-xl bg-red-50 hover:bg-red-100 text-red-700 border border-red-200 text-xs font-bold transition"
+                          >
+                            Test Yolcularını Temizle
+                          </button>
+                        </div>
+                      )}
                     </div>
                   </div>
                 </div>
