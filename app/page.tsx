@@ -519,6 +519,7 @@ export default function UmreYonetimApp() {
   const [bulutDurumu, setBulutDurumu] = useState<string>("Bağlanıyor...");
   const [kasaYenileKey, setKasaYenileKey] = useState<number>(0);
   const [sablonYenileKey, setSablonYenileKey] = useState<number>(0);
+  const [odalamaYenileKey, setOdalamaYenileKey] = useState<number>(0);
   const [guncellemeBilgisi, setGuncellemeBilgisi] = useState<{
     version: string;
     apkUrl: string;
@@ -1411,6 +1412,22 @@ export default function UmreYonetimApp() {
       gSablonlar ??
       JSON.parse(localStorage.getItem("nurusiyah_excel_sablonlar_v1") || "[]");
 
+    const odalamaMap: Record<string, unknown> = {};
+    const kilitMap: Record<string, unknown> = {};
+    try {
+      for (let i = 0; i < localStorage.length; i++) {
+        const key = localStorage.key(i);
+        if (!key) continue;
+        if (key.startsWith("nurusiyah_odalar_v2_")) {
+          const turIdKey = key.replace("nurusiyah_odalar_v2_", "");
+          odalamaMap[turIdKey] = JSON.parse(localStorage.getItem(key) || "[]");
+        } else if (key.startsWith("nurusiyah_kilitli_odalar_v2_")) {
+          const turIdKey = key.replace("nurusiyah_kilitli_odalar_v2_", "");
+          kilitMap[turIdKey] = JSON.parse(localStorage.getItem(key) || "{}");
+        }
+      }
+    } catch {}
+
     try {
       const res = await fetch(`${SUPABASE_URL}/rest/v1/app_state`, {
         method: "POST",
@@ -1428,6 +1445,8 @@ export default function UmreYonetimApp() {
             umreciler: gUmreciler,
             kasa: kasaVerisi,
             excelSablonlar: sablonVerisi,
+            odalamaV2: odalamaMap,
+            kilitliOdalarV2: kilitMap,
           },
           updated_at: new Date().toISOString(),
         }),
@@ -1469,22 +1488,25 @@ export default function UmreYonetimApp() {
         uzaktanGuncelleniyorRef.current = true;
 
         if (Array.isArray(d.turlar)) {
-          setTurlar(d.turlar);
-          localStorage.setItem("nurusiyah_turlar_v3", JSON.stringify(d.turlar));
+          const yeniTurlarStr = JSON.stringify(d.turlar);
+          if (localStorage.getItem("nurusiyah_turlar_v3") !== yeniTurlarStr) {
+            setTurlar(d.turlar);
+            localStorage.setItem("nurusiyah_turlar_v3", yeniTurlarStr);
+          }
         }
         if (Array.isArray(d.silinenTurlar)) {
-          setSilinenTurlar(d.silinenTurlar);
-          localStorage.setItem(
-            "nurusiyah_silinen_turlar_v3",
-            JSON.stringify(d.silinenTurlar)
-          );
+          const yeniSilinenStr = JSON.stringify(d.silinenTurlar);
+          if (localStorage.getItem("nurusiyah_silinen_turlar_v3") !== yeniSilinenStr) {
+            setSilinenTurlar(d.silinenTurlar);
+            localStorage.setItem("nurusiyah_silinen_turlar_v3", yeniSilinenStr);
+          }
         }
         if (Array.isArray(d.umreciler)) {
-          setUmreciler(d.umreciler);
-          localStorage.setItem(
-            "nurusiyah_umreciler_v3",
-            JSON.stringify(d.umreciler)
-          );
+          const yeniUmrecilerStr = JSON.stringify(d.umreciler);
+          if (localStorage.getItem("nurusiyah_umreciler_v3") !== yeniUmrecilerStr) {
+            setUmreciler(d.umreciler);
+            localStorage.setItem("nurusiyah_umreciler_v3", yeniUmrecilerStr);
+          }
         }
         if (Array.isArray(d.kasa)) {
           const mevcutKasaStr = localStorage.getItem("nurusiyah_kasa_v2") || "[]";
@@ -1498,6 +1520,37 @@ export default function UmreYonetimApp() {
 
         let yerelSablonlariBulutaIt = false;
         let itilecekSablonlar: unknown[] = [];
+
+        let odalamaDegistiMi = false;
+        if (d.odalamaV2 && typeof d.odalamaV2 === "object") {
+          Object.entries(d.odalamaV2 as Record<string, unknown>).forEach(
+            ([turIdKey, odaListesi]) => {
+              const lsKey = `nurusiyah_odalar_v2_${turIdKey}`;
+              const yeniStr = JSON.stringify(Array.isArray(odaListesi) ? odaListesi : []);
+              if (localStorage.getItem(lsKey) !== yeniStr) {
+                localStorage.setItem(lsKey, yeniStr);
+                odalamaDegistiMi = true;
+              }
+            }
+          );
+        }
+        if (d.kilitliOdalarV2 && typeof d.kilitliOdalarV2 === "object") {
+          Object.entries(d.kilitliOdalarV2 as Record<string, unknown>).forEach(
+            ([turIdKey, kilitObj]) => {
+              const lsKey = `nurusiyah_kilitli_odalar_v2_${turIdKey}`;
+              const yeniStr = JSON.stringify(
+                kilitObj && typeof kilitObj === "object" ? kilitObj : {}
+              );
+              if (localStorage.getItem(lsKey) !== yeniStr) {
+                localStorage.setItem(lsKey, yeniStr);
+                odalamaDegistiMi = true;
+              }
+            }
+          );
+        }
+        if (odalamaDegistiMi) {
+          setOdalamaYenileKey((prev) => prev + 1);
+        }
 
         if (Array.isArray(d.excelSablonlar)) {
           const mevcutSablonStr =
@@ -1592,9 +1645,18 @@ export default function UmreYonetimApp() {
       const islemler = (event as CustomEvent<Islem[]>).detail;
       if (Array.isArray(islemler)) setKasaAramaListesi(islemler);
     };
+    const odalamaDegisti = () => {
+      if (yuklendi && bulutIlkOkumaTamamRef.current && !uzaktanGuncelleniyorRef.current) {
+        bulutaYaz(turlar, silinenTurlar, umreciler);
+      }
+    };
     window.addEventListener("nurusiyah:kasa-guncellendi", kasaDegisti);
-    return () => window.removeEventListener("nurusiyah:kasa-guncellendi", kasaDegisti);
-  }, []);
+    window.addEventListener("nurusiyah:odalama-guncellendi", odalamaDegisti);
+    return () => {
+      window.removeEventListener("nurusiyah:kasa-guncellendi", kasaDegisti);
+      window.removeEventListener("nurusiyah:odalama-guncellendi", odalamaDegisti);
+    };
+  }, [yuklendi, turlar, silinenTurlar, umreciler]);
 
   useEffect(() => {
     if (yuklendi && bulutIlkOkumaTamamRef.current) {
@@ -4984,6 +5046,7 @@ const handleYedekIndir = async () => {
               {seciliDetayTuru ? (
                 <div key={`tur-detay-${seciliDetayTuru.id}`} className="animate-ns-enter">
                   <TurDetay
+                    key={`tur-detay-${seciliDetayTuru.id}-${odalamaYenileKey}`}
                     tur={seciliDetayTuru}
                     varsayilanDoviz={varsayilanDoviz}
                     usdKur={usdKur}

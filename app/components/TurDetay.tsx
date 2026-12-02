@@ -161,11 +161,18 @@ export default function TurDetay({
     }
   }, [tur.id, odaStorageKey, kilitStorageKey]);
 
+  const ilkOdaKayitAtlandiRef = useRef<boolean>(false);
+
   useEffect(() => {
     if (typeof window === "undefined") return;
     if (yukluOdaTurIdRef.current !== tur.id) return;
     try {
       localStorage.setItem(odaStorageKey, JSON.stringify(manuelOdalar));
+      if (!ilkOdaKayitAtlandiRef.current) {
+        ilkOdaKayitAtlandiRef.current = true;
+        return;
+      }
+      window.dispatchEvent(new Event("nurusiyah:odalama-guncellendi"));
     } catch {}
   }, [manuelOdalar, odaStorageKey, tur.id]);
 
@@ -174,6 +181,8 @@ export default function TurDetay({
     if (yukluOdaTurIdRef.current !== tur.id) return;
     try {
       localStorage.setItem(kilitStorageKey, JSON.stringify(kilitliOdalar));
+      if (!ilkOdaKayitAtlandiRef.current) return;
+      window.dispatchEvent(new Event("nurusiyah:odalama-guncellendi"));
     } catch {}
   }, [kilitliOdalar, kilitStorageKey, tur.id]);
 
