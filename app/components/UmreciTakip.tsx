@@ -1463,11 +1463,11 @@ export default function UmreciTakip({
 
         <td className="p-3.5">
           {u.ucretsizMi ? (
-            <div className="min-w-[215px] text-center text-[11px] font-bold text-stone-700 px-2 py-1.5 rounded-xl bg-stone-100 border border-stone-200">
+            <div className="w-max min-w-[13.5rem] text-center text-[11px] font-bold text-stone-700 px-2.5 py-1.5 rounded-xl bg-stone-100 border border-stone-200 whitespace-nowrap">
               0 $ (Ücretsiz)
             </div>
           ) : odemeGirilenId === u.id ? (
-            <div className="w-[225px] bg-stone-50 p-2 rounded-xl border border-[var(--ns-accent,#DFB468)] space-y-1.5">
+            <div className="w-max min-w-[15.5rem] bg-stone-50 p-2 rounded-xl border border-[var(--ns-accent,#DFB468)] space-y-1.5">
               <div className="flex items-center justify-between gap-1">
                 <div className="inline-flex bg-stone-200/80 p-0.5 rounded-lg text-[10px]">
                   <button
@@ -1608,8 +1608,8 @@ export default function UmreciTakip({
               )}
             </div>
           ) : (
-            <div className="w-[172px] flex items-center justify-between gap-2 bg-stone-50/90 px-2 py-1.5 rounded-xl border border-stone-200/80">
-              <div className="flex-1 min-w-0 space-y-1">
+            <div className="ns-odeme-kutu flex items-center justify-between gap-2.5 bg-stone-50/90 px-2.5 py-1.5 rounded-xl border border-stone-200/80">
+              <div className="flex-1 min-w-max shrink-0 space-y-1">
                 <div className="text-[11px] font-bold text-stone-800 whitespace-nowrap leading-none">
                   {u.toplamTutar > 0 || u.odenenTutar > 0 ? (
                     <>
@@ -1693,10 +1693,10 @@ export default function UmreciTakip({
           >
             <div
               onClick={(e) => e.stopPropagation()}
-              className="w-full max-w-2xl bg-white rounded-2xl border border-stone-200 shadow-2xl overflow-hidden flex flex-col max-h-[88vh] animate-ns-pop"
+              className="ns-duzenle-modal w-full max-w-2xl bg-white rounded-2xl border border-stone-200 shadow-2xl overflow-hidden flex flex-col max-h-[94vh] animate-ns-pop"
             >
               {/* Başlık */}
-              <div className="px-4 py-3 border-b border-stone-100 flex items-center justify-between gap-2">
+              <div className="px-4 py-2 border-b border-stone-100 flex items-center justify-between gap-2">
                 <span className="text-xs sm:text-sm font-bold text-stone-900 truncate">
                   Yolcu Düzenle — {editForm.adSoyad}
                 </span>
@@ -1713,9 +1713,9 @@ export default function UmreciTakip({
               </div>
 
               {/* İçerik */}
-              <div className="p-4 overflow-y-auto space-y-4 text-xs">
+              <div className="px-4 py-2.5 overflow-y-auto space-y-2.5 text-xs">
                 {/* 1. KİMLİK & İLETİŞİM */}
-                <div className="space-y-2.5">
+                <div className="space-y-1.5">
                   <p className="text-[10px] font-bold uppercase tracking-wider text-stone-400">
                     Kimlik &amp; İletişim
                   </p>
@@ -1814,7 +1814,7 @@ export default function UmreciTakip({
                 </div>
 
                 {/* 2. PASAPORT & TARİHLER */}
-                <div className="space-y-2.5 pt-3 border-t border-stone-100">
+                <div className="space-y-1.5 pt-2 border-t border-stone-100">
                   <p className="text-[10px] font-bold uppercase tracking-wider text-stone-400">
                     Pasaport &amp; Tarihler
                   </p>
@@ -1876,7 +1876,7 @@ export default function UmreciTakip({
                 </div>
 
                 {/* 3. KAFİLE, ODA, YAŞ & ROL */}
-                <div className="space-y-2.5 pt-3 border-t border-stone-100">
+                <div className="space-y-1.5 pt-2 border-t border-stone-100">
                   <p className="text-[10px] font-bold uppercase tracking-wider text-stone-400">
                     Kafile, Oda &amp; Özel Durum
                   </p>
@@ -2068,7 +2068,7 @@ export default function UmreciTakip({
               </div>
 
               {/* Alt Butonlar */}
-              <div className="px-4 py-3 border-t border-stone-100 bg-stone-50 flex items-center justify-end gap-2">
+              <div className="px-4 py-2 border-t border-stone-100 bg-stone-50 flex items-center justify-end gap-2">
                 <button
                   type="button"
                   onClick={() => {
@@ -2795,7 +2795,7 @@ export default function UmreciTakip({
                                     ) : (
                                       <div className="flex items-center justify-between gap-3 bg-stone-50/80 px-3 py-2 rounded-xl border border-stone-200/80">
                                         <div className="flex-1 min-w-0 space-y-1">
-                                          <div className="flex items-center justify-between text-[11px] font-bold">
+                                          <div className="flex flex-wrap items-center justify-between gap-x-2 text-[11px] font-bold">
                                             <span className="text-stone-800">
                                               {paraGoster(u.odenenTutar)} / {paraGoster(u.toplamTutar)}
                                             </span>

@@ -962,7 +962,7 @@ return (
           >
             <div
               onClick={(e) => e.stopPropagation()}
-              className="w-full max-w-2xl bg-white rounded-2xl border border-stone-200 shadow-2xl overflow-hidden flex flex-col max-h-[94vh] animate-ns-pop"
+              className="ns-duzenle-modal w-full max-w-2xl bg-white rounded-2xl border border-stone-200 shadow-2xl overflow-hidden flex flex-col max-h-[94vh] animate-ns-pop"
             >
               <div className="px-4 py-2 border-b border-stone-100 flex items-center justify-between gap-2">
                 <span className="text-xs sm:text-sm font-bold text-stone-900 truncate">
@@ -1721,11 +1721,11 @@ return (
                         </td>
 <td className="p-3.5">
                           {u.ucretsizMi ? (
-                            <div className="w-[172px] text-center text-[11px] font-bold text-stone-700 px-2 py-1.5 rounded-xl bg-stone-100 border border-stone-200">
+                            <div className="w-max min-w-[13.5rem] text-center text-[11px] font-bold text-stone-700 px-2.5 py-1.5 rounded-xl bg-stone-100 border border-stone-200 whitespace-nowrap">
                               0 $ (Ücretsiz)
                             </div>
                           ) : odemeGirilenId === u.id ? (
-                            <div className="w-[225px] bg-stone-50 p-2 rounded-xl border border-[var(--ns-accent,#DFB468)] space-y-1.5">
+                            <div className="w-max min-w-[15.5rem] bg-stone-50 p-2 rounded-xl border border-[var(--ns-accent,#DFB468)] space-y-1.5">
                               <div className="flex items-center justify-between gap-1">
                                 <div className="inline-flex bg-stone-200/80 p-0.5 rounded-lg text-[10px]">
                                   <button
@@ -1875,8 +1875,8 @@ return (
                             ).length;
 
                             return (
-                              <div className="w-[172px] flex items-center justify-between gap-2 bg-stone-50/90 px-2 py-1.5 rounded-xl border border-stone-200/80">
-                                <div className="flex-1 min-w-0 space-y-1">
+                              <div className="ns-odeme-kutu flex items-center justify-between gap-2.5 bg-stone-50/90 px-2.5 py-1.5 rounded-xl border border-stone-200/80">
+                                <div className="flex-1 min-w-max shrink-0 space-y-1">
                                   <div className="text-[11px] font-bold text-stone-800 whitespace-nowrap leading-none">
                                     {paraGoster(u.odenenTutar)}
                                     <span className="text-stone-400 font-normal">

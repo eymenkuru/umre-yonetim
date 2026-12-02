@@ -797,3 +797,66 @@ select:focus {
   background-color: #25252c !important;
   border-color: color-mix(in srgb, var(--ns-accent, #DFB468) 45%, transparent) !important;
 }
+/* Büyük & Rahat Mod Sıkışma / Taşma Koruması */
+.ns-odeme-kutu {
+  width: max-content;
+  min-width: 0;
+  flex-shrink: 0;
+}
+
+.ns-odeme-kutu > div:first-child {
+  flex: 0 0 auto !important;
+  width: max-content;
+  min-width: 0;
+}
+
+.ns-font-buyuk td.p-3\.5,
+.ns-font-buyuk th.p-3\.5 {
+  padding: 0.65rem 0.6rem;
+}
+
+.ns-font-rahat td.p-3\.5,
+.ns-font-rahat th.p-3\.5 {
+  padding: 0.55rem 0.5rem;
+}
+
+/* Yolcu Düzenle Modalı: Büyük & Rahat modda kaydırmasız tek ekrana sığdır */
+.ns-font-buyuk .ns-duzenle-modal,
+.ns-font-rahat .ns-duzenle-modal {
+  max-height: 96vh;
+  max-width: 50rem;
+}
+
+.ns-font-buyuk .ns-duzenle-modal > div:first-child,
+.ns-font-buyuk .ns-duzenle-modal > div:last-child,
+.ns-font-rahat .ns-duzenle-modal > div:first-child,
+.ns-font-rahat .ns-duzenle-modal > div:last-child {
+  padding-top: 0.45rem;
+  padding-bottom: 0.45rem;
+}
+
+.ns-font-buyuk .ns-duzenle-modal > div:nth-child(2),
+.ns-font-rahat .ns-duzenle-modal > div:nth-child(2) {
+  padding-top: 0.6rem;
+  padding-bottom: 0.6rem;
+}
+
+.ns-font-buyuk .ns-duzenle-modal > div:nth-child(2) > div + div,
+.ns-font-rahat .ns-duzenle-modal > div:nth-child(2) > div + div {
+  margin-top: 0.55rem;
+  padding-top: 0.55rem;
+}
+
+.ns-font-buyuk .ns-duzenle-modal label,
+.ns-font-rahat .ns-duzenle-modal label {
+  margin-bottom: 0.15rem;
+  line-height: 1.15;
+}
+
+.ns-font-buyuk .ns-duzenle-modal .h-9 {
+  height: 2.05rem;
+}
+
+.ns-font-rahat .ns-duzenle-modal .h-9 {
+  height: 1.9rem;
+}
