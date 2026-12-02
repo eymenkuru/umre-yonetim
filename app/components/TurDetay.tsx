@@ -58,9 +58,16 @@ interface Props {
   onPasaportToggle: (id: number) => void;
   onVizeDegistir: (id: number) => void;
   onCantaToggle?: (id: number) => void;
+  kayitliOdalar?: OdaKarti[];
+  kayitliKilitliOdalar?: Record<number, boolean>;
+  onOdalarDegistir?: (
+    turId: number,
+    yeniOdalar: OdaKarti[],
+    yeniKilitler?: Record<number, boolean>
+  ) => void;
 }
 
-interface OdaKarti {
+export interface OdaKarti {
   odaNo: number;
   tip: "2 Kişilik" | "3 Kişilik" | "4 Kişilik";
   uyeler: Umreci[];
@@ -81,6 +88,9 @@ export default function TurDetay({
   onPasaportToggle,
   onVizeDegistir,
   onCantaToggle,
+  kayitliOdalar,
+  kayitliKilitliOdalar,
+  onOdalarDegistir,
 }: Props) {
   const [altSekme, setAltSekme] = useState<
     "kayit" | "odalar" | "ucus" | "hoca-prim" | "detaylar"
@@ -114,77 +124,92 @@ export default function TurDetay({
   const odalarKapsayiciRef = useRef<HTMLDivElement>(null);
 
   const [manuelOdalar, setManuelOdalar] = useState<OdaKarti[]>(() => {
+    if (Array.isArray(kayitliOdalar) && kayitliOdalar.length > 0) {
+      return kayitliOdalar;
+    }
     if (typeof window === "undefined") return [];
     try {
       const kayitli = localStorage.getItem(odaStorageKey);
-      return kayitli ? JSON.parse(kayitli) : [];
+      const parsed = kayitli ? JSON.parse(kayitli) : [];
+      return Array.isArray(parsed) ? parsed : [];
     } catch {
       return [];
     }
   });
 
   const [kilitliOdalar, setKilitliOdalar] = useState<Record<number, boolean>>(() => {
+    if (kayitliKilitliOdalar && Object.keys(kayitliKilitliOdalar).length > 0) {
+      return kayitliKilitliOdalar;
+    }
     if (typeof window === "undefined") return {};
     try {
       const kayitli = localStorage.getItem(kilitStorageKey);
-      return kayitli ? JSON.parse(kayitli) : {};
+      const parsed = kayitli ? JSON.parse(kayitli) : {};
+      return parsed && typeof parsed === "object" ? parsed : {};
     } catch {
       return {};
     }
   });
 
-  const [seciliOdaUyeler, setSeciliOdaUyeler] = useState<Record<number, boolean>>({});
+  const [seciliOdaUyeler, setSeciliOdaUyeler] = useState<Record<string, boolean>>({});
   const [odaDuzenleModal, setOdaDuzenleModal] = useState<{
     odaNo: number;
     tip: "2 Kişilik" | "3 Kişilik" | "4 Kişilik";
   } | null>(null);
   const [secilenYolcuId, setSecilenYolcuId] = useState<string>("");
-  const [suruklenenUmreciId, setSuruklenenUmreciId] = useState<number | null>(null);
+  const [suruklenenUmreciId, setSuruklenenUmreciId] = useState<string | null>(null);
   const [hedefOdaNo, setHedefOdaNo] = useState<number | null>(null);
+  const [odaUyariMesaji, setOdaUyariMesaji] = useState<string>("");
 
-  const yukluOdaTurIdRef = useRef<number>(tur.id);
+  const disOdaJson = JSON.stringify(kayitliOdalar ?? []);
+  const disKilitJson = JSON.stringify(kayitliKilitliOdalar ?? {});
+  const sonDisOdaJsonRef = useRef<string>(disOdaJson);
+  const sonDisKilitJsonRef = useRef<string>(disKilitJson);
+  const aktifTurIdRef = useRef<number>(tur.id);
 
   useEffect(() => {
-    if (typeof window === "undefined") return;
-    if (yukluOdaTurIdRef.current !== tur.id) {
-      try {
-        const kayitliOda = localStorage.getItem(odaStorageKey);
-        const kayitliKilit = localStorage.getItem(kilitStorageKey);
-        setManuelOdalar(kayitliOda ? JSON.parse(kayitliOda) : []);
-        setKilitliOdalar(kayitliKilit ? JSON.parse(kayitliKilit) : {});
-        setSeciliOdaUyeler({});
-      } catch {
-        setManuelOdalar([]);
-        setKilitliOdalar({});
-      }
-      yukluOdaTurIdRef.current = tur.id;
+    if (aktifTurIdRef.current !== tur.id) {
+      aktifTurIdRef.current = tur.id;
+      sonDisOdaJsonRef.current = disOdaJson;
+      sonDisKilitJsonRef.current = disKilitJson;
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      setManuelOdalar(kayitliOdalar ?? []);
+      setKilitliOdalar(kayitliKilitliOdalar ?? {});
+      setSeciliOdaUyeler({});
+      return;
     }
-  }, [tur.id, odaStorageKey, kilitStorageKey]);
+    if (kayitliOdalar !== undefined && disOdaJson !== sonDisOdaJsonRef.current) {
+      sonDisOdaJsonRef.current = disOdaJson;
+      setManuelOdalar(kayitliOdalar);
+    }
+    if (
+      kayitliKilitliOdalar !== undefined &&
+      disKilitJson !== sonDisKilitJsonRef.current
+    ) {
+      sonDisKilitJsonRef.current = disKilitJson;
+      setKilitliOdalar(kayitliKilitliOdalar);
+    }
+  }, [tur.id, kayitliOdalar, kayitliKilitliOdalar, disOdaJson, disKilitJson]);
 
-  const ilkOdaKayitAtlandiRef = useRef<boolean>(false);
-
-  useEffect(() => {
-    if (typeof window === "undefined") return;
-    if (yukluOdaTurIdRef.current !== tur.id) return;
+  const odalariKaydet = (
+    yeniOdalar: OdaKarti[],
+    yeniKilitler?: Record<number, boolean>
+  ) => {
+    const guncelKilitler = yeniKilitler ?? kilitliOdalar;
+    sonDisOdaJsonRef.current = JSON.stringify(yeniOdalar);
+    sonDisKilitJsonRef.current = JSON.stringify(guncelKilitler);
+    setManuelOdalar(yeniOdalar);
+    if (yeniKilitler !== undefined) {
+      setKilitliOdalar(yeniKilitler);
+    }
     try {
-      localStorage.setItem(odaStorageKey, JSON.stringify(manuelOdalar));
-      if (!ilkOdaKayitAtlandiRef.current) {
-        ilkOdaKayitAtlandiRef.current = true;
-        return;
+      localStorage.setItem(odaStorageKey, JSON.stringify(yeniOdalar));
+      if (yeniKilitler !== undefined) {
+        localStorage.setItem(kilitStorageKey, JSON.stringify(yeniKilitler));
       }
-      window.dispatchEvent(new Event("nurusiyah:odalama-guncellendi"));
     } catch {}
-  }, [manuelOdalar, odaStorageKey, tur.id]);
-
-  useEffect(() => {
-    if (typeof window === "undefined") return;
-    if (yukluOdaTurIdRef.current !== tur.id) return;
-    try {
-      localStorage.setItem(kilitStorageKey, JSON.stringify(kilitliOdalar));
-      if (!ilkOdaKayitAtlandiRef.current) return;
-      window.dispatchEvent(new Event("nurusiyah:odalama-guncellendi"));
-    } catch {}
-  }, [kilitliOdalar, kilitStorageKey, tur.id]);
+    onOdalarDegistir?.(tur.id, yeniOdalar, yeniKilitler);
+  };
 
   useEffect(() => {
     if (!odaDuzenleModal) return;
@@ -560,15 +585,16 @@ export default function TurDetay({
   };
 
   const guncelOdaListesi = (): OdaKarti[] => {
-    const turYolcuMap = new Map(turYolculari.map((u) => [u.id, u]));
+    const turYolcuMap = new Map(turYolculari.map((u) => [String(u.id), u]));
     return manuelOdalar
       .map((oda) => {
-        const gorulenIds = new Set<number>();
+        const gorulenIds = new Set<string>();
         const guncelUyeler: Umreci[] = [];
         for (const u of oda.uyeler || []) {
-          const gercek = turYolcuMap.get(u.id);
-          if (gercek && !gorulenIds.has(gercek.id)) {
-            gorulenIds.add(gercek.id);
+          const uid = String(u.id);
+          const gercek = turYolcuMap.get(uid);
+          if (gercek && !gorulenIds.has(uid)) {
+            gorulenIds.add(uid);
             guncelUyeler.push(gercek);
           }
         }
@@ -578,61 +604,128 @@ export default function TurDetay({
   };
 
   const odalar = guncelOdaListesi();
-  const yerlesmisIdSet = new Set<number>();
-  odalar.forEach((o) => o.uyeler.forEach((u) => yerlesmisIdSet.add(u.id)));
-  const yerlesmemisYolcular = turYolculari.filter((u) => !yerlesmisIdSet.has(u.id));
+  const yerlesmisIdSet = new Set<string>();
+  odalar.forEach((o) => o.uyeler.forEach((u) => yerlesmisIdSet.add(String(u.id))));
+  const yerlesmemisYolcular = turYolculari.filter(
+    (u) => !yerlesmisIdSet.has(String(u.id))
+  );
 
   const filtrelenmisOdalar =
     odaFilterTip === "Tümü" ? odalar : odalar.filter((o) => o.tip === odaFilterTip);
 
   const otomatikKaristirVeYerlestir = () => {
-    // Mevcut yerleşimi ve kilitleri tamamen sıfırla, kurallara göre baştan dağıt
-    setKilitliOdalar({});
+    const uretilen = otomatikOdaOlustur();
+    if (uretilen.length === 0) {
+      setOdaUyariMesaji(
+        "Otomatik dağıtım için yolcuların oda tipi (2'li, 3'lü veya 4'lü) seçili olmalıdır. Aşağıdan yolcuları seçip manuel odaya alabilirsiniz."
+      );
+      setTimeout(() => setOdaUyariMesaji(""), 5000);
+      return;
+    }
+    setOdaUyariMesaji("");
     setSeciliOdaUyeler({});
-    setManuelOdalar(otomatikOdaOlustur());
+    odalariKaydet(uretilen, {});
   };
 
   const seciliUyeleriYeniOdayaTasi = (
     hedefTip: "2 Kişilik" | "3 Kişilik" | "4 Kişilik"
   ) => {
-    const seciliIds = Object.keys(seciliOdaUyeler)
-      .filter((k) => seciliOdaUyeler[Number(k)])
-      .map(Number);
-    if (seciliIds.length === 0) return;
+    const seciliIdSet = new Set(
+      Object.keys(seciliOdaUyeler).filter((k) => seciliOdaUyeler[k])
+    );
+    if (seciliIdSet.size === 0) return;
 
     const maxKapasite = odaKapasitesi(hedefTip);
-    if (seciliIds.length > maxKapasite) {
+    if (seciliIdSet.size > maxKapasite) {
       alert(`${hedefTip} odaya en fazla ${maxKapasite} kişi yerleştirebilirsiniz.`);
       return;
     }
 
     const mevcut = guncelOdaListesi();
-    const secilenKisiler = turYolculari.filter((u) => seciliIds.includes(u.id));
+    const kilitliOdadakiSecili = mevcut.find(
+      (o) =>
+        kilitliOdalar[o.odaNo] &&
+        o.uyeler.some((u) => seciliIdSet.has(String(u.id)))
+    );
+    if (kilitliOdadakiSecili) {
+      setOdaUyariMesaji(
+        `Oda #${kilitliOdadakiSecili.odaNo} kilitli olduğu için içindeki yolcu çıkarılamaz. Önce oda kilidini açın.`
+      );
+      setTimeout(() => setOdaUyariMesaji(""), 4000);
+      return;
+    }
+
+    const secilenKisiler = turYolculari.filter((u) =>
+      seciliIdSet.has(String(u.id))
+    );
+    if (secilenKisiler.length === 0) return;
+
     const kalanOdalar = mevcut
       .map((o) => ({
         ...o,
-        uyeler: o.uyeler.filter((u) => !seciliIds.includes(u.id)),
+        uyeler: o.uyeler.filter((u) => !seciliIdSet.has(String(u.id))),
       }))
       .filter((o) => o.uyeler.length > 0);
 
     const yeniOdaNo =
       kalanOdalar.reduce((max, o) => Math.max(max, o.odaNo), 0) + 1;
 
-    setManuelOdalar([
-      ...kalanOdalar,
-      { odaNo: yeniOdaNo, tip: hedefTip, uyeler: secilenKisiler },
-    ]);
-    setKilitliOdalar((prev) => ({ ...prev, [yeniOdaNo]: true }));
+    setOdaUyariMesaji("");
+    odalariKaydet(
+      [
+        ...kalanOdalar,
+        { odaNo: yeniOdaNo, tip: hedefTip, uyeler: secilenKisiler },
+      ],
+      { ...kilitliOdalar, [yeniOdaNo]: true }
+    );
     setSeciliOdaUyeler({});
   };
 
-  const yolcuOdayaTasi = (umreciId: number, hedefOdaNumarasi: number) => {
-    const kaynakOda = odalar.find((o) => o.uyeler.some((u) => u.id === umreciId));
+  const yolcuOdayaTasi = (
+    umreciId: number | string,
+    hedefOdaNumarasi: number,
+    yedekTip?: "2 Kişilik" | "3 Kişilik" | "4 Kişilik"
+  ) => {
+    const hedefIdStr = String(umreciId);
+    const kaynakOda = odalar.find((o) =>
+      o.uyeler.some((u) => String(u.id) === hedefIdStr)
+    );
     const hedefOda = odalar.find((o) => o.odaNo === hedefOdaNumarasi);
-    const tasinanKisi = turYolculari.find((u) => u.id === umreciId);
+    const tasinanKisi = turYolculari.find((u) => String(u.id) === hedefIdStr);
 
-    if (!hedefOda || !tasinanKisi) return;
-    if (kaynakOda && kaynakOda.odaNo === hedefOda.odaNo) return;
+    if (!tasinanKisi) return;
+    if (kaynakOda && hedefOda && kaynakOda.odaNo === hedefOda.odaNo) return;
+
+    if (kaynakOda && kilitliOdalar[kaynakOda.odaNo]) {
+      setOdaUyariMesaji(
+        `Oda #${kaynakOda.odaNo} kilitli olduğu için yolcu çıkarılamaz. Önce oda kilidini açın.`
+      );
+      setTimeout(() => setOdaUyariMesaji(""), 4000);
+      return;
+    }
+
+    if (hedefOda && kilitliOdalar[hedefOda.odaNo]) {
+      setOdaUyariMesaji(
+        `Oda #${hedefOda.odaNo} kilitli olduğu için yolcu eklenemez. Önce oda kilidini açın.`
+      );
+      setTimeout(() => setOdaUyariMesaji(""), 4000);
+      return;
+    }
+
+    if (!hedefOda) {
+      if (!yedekTip) return;
+      const kalanlar = odalar
+        .map((oda) => ({
+          ...oda,
+          uyeler: oda.uyeler.filter((u) => String(u.id) !== hedefIdStr),
+        }))
+        .filter((oda) => oda.uyeler.length > 0);
+      odalariKaydet([
+        ...kalanlar,
+        { odaNo: hedefOdaNumarasi, tip: yedekTip, uyeler: [tasinanKisi] },
+      ]);
+      return;
+    }
 
     const maxKapasite = odaKapasitesi(hedefOda.tip);
     if (hedefOda.uyeler.length >= maxKapasite) {
@@ -647,7 +740,7 @@ export default function TurDetay({
         if (kaynakOda && oda.odaNo === kaynakOda.odaNo) {
           return {
             ...oda,
-            uyeler: oda.uyeler.filter((u) => u.id !== umreciId),
+            uyeler: oda.uyeler.filter((u) => String(u.id) !== hedefIdStr),
           };
         }
         if (oda.odaNo === hedefOda.odaNo) {
@@ -657,22 +750,35 @@ export default function TurDetay({
       })
       .filter((oda) => oda.uyeler.length > 0 || oda.odaNo === hedefOda.odaNo);
 
-    setManuelOdalar(guncel);
+    odalariKaydet(guncel);
   };
 
-  const yolcuOdadanCikar = (umreciId: number) => {
+  const yolcuOdadanCikar = (umreciId: number | string) => {
+    const hedefIdStr = String(umreciId);
+    const kaynakOda = odalar.find((o) =>
+      o.uyeler.some((u) => String(u.id) === hedefIdStr)
+    );
+    if (kaynakOda && kilitliOdalar[kaynakOda.odaNo]) {
+      setOdaUyariMesaji(
+        `Oda #${kaynakOda.odaNo} kilitli olduğu için yolcu çıkarılamaz. Önce oda kilidini açın.`
+      );
+      setTimeout(() => setOdaUyariMesaji(""), 4000);
+      return;
+    }
+
     const guncel = odalar
       .map((oda) => ({
         ...oda,
-        uyeler: oda.uyeler.filter((u) => u.id !== umreciId),
+        uyeler: oda.uyeler.filter((u) => String(u.id) !== hedefIdStr),
       }))
       .filter((oda) => oda.uyeler.length > 0);
-    setManuelOdalar(guncel);
+    odalariKaydet(guncel);
   };
 
   const bosYeniOdaAc = (tip: "2 Kişilik" | "3 Kişilik" | "4 Kişilik") => {
     const yeniOdaNo = odalar.reduce((max, o) => Math.max(max, o.odaNo), 0) + 1;
-    setManuelOdalar([...odalar, { odaNo: yeniOdaNo, tip, uyeler: [] }]);
+    setSecilenYolcuId("");
+    odalariKaydet([...odalar, { odaNo: yeniOdaNo, tip, uyeler: [] }]);
     setOdaDuzenleModal({ odaNo: yeniOdaNo, tip });
   };
 
@@ -2310,14 +2416,19 @@ return (
             </div>
           </div>
 
+          {odaUyariMesaji && (
+            <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-xs font-semibold">
+              {odaUyariMesaji}
+            </div>
+          )}
+
           {/* YERLEŞTİRİLMEMİŞ YOLCULAR HAVUZU */}
           <div
             onDragOver={(e) => e.preventDefault()}
             onDrop={(e) => {
               e.preventDefault();
-              const idStr = e.dataTransfer.getData("text/plain");
-              const tasinanId = Number(idStr) || suruklenenUmreciId;
-              if (tasinanId) yolcuOdadanCikar(tasinanId);
+              const idStr = e.dataTransfer.getData("text/plain") || suruklenenUmreciId;
+              if (idStr) yolcuOdadanCikar(idStr);
               setSuruklenenUmreciId(null);
               setHedefOdaNo(null);
             }}
@@ -2336,9 +2447,8 @@ return (
                 <button
                   type="button"
                   onClick={() => {
-                    setManuelOdalar([]);
-                    setKilitliOdalar({});
                     setSeciliOdaUyeler({});
+                    odalariKaydet([], {});
                   }}
                   className="touch-manipulation px-3 py-1.5 rounded-xl border border-stone-200 hover:border-red-300 text-stone-500 hover:text-red-600 text-xs font-semibold transition"
                 >
@@ -2354,7 +2464,8 @@ return (
             ) : (
               <div className="grid grid-cols-2 lg:grid-cols-3 gap-1.5 sm:gap-2 max-h-64 overflow-y-auto pr-1">
                 {yerlesmemisYolcular.map((u) => {
-                  const secili = Boolean(seciliOdaUyeler[u.id]);
+                  const uid = String(u.id);
+                  const secili = Boolean(seciliOdaUyeler[uid]);
                   const kisaOda =
                     u.odaTipi === "2 Kişilik"
                       ? "2'li"
@@ -2365,31 +2476,30 @@ return (
                       : "—";
                   return (
                     <div
-                      key={u.id}
+                      key={uid}
                       draggable
+                      onClick={() =>
+                        setSeciliOdaUyeler((prev) => ({
+                          ...prev,
+                          [uid]: !prev[uid],
+                        }))
+                      }
                       onDragStart={(e) => {
-                        setSuruklenenUmreciId(u.id);
-                        e.dataTransfer.setData("text/plain", String(u.id));
+                        setSuruklenenUmreciId(uid);
+                        e.dataTransfer.setData("text/plain", uid);
                       }}
                       onDragEnd={() => {
                         setSuruklenenUmreciId(null);
                         setHedefOdaNo(null);
                       }}
-                      className={`flex items-center justify-between gap-1.5 px-2 py-1.5 sm:px-3 sm:py-2 rounded-xl border text-[11px] sm:text-xs cursor-grab active:cursor-grabbing transition min-w-0 ${
+                      className={`flex items-center justify-between gap-1.5 px-2 py-1.5 sm:px-3 sm:py-2 rounded-xl border text-[11px] sm:text-xs cursor-pointer select-none transition min-w-0 ${
                         secili
                           ? "bg-[#141416] text-white border-[#141416]"
                           : "bg-white border-stone-200 hover:border-[var(--ns-accent,#DFB468)]"
                       }`}
                     >
                       <div className="flex items-center gap-1.5 sm:gap-2 min-w-0">
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setSeciliOdaUyeler((prev) => ({
-                              ...prev,
-                              [u.id]: !prev[u.id],
-                            }))
-                          }
+                        <span
                           className={`w-4 h-4 rounded border flex items-center justify-center shrink-0 ${
                             secili
                               ? "bg-[var(--ns-accent,#DFB468)] border-[var(--ns-accent,#DFB468)] text-[var(--ns-accent-fg,#111113)]"
@@ -2397,7 +2507,7 @@ return (
                           }`}
                         >
                           {secili && <Check className="w-3 h-3" />}
-                        </button>
+                        </span>
                         <span className="font-semibold truncate">{u.adSoyad}</span>
                       </div>
                       <span
@@ -2462,16 +2572,25 @@ return (
                   <div
                     key={oda.odaNo}
                     onDragOver={(e) => {
+                      if (kilitli) return;
                       e.preventDefault();
                       setHedefOdaNo(oda.odaNo);
                     }}
                     onDragLeave={() => setHedefOdaNo(null)}
                     onDrop={(e) => {
                       e.preventDefault();
-                      const idStr = e.dataTransfer.getData("text/plain");
-                      const tasinanId = Number(idStr) || suruklenenUmreciId;
-                      if (tasinanId) {
-                        yolcuOdayaTasi(tasinanId, oda.odaNo);
+                      if (kilitli) {
+                        setOdaUyariMesaji(
+                          `Oda #${oda.odaNo} kilitli olduğu için yolcu eklenemez. Önce oda kilidini açın.`
+                        );
+                        setTimeout(() => setOdaUyariMesaji(""), 4000);
+                        setSuruklenenUmreciId(null);
+                        setHedefOdaNo(null);
+                        return;
+                      }
+                      const idStr = e.dataTransfer.getData("text/plain") || suruklenenUmreciId;
+                      if (idStr) {
+                        yolcuOdayaTasi(idStr, oda.odaNo);
                       }
                       setSuruklenenUmreciId(null);
                       setHedefOdaNo(null);
@@ -2492,10 +2611,10 @@ return (
                         <button
                           type="button"
                           onClick={() =>
-                            setKilitliOdalar((prev) => ({
-                              ...prev,
-                              [oda.odaNo]: !prev[oda.odaNo],
-                            }))
+                            odalariKaydet(odalar, {
+                              ...kilitliOdalar,
+                              [oda.odaNo]: !kilitliOdalar[oda.odaNo],
+                            })
                           }
                           title={kilitli ? "Oda Kilidini Aç" : "Odayı Sabitle / Kilitle"}
                           className={`p-1 rounded-lg transition ${
@@ -2524,34 +2643,41 @@ return (
 
                     <div className="space-y-1.5">
                       {oda.uyeler.map((uye, i) => {
-                        const secili = Boolean(seciliOdaUyeler[uye.id]);
+                        const uyeId = String(uye.id);
+                        const secili = Boolean(seciliOdaUyeler[uyeId]);
                         return (
                           <div
-                            key={uye.id}
-                            draggable
+                            key={uyeId}
+                            draggable={!kilitli}
+                            onClick={() => {
+                              if (kilitli) return;
+                              setSeciliOdaUyeler((prev) => ({
+                                ...prev,
+                                [uyeId]: !prev[uyeId],
+                              }));
+                            }}
                             onDragStart={(e) => {
-                              setSuruklenenUmreciId(uye.id);
-                              e.dataTransfer.setData("text/plain", String(uye.id));
+                              if (kilitli) {
+                                e.preventDefault();
+                                return;
+                              }
+                              setSuruklenenUmreciId(uyeId);
+                              e.dataTransfer.setData("text/plain", uyeId);
                             }}
                             onDragEnd={() => {
                               setSuruklenenUmreciId(null);
                               setHedefOdaNo(null);
                             }}
-                            className={`flex items-center justify-between gap-2 px-3 py-2 rounded-xl border text-xs cursor-grab active:cursor-grabbing transition ${
-                              secili
-                                ? "bg-[#141416] text-white border-[#141416]"
-                                : "bg-white border-stone-200/70 hover:border-[var(--ns-accent,#DFB468)]"
+                            className={`flex items-center justify-between gap-2 px-3 py-2 rounded-xl border text-xs select-none transition ${
+                              kilitli
+                                ? "bg-stone-50 border-stone-200/70 opacity-85 cursor-not-allowed"
+                                : secili
+                                ? "bg-[#141416] text-white border-[#141416] cursor-pointer"
+                                : "bg-white border-stone-200/70 hover:border-[var(--ns-accent,#DFB468)] cursor-pointer"
                             }`}
                           >
                             <div className="flex items-center gap-2 min-w-0">
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  setSeciliOdaUyeler((prev) => ({
-                                    ...prev,
-                                    [uye.id]: !prev[uye.id],
-                                  }))
-                                }
+                              <span
                                 className={`w-4 h-4 rounded border flex items-center justify-center shrink-0 ${
                                   secili
                                     ? "bg-[var(--ns-accent,#DFB468)] border-[var(--ns-accent,#DFB468)] text-[var(--ns-accent-fg,#111113)]"
@@ -2559,7 +2685,7 @@ return (
                                 }`}
                               >
                                 {secili && <Check className="w-3 h-3" />}
-                              </button>
+                              </span>
                               <span className="font-semibold truncate">
                                 {i + 1}. {uye.adSoyad}
                               </span>
@@ -2578,13 +2704,21 @@ return (
                         <button
                           key={idx}
                           type="button"
+                          disabled={kilitli}
                           onClick={() => {
+                            if (kilitli) return;
                             setSecilenYolcuId("");
                             setOdaDuzenleModal({ odaNo: oda.odaNo, tip: oda.tip });
                           }}
-                          className="w-full text-left px-3 py-2 rounded-xl border border-dashed border-stone-300 hover:border-[var(--ns-accent,#DFB468)] hover:bg-[var(--ns-accent-soft,rgba(223,180,104,0.16))] text-xs text-stone-500 hover:text-[var(--ns-accent-text,#8C662E)] font-medium transition"
+                          className={`w-full text-left px-3 py-2 rounded-xl border border-dashed text-xs font-medium transition ${
+                            kilitli
+                              ? "border-stone-200 text-stone-400 bg-stone-50/60 cursor-not-allowed"
+                              : "border-stone-300 hover:border-[var(--ns-accent,#DFB468)] hover:bg-[var(--ns-accent-soft,rgba(223,180,104,0.16))] text-stone-500 hover:text-[var(--ns-accent-text,#8C662E)]"
+                          }`}
                         >
-                          + Boş Yatak (Tıkla veya Yolcu Sürükle)
+                          {kilitli
+                            ? "Boş Yatak (Oda Kilitli)"
+                            : "+ Boş Yatak (Tıkla veya Yolcu Sürükle)"}
                         </button>
                       ))}
                     </div>
@@ -2594,72 +2728,104 @@ return (
             </div>
           )}
 
-          {odaDuzenleModal && (
-            <div
-              onClick={() => setOdaDuzenleModal(null)}
-              className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4"
-            >
+          {odaDuzenleModal &&
+            typeof document !== "undefined" &&
+            createPortal(
               <div
-                onClick={(e) => e.stopPropagation()}
-                className="w-full max-w-md bg-white rounded-2xl border border-stone-200 p-5 space-y-4 shadow-xl"
+                onClick={() => setOdaDuzenleModal(null)}
+                className="fixed inset-0 z-[999] bg-black/55 backdrop-blur-xs flex items-center justify-center p-4"
               >
-                <div className="flex justify-between items-center border-b border-stone-100 pb-3">
-                  <h4 className="font-bold text-stone-800 text-sm">
-                    Oda #{odaDuzenleModal.odaNo} ({odaDuzenleModal.tip}) — Yolcu Ekle
-                  </h4>
-                  <button
-                    type="button"
-                    onClick={() => setOdaDuzenleModal(null)}
-                    className="text-xs text-stone-400 hover:text-stone-700"
-                  >
-                    Kapat ✕
-                  </button>
-                </div>
+                <div
+                  onClick={(e) => e.stopPropagation()}
+                  className="w-full max-w-md bg-white rounded-2xl border border-stone-200 p-5 space-y-4 shadow-2xl"
+                >
+                  <div className="flex justify-between items-center border-b border-stone-100 pb-3">
+                    <h4 className="font-bold text-stone-800 text-sm">
+                      Oda #{odaDuzenleModal.odaNo} ({odaDuzenleModal.tip}) — Yolcu Ekle
+                    </h4>
+                    <button
+                      type="button"
+                      onClick={() => setOdaDuzenleModal(null)}
+                      className="text-xs text-stone-400 hover:text-stone-700"
+                    >
+                      Kapat ✕
+                    </button>
+                  </div>
 
-                <div className="space-y-2">
-                  <label className="block text-xs font-semibold text-stone-600">
-                    Bu odaya yerleştirilecek yolcuyu seçin:
-                  </label>
-                  <OzelSecici
-                    secenekler={[
-                      { value: "", label: "Yolcu seçiniz..." },
-                      ...turYolculari.map((y) => ({
-                        value: String(y.id),
-                        label: `${y.adSoyad} (${y.odaTipi})`,
-                      })),
-                    ]}
-                    seciliDeger={secilenYolcuId}
-                    onDegistir={(val) => setSecilenYolcuId(val)}
-                  />
-                </div>
+                  <div className="space-y-2">
+                    <label className="block text-xs font-semibold text-stone-600">
+                      Oda Tipi:
+                    </label>
+                    <div className="grid grid-cols-3 gap-1.5">
+                      {(["2 Kişilik", "3 Kişilik", "4 Kişilik"] as const).map((t) => (
+                        <button
+                          key={t}
+                          type="button"
+                          onClick={() => {
+                            setOdaDuzenleModal({ ...odaDuzenleModal, tip: t });
+                            const guncel = odalar.map((o) =>
+                              o.odaNo === odaDuzenleModal.odaNo ? { ...o, tip: t } : o
+                            );
+                            odalariKaydet(guncel);
+                          }}
+                          className={`py-1.5 rounded-xl text-xs font-bold border transition ${
+                            odaDuzenleModal.tip === t
+                              ? "bg-[#141416] text-[var(--ns-accent,#DFB468)] border-[#141416]"
+                              : "bg-stone-50 text-stone-600 border-stone-200"
+                          }`}
+                        >
+                          {t}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
 
-                <div className="flex justify-end gap-2 pt-2">
-                  <button
-                    type="button"
-                    onClick={() => setOdaDuzenleModal(null)}
-                    className="px-4 py-2 rounded-xl border border-stone-200 text-xs font-semibold text-stone-600"
-                  >
-                    İptal
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      if (secilenYolcuId) {
-                        yolcuOdayaTasi(
-                          Number(secilenYolcuId),
-                          odaDuzenleModal.odaNo
-                        );
-                      }
-                      setOdaDuzenleModal(null);
-                    }}
-                    className="px-4 py-2 rounded-xl bg-[#141416] text-[var(--ns-accent,#DFB468)] text-xs font-bold"
-                  >
-                    Odaya Yerleştir
-                  </button>
+                  <div className="space-y-2">
+                    <label className="block text-xs font-semibold text-stone-600">
+                      Bu odaya yerleştirilecek yolcuyu seçin:
+                    </label>
+                    <OzelSecici
+                      secenekler={[
+                        { value: "", label: "Yolcu seçiniz..." },
+                        ...turYolculari.map((y) => ({
+                          value: String(y.id),
+                          label: `${y.adSoyad} (${y.odaTipi || "Belirsiz"})`,
+                        })),
+                      ]}
+                      seciliDeger={secilenYolcuId}
+                      onDegistir={(val) => setSecilenYolcuId(val)}
+                    />
+                  </div>
+
+                  <div className="flex justify-end gap-2 pt-2">
+                    <button
+                      type="button"
+                      onClick={() => setOdaDuzenleModal(null)}
+                      className="px-4 py-2 rounded-xl border border-stone-200 text-xs font-semibold text-stone-600"
+                    >
+                      İptal
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (secilenYolcuId) {
+                          yolcuOdayaTasi(
+                            secilenYolcuId,
+                            odaDuzenleModal.odaNo,
+                            odaDuzenleModal.tip
+                          );
+                        }
+                        setOdaDuzenleModal(null);
+                      }}
+                      className="px-4 py-2 rounded-xl bg-[#141416] text-[var(--ns-accent,#DFB468)] text-xs font-bold"
+                    >
+                      Odaya Yerleştir
+                    </button>
+                  </div>
                 </div>
-              </div>
-            </div>
-          )}
+              </div>,
+              document.body
+            )}
         </div>
       )}
 

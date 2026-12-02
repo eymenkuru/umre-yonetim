@@ -54,13 +54,69 @@ import TurHesaplayici, {
   Umreci,
   turGecmisMi,
 } from "./components/TurHesaplayici";
-import TurDetay from "./components/TurDetay";
+import TurDetay, { OdaKarti } from "./components/TurDetay";
 import UmreciTakip from "./components/UmreciTakip";
 import KasaYonetimi, { Islem } from "./components/KasaYonetimi";
 import ListeYazdirmaAraci from "./components/ListeYazdirmaAraci";
 import OzelSecici from "./components/OzelSecici";
 import Logo from "./components/Logo";
 import { dosyaIndir } from "./lib/dosyaIndir";
+
+const yerelOdalariOku = () => {
+  const odalama: Record<string, OdaKarti[]> = {};
+  const kilitler: Record<string, Record<number, boolean>> = {};
+  if (typeof window === "undefined") return { odalama, kilitler };
+  try {
+    for (let i = 0; i < localStorage.length; i++) {
+      const key = localStorage.key(i);
+      if (!key) continue;
+      if (key.startsWith("nurusiyah_odalar_v2_")) {
+        const turIdKey = key.replace("nurusiyah_odalar_v2_", "");
+        const parsed = JSON.parse(localStorage.getItem(key) || "[]");
+        if (Array.isArray(parsed)) odalama[turIdKey] = parsed;
+      } else if (key.startsWith("nurusiyah_kilitli_odalar_v2_")) {
+        const turIdKey = key.replace("nurusiyah_kilitli_odalar_v2_", "");
+        const parsed = JSON.parse(localStorage.getItem(key) || "{}");
+        if (parsed && typeof parsed === "object") kilitler[turIdKey] = parsed;
+      }
+    }
+  } catch {}
+  return { odalama, kilitler };
+};
+
+const yerelOdalariYaz = (
+  odalama: Record<string, OdaKarti[]>,
+  kilitler: Record<string, Record<number, boolean>>
+) => {
+  if (typeof window === "undefined") return;
+  try {
+    const mevcutAnahtarlar: string[] = [];
+    for (let i = 0; i < localStorage.length; i++) {
+      const key = localStorage.key(i);
+      if (
+        key &&
+        (key.startsWith("nurusiyah_odalar_v2_") ||
+          key.startsWith("nurusiyah_kilitli_odalar_v2_"))
+      ) {
+        mevcutAnahtarlar.push(key);
+      }
+    }
+    mevcutAnahtarlar.forEach((k) => localStorage.removeItem(k));
+
+    Object.entries(odalama).forEach(([turIdKey, liste]) => {
+      localStorage.setItem(
+        `nurusiyah_odalar_v2_${turIdKey}`,
+        JSON.stringify(Array.isArray(liste) ? liste : [])
+      );
+    });
+    Object.entries(kilitler).forEach(([turIdKey, kObj]) => {
+      localStorage.setItem(
+        `nurusiyah_kilitli_odalar_v2_${turIdKey}`,
+        JSON.stringify(kObj && typeof kObj === "object" ? kObj : {})
+      );
+    });
+  } catch {}
+};
 
 const SUPABASE_URL = "https://qujpptzycjoiesrmuhmw.supabase.co";
 const SUPABASE_KEY = "sb_publishable_vHKonYCTIWcLekgvLi-RaA_0QvVtmJw";
@@ -519,7 +575,16 @@ export default function UmreYonetimApp() {
   const [bulutDurumu, setBulutDurumu] = useState<string>("Bağlanıyor...");
   const [kasaYenileKey, setKasaYenileKey] = useState<number>(0);
   const [sablonYenileKey, setSablonYenileKey] = useState<number>(0);
-  const [odalamaYenileKey, setOdalamaYenileKey] = useState<number>(0);
+  const [odalamaHaritasi, setOdalamaHaritasi] = useState<
+    Record<string, OdaKarti[]>
+  >({});
+  const [kilitliOdalarHaritasi, setKilitliOdalarHaritasi] = useState<
+    Record<string, Record<number, boolean>>
+  >({});
+  const odalamaHaritasiRef = useRef<Record<string, OdaKarti[]>>({});
+  const kilitliOdalarHaritasiRef = useRef<
+    Record<string, Record<number, boolean>>
+  >({});
   const [guncellemeBilgisi, setGuncellemeBilgisi] = useState<{
     version: string;
     apkUrl: string;
@@ -532,6 +597,7 @@ export default function UmreYonetimApp() {
   const bulutIlkOkumaTamamRef = useRef<boolean>(false);
   const uzaktanGuncelleniyorRef = useRef<boolean>(false);
   const sonKayitZamaniRef = useRef<number>(0);
+  const kayitBekleyenOdalamaRef = useRef<boolean>(false);
 
   const aktifHexRenk =
     vurguRengi === "emerald"
@@ -1400,7 +1466,9 @@ export default function UmreYonetimApp() {
     gSilinen: TurPaketi[],
     gUmreciler: Umreci[],
     gKasa?: unknown[],
-    gSablonlar?: unknown[]
+    gSablonlar?: unknown[],
+    gOdalama?: Record<string, OdaKarti[]>,
+    gKilitler?: Record<string, Record<number, boolean>>
   ) => {
     sonKayitZamaniRef.current = Date.now();
     if (!bulutIlkOkumaTamamRef.current) return;
@@ -1411,22 +1479,27 @@ export default function UmreYonetimApp() {
     const sablonVerisi =
       gSablonlar ??
       JSON.parse(localStorage.getItem("nurusiyah_excel_sablonlar_v1") || "[]");
-
-    const odalamaMap: Record<string, unknown> = {};
-    const kilitMap: Record<string, unknown> = {};
-    try {
-      for (let i = 0; i < localStorage.length; i++) {
-        const key = localStorage.key(i);
-        if (!key) continue;
-        if (key.startsWith("nurusiyah_odalar_v2_")) {
-          const turIdKey = key.replace("nurusiyah_odalar_v2_", "");
-          odalamaMap[turIdKey] = JSON.parse(localStorage.getItem(key) || "[]");
-        } else if (key.startsWith("nurusiyah_kilitli_odalar_v2_")) {
-          const turIdKey = key.replace("nurusiyah_kilitli_odalar_v2_", "");
-          kilitMap[turIdKey] = JSON.parse(localStorage.getItem(key) || "{}");
-        }
-      }
-    } catch {}
+    const hamOdalama = gOdalama ?? odalamaHaritasiRef.current;
+    const odalamaVerisi: Record<string, OdaKarti[]> = {};
+    Object.entries(hamOdalama || {}).forEach(([turIdKey, liste]) => {
+      if (!Array.isArray(liste)) return;
+      odalamaVerisi[turIdKey] = liste
+        .filter((o) => o && Array.isArray(o.uyeler) && o.uyeler.length > 0)
+        .map((o) => ({
+          odaNo: Number(o.odaNo),
+          tip: o.tip,
+          uyeler: o.uyeler.map(
+            (u) =>
+              ({
+                id: u.id,
+                adSoyad: u.adSoyad,
+                odaTipi: u.odaTipi,
+                pasaportNo: u.pasaportNo || "",
+              }) as Umreci
+          ),
+        }));
+    });
+    const kilitVerisi = gKilitler ?? kilitliOdalarHaritasiRef.current;
 
     try {
       const res = await fetch(`${SUPABASE_URL}/rest/v1/app_state`, {
@@ -1445,13 +1518,15 @@ export default function UmreYonetimApp() {
             umreciler: gUmreciler,
             kasa: kasaVerisi,
             excelSablonlar: sablonVerisi,
-            odalamaV2: odalamaMap,
-            kilitliOdalarV2: kilitMap,
+            odalamaV2: odalamaVerisi,
+            kilitliOdalarV2: kilitVerisi,
+            odalamaSenkronV3: true,
           },
           updated_at: new Date().toISOString(),
         }),
       });
       if (res.ok) {
+        kayitBekleyenOdalamaRef.current = false;
         setBulutDurumu("Senkron (Canlı)");
       } else {
         setBulutDurumu("Tablo Hatası!");
@@ -1518,38 +1593,46 @@ export default function UmreYonetimApp() {
           setKasaAramaListesi(d.kasa);
         }
 
-        let yerelSablonlariBulutaIt = false;
-        let itilecekSablonlar: unknown[] = [];
+        let yerelVeriyiBulutaIt = false;
+        let itilecekSablonlar: unknown[] | undefined = undefined;
+        let itilecekOdalama: Record<string, OdaKarti[]> | undefined = undefined;
+        let itilecekKilitler: Record<string, Record<number, boolean>> | undefined =
+          undefined;
 
-        let odalamaDegistiMi = false;
-        if (d.odalamaV2 && typeof d.odalamaV2 === "object") {
-          Object.entries(d.odalamaV2 as Record<string, unknown>).forEach(
-            ([turIdKey, odaListesi]) => {
-              const lsKey = `nurusiyah_odalar_v2_${turIdKey}`;
-              const yeniStr = JSON.stringify(Array.isArray(odaListesi) ? odaListesi : []);
-              if (localStorage.getItem(lsKey) !== yeniStr) {
-                localStorage.setItem(lsKey, yeniStr);
-                odalamaDegistiMi = true;
-              }
-            }
-          );
-        }
-        if (d.kilitliOdalarV2 && typeof d.kilitliOdalarV2 === "object") {
-          Object.entries(d.kilitliOdalarV2 as Record<string, unknown>).forEach(
-            ([turIdKey, kilitObj]) => {
-              const lsKey = `nurusiyah_kilitli_odalar_v2_${turIdKey}`;
-              const yeniStr = JSON.stringify(
-                kilitObj && typeof kilitObj === "object" ? kilitObj : {}
-              );
-              if (localStorage.getItem(lsKey) !== yeniStr) {
-                localStorage.setItem(lsKey, yeniStr);
-                odalamaDegistiMi = true;
-              }
-            }
-          );
-        }
-        if (odalamaDegistiMi) {
-          setOdalamaYenileKey((prev) => prev + 1);
+        const bulutOdalama: Record<string, OdaKarti[]> =
+          d.odalamaV2 && typeof d.odalamaV2 === "object" ? d.odalamaV2 : {};
+        const bulutKilitler: Record<string, Record<number, boolean>> =
+          d.kilitliOdalarV2 && typeof d.kilitliOdalarV2 === "object"
+            ? d.kilitliOdalarV2
+            : {};
+
+        const buluttaOdaVar = Object.values(bulutOdalama).some(
+          (liste) => Array.isArray(liste) && liste.length > 0
+        );
+        const yereldeOdaVar = Object.values(odalamaHaritasiRef.current).some(
+          (liste) => Array.isArray(liste) && liste.length > 0
+        );
+
+        if (kayitBekleyenOdalamaRef.current) {
+          yerelVeriyiBulutaIt = true;
+          itilecekOdalama = odalamaHaritasiRef.current;
+          itilecekKilitler = kilitliOdalarHaritasiRef.current;
+        } else if (d.odalamaSenkronV3 === true || buluttaOdaVar) {
+          const yeniOdaStr = JSON.stringify(bulutOdalama);
+          const eskiOdaStr = JSON.stringify(odalamaHaritasiRef.current);
+          const yeniKilitStr = JSON.stringify(bulutKilitler);
+          const eskiKilitStr = JSON.stringify(kilitliOdalarHaritasiRef.current);
+          if (yeniOdaStr !== eskiOdaStr || yeniKilitStr !== eskiKilitStr) {
+            odalamaHaritasiRef.current = bulutOdalama;
+            kilitliOdalarHaritasiRef.current = bulutKilitler;
+            setOdalamaHaritasi(bulutOdalama);
+            setKilitliOdalarHaritasi(bulutKilitler);
+            yerelOdalariYaz(bulutOdalama, bulutKilitler);
+          }
+        } else if (ilkAcilis && yereldeOdaVar) {
+          yerelVeriyiBulutaIt = true;
+          itilecekOdalama = odalamaHaritasiRef.current;
+          itilecekKilitler = kilitliOdalarHaritasiRef.current;
         }
 
         if (Array.isArray(d.excelSablonlar)) {
@@ -1566,7 +1649,7 @@ export default function UmreYonetimApp() {
               localStorage.getItem("nurusiyah_excel_sablonlar_v1") || "[]"
             );
             if (Array.isArray(yerelSablonlar) && yerelSablonlar.length > 0) {
-              yerelSablonlariBulutaIt = true;
+              yerelVeriyiBulutaIt = true;
               itilecekSablonlar = yerelSablonlar;
             }
           } catch {}
@@ -1574,7 +1657,7 @@ export default function UmreYonetimApp() {
 
         bulutIlkOkumaTamamRef.current = true;
 
-        if (yerelSablonlariBulutaIt) {
+        if (yerelVeriyiBulutaIt) {
           const kTurlar = Array.isArray(d.turlar)
             ? d.turlar
             : JSON.parse(localStorage.getItem("nurusiyah_turlar_v3") || "[]");
@@ -1587,7 +1670,15 @@ export default function UmreYonetimApp() {
           const kKasa = Array.isArray(d.kasa)
             ? d.kasa
             : JSON.parse(localStorage.getItem("nurusiyah_kasa_v2") || "[]");
-          await bulutaYaz(kTurlar, kSilinen, kUmreciler, kKasa, itilecekSablonlar);
+          await bulutaYaz(
+            kTurlar,
+            kSilinen,
+            kUmreciler,
+            kKasa,
+            itilecekSablonlar,
+            itilecekOdalama,
+            itilecekKilitler
+          );
         }
         setBulutDurumu("Senkron (Canlı)");
         setTimeout(() => {
@@ -1608,7 +1699,15 @@ export default function UmreYonetimApp() {
         const kKasa = JSON.parse(
           localStorage.getItem("nurusiyah_kasa_v2") || "[]"
         );
-        await bulutaYaz(kTurlar, kSilinen, kUmreciler, kKasa);
+        await bulutaYaz(
+          kTurlar,
+          kSilinen,
+          kUmreciler,
+          kKasa,
+          undefined,
+          odalamaHaritasiRef.current,
+          kilitliOdalarHaritasiRef.current
+        );
       }
     } catch {
       setBulutDurumu("Çevrimdışı (Yerel)");
@@ -1620,7 +1719,12 @@ export default function UmreYonetimApp() {
     const kayitliSilinenler = localStorage.getItem("nurusiyah_silinen_turlar_v3");
     const kayitliUmreciler = localStorage.getItem("nurusiyah_umreciler_v3");
     const kayitliKasa = localStorage.getItem("nurusiyah_kasa_v2");
+    const { odalama, kilitler } = yerelOdalariOku();
+    odalamaHaritasiRef.current = odalama;
+    kilitliOdalarHaritasiRef.current = kilitler;
     // eslint-disable-next-line react-hooks/set-state-in-effect -- Hydrate app data from browser storage.
+    setOdalamaHaritasi(odalama);
+    setKilitliOdalarHaritasi(kilitler);
     if (kayitliTurlar) setTurlar(JSON.parse(kayitliTurlar));
     if (kayitliSilinenler) setSilinenTurlar(JSON.parse(kayitliSilinenler));
     if (kayitliUmreciler) setUmreciler(JSON.parse(kayitliUmreciler));
@@ -1645,18 +1749,9 @@ export default function UmreYonetimApp() {
       const islemler = (event as CustomEvent<Islem[]>).detail;
       if (Array.isArray(islemler)) setKasaAramaListesi(islemler);
     };
-    const odalamaDegisti = () => {
-      if (yuklendi && bulutIlkOkumaTamamRef.current && !uzaktanGuncelleniyorRef.current) {
-        bulutaYaz(turlar, silinenTurlar, umreciler);
-      }
-    };
     window.addEventListener("nurusiyah:kasa-guncellendi", kasaDegisti);
-    window.addEventListener("nurusiyah:odalama-guncellendi", odalamaDegisti);
-    return () => {
-      window.removeEventListener("nurusiyah:kasa-guncellendi", kasaDegisti);
-      window.removeEventListener("nurusiyah:odalama-guncellendi", odalamaDegisti);
-    };
-  }, [yuklendi, turlar, silinenTurlar, umreciler]);
+    return () => window.removeEventListener("nurusiyah:kasa-guncellendi", kasaDegisti);
+  }, []);
 
   useEffect(() => {
     if (yuklendi && bulutIlkOkumaTamamRef.current) {
@@ -2211,8 +2306,48 @@ export default function UmreYonetimApp() {
 
   const handleSablonGuncelle = (yeniSablonListesi: unknown[]) => {
     titresimVer(12);
+    kayitBekleyenOdalamaRef.current = true;
     sonKayitZamaniRef.current = Date.now();
     bulutaYaz(turlar, silinenTurlar, umreciler, undefined, yeniSablonListesi);
+  };
+
+  const handleOdalamaGuncelle = (
+    turId: number,
+    yeniOdalar: OdaKarti[],
+    yeniKilitler?: Record<number, boolean>
+  ) => {
+    titresimVer(10);
+    const anahtar = String(turId);
+    const guncelOdalama: Record<string, OdaKarti[]> = {
+      ...odalamaHaritasiRef.current,
+      [anahtar]: yeniOdalar,
+    };
+    const guncelKilitler: Record<string, Record<number, boolean>> =
+      yeniKilitler !== undefined
+        ? {
+            ...kilitliOdalarHaritasiRef.current,
+            [anahtar]: yeniKilitler,
+          }
+        : kilitliOdalarHaritasiRef.current;
+
+    odalamaHaritasiRef.current = guncelOdalama;
+    kilitliOdalarHaritasiRef.current = guncelKilitler;
+    setOdalamaHaritasi(guncelOdalama);
+    if (yeniKilitler !== undefined) {
+      setKilitliOdalarHaritasi(guncelKilitler);
+    }
+    yerelOdalariYaz(guncelOdalama, guncelKilitler);
+
+    sonKayitZamaniRef.current = Date.now();
+    bulutaYaz(
+      turlar,
+      silinenTurlar,
+      umreciler,
+      undefined,
+      undefined,
+      guncelOdalama,
+      guncelKilitler
+    );
   };
 
   const handleUmreciSil = (id: number) => {
@@ -2251,6 +2386,8 @@ export default function UmreYonetimApp() {
     umreciler: Umreci[];
     kasa?: unknown[];
     excelSablonlar?: unknown[];
+    odalamaV2?: Record<string, OdaKarti[]>;
+    kilitliOdalarV2?: Record<string, Record<number, boolean>>;
   }) => {
     setTurlar(veriPaketi.turlar);
     setSilinenTurlar(veriPaketi.silinenTurlar || []);
@@ -2267,13 +2404,26 @@ export default function UmreYonetimApp() {
       );
       setSablonYenileKey((p) => p + 1);
     }
+    if (veriPaketi.odalamaV2 && typeof veriPaketi.odalamaV2 === "object") {
+      const kilitler =
+        veriPaketi.kilitliOdalarV2 && typeof veriPaketi.kilitliOdalarV2 === "object"
+          ? veriPaketi.kilitliOdalarV2
+          : {};
+      odalamaHaritasiRef.current = veriPaketi.odalamaV2;
+      kilitliOdalarHaritasiRef.current = kilitler;
+      setOdalamaHaritasi(veriPaketi.odalamaV2);
+      setKilitliOdalarHaritasi(kilitler);
+      yerelOdalariYaz(veriPaketi.odalamaV2, kilitler);
+    }
     bulutIlkOkumaTamamRef.current = true;
     await bulutaYaz(
       veriPaketi.turlar,
       veriPaketi.silinenTurlar || [],
       veriPaketi.umreciler,
       veriPaketi.kasa || [],
-      veriPaketi.excelSablonlar
+      veriPaketi.excelSablonlar,
+      veriPaketi.odalamaV2,
+      veriPaketi.kilitliOdalarV2
     );
     setYedekMesaji("Yedek başarıyla geri yüklendi ve buluta işlendi!");
     setTimeout(() => setYedekMesaji(""), 4000);
@@ -2292,6 +2442,8 @@ const handleYedekIndir = async () => {
       umreciler,
       kasa: kasaVerisi,
       excelSablonlar: sablonVerisi,
+      odalamaV2: odalamaHaritasiRef.current,
+      kilitliOdalarV2: kilitliOdalarHaritasiRef.current,
     };
     const dosyaAdi = `Nurusiyah_Panel_Yedek_${new Date().toISOString().slice(0, 10)}.json`;
     const blob = new Blob([JSON.stringify(yedekPaketi, null, 2)], {
@@ -5046,13 +5198,19 @@ const handleYedekIndir = async () => {
               {seciliDetayTuru ? (
                 <div key={`tur-detay-${seciliDetayTuru.id}`} className="animate-ns-enter">
                   <TurDetay
-                    key={`tur-detay-${seciliDetayTuru.id}-${odalamaYenileKey}`}
                     tur={seciliDetayTuru}
                     varsayilanDoviz={varsayilanDoviz}
                     usdKur={usdKur}
                     sarKur={sarKur}
                     turlar={turlar}
                     umreciler={umreciler}
+                    kayitliOdalar={
+                      odalamaHaritasi[String(seciliDetayTuru.id)] || []
+                    }
+                    kayitliKilitliOdalar={
+                      kilitliOdalarHaritasi[String(seciliDetayTuru.id)] || {}
+                    }
+                    onOdalarDegistir={handleOdalamaGuncelle}
                     onGeriDon={() => navigasyonKaydet({ turDetayId: null })}
                     onTurSil={(id) => {
                       handleTurSil(id);
@@ -5129,6 +5287,7 @@ const handleYedekIndir = async () => {
                 key={sablonYenileKey}
                 turlar={turlar}
                 umreciler={umreciler}
+                odalamaHaritasi={odalamaHaritasi}
                 disCiktiModu={yazdirCiktiModu}
                 onCiktiModuDegistir={(mod) => setYazdirCiktiModu(mod)}
                 onSablonGuncelle={handleSablonGuncelle}

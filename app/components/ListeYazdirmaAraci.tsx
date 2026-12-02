@@ -20,6 +20,7 @@ import TurSecici from "./TurSecici";
 import OzelSecici from "./OzelSecici";
 import Logo from "./Logo";
 import ExcelSablonAraci, { ExcelSablonu } from "./ExcelSablonAraci";
+import type { OdaKarti } from "./TurDetay";
 import { dosyaIndir } from "../lib/dosyaIndir";
 
 interface OdaGrubu {
@@ -34,6 +35,7 @@ interface OdaGrubu {
 interface Props {
   turlar: TurPaketi[];
   umreciler: Umreci[];
+  odalamaHaritasi?: Record<string, OdaKarti[]>;
   disCiktiModu?: "yolcu-listesi" | "oda-dagilimi";
   onCiktiModuDegistir?: (mod: "yolcu-listesi" | "oda-dagilimi") => void;
   onSablonGuncelle?: (sablonlar: ExcelSablonu[]) => void;
@@ -96,6 +98,7 @@ const turkceBaslikDuzeni = (metin: string): string => {
 export default function ListeYazdirmaAraci({
   turlar,
   umreciler,
+  odalamaHaritasi,
   disCiktiModu,
   onCiktiModuDegistir,
   onSablonGuncelle,
