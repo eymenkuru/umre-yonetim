@@ -1463,7 +1463,7 @@ export default function UmreciTakip({
 
         <td className="p-3.5">
           {u.ucretsizMi ? (
-            <div className="w-[172px] text-center text-[11px] font-bold text-stone-700 px-2 py-1.5 rounded-xl bg-stone-100 border border-stone-200">
+            <div className="min-w-[215px] text-center text-[11px] font-bold text-stone-700 px-2 py-1.5 rounded-xl bg-stone-100 border border-stone-200">
               0 $ (Ücretsiz)
             </div>
           ) : odemeGirilenId === u.id ? (

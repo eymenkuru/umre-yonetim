@@ -962,9 +962,9 @@ return (
           >
             <div
               onClick={(e) => e.stopPropagation()}
-              className="w-full max-w-2xl bg-white rounded-2xl border border-stone-200 shadow-2xl overflow-hidden flex flex-col max-h-[88vh] animate-ns-pop"
+              className="w-full max-w-2xl bg-white rounded-2xl border border-stone-200 shadow-2xl overflow-hidden flex flex-col max-h-[94vh] animate-ns-pop"
             >
-              <div className="px-4 py-3 border-b border-stone-100 flex items-center justify-between gap-2">
+              <div className="px-4 py-2 border-b border-stone-100 flex items-center justify-between gap-2">
                 <span className="text-xs sm:text-sm font-bold text-stone-900 truncate">
                   Yolcu Düzenle — {editForm.adSoyad}
                 </span>
@@ -980,9 +980,9 @@ return (
                 </button>
               </div>
 
-              <div className="p-4 overflow-y-auto space-y-4 text-xs">
+              <div className="px-4 py-2.5 overflow-y-auto space-y-2.5 text-xs">
                 {/* 1. KİMLİK & İLETİŞİM */}
-                <div className="space-y-2.5">
+                <div className="space-y-1.5">
                   <p className="text-[10px] font-bold uppercase tracking-wider text-stone-400">
                     Kimlik &amp; İletişim
                   </p>
@@ -1081,7 +1081,7 @@ return (
                 </div>
 
                 {/* 2. PASAPORT & TARİHLER */}
-                <div className="space-y-2.5 pt-3 border-t border-stone-100">
+                <div className="space-y-1.5 pt-2 border-t border-stone-100">
                   <p className="text-[10px] font-bold uppercase tracking-wider text-stone-400">
                     Pasaport &amp; Tarihler
                   </p>
@@ -1143,7 +1143,7 @@ return (
                 </div>
 
                 {/* 3. KAFİLE, ODA, YAŞ & ROL */}
-                <div className="space-y-2.5 pt-3 border-t border-stone-100">
+                <div className="space-y-1.5 pt-2 border-t border-stone-100">
                   <p className="text-[10px] font-bold uppercase tracking-wider text-stone-400">
                     Kafile, Oda &amp; Özel Durum
                   </p>
@@ -1334,7 +1334,7 @@ return (
                 </div>
               </div>
 
-              <div className="px-4 py-3 border-t border-stone-100 bg-stone-50 flex items-center justify-end gap-2">
+              <div className="px-4 py-2 border-t border-stone-100 bg-stone-50 flex items-center justify-end gap-2">
                 <button
                   type="button"
                   onClick={() => {
