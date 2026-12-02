@@ -934,64 +934,31 @@ export default function ListeYazdirmaAraci({
   const mobilPdfOlusturVeIndir = async () => {
     const W = 1240;
     const H = 1754;
-    const M = 64;
+    const M = 70;
     const icerikW = W - M * 2;
+    const FONT = '"Segoe UI", Arial, sans-serif';
     const sayfalar: HTMLCanvasElement[] = [];
 
-    const yeniSayfaAc = () => {
-      const c = document.createElement("canvas");
-      c.width = W;
-      c.height = H;
-      const ctx = c.getContext("2d")!;
-      ctx.fillStyle = "#FFFFFF";
-      ctx.fillRect(0, 0, W, H);
-
-      // Üst kurumsal başlık
-      ctx.fillStyle = "#141416";
-      ctx.font = "800 30px sans-serif";
-      ctx.textAlign = "left";
-      ctx.fillText("NURUSİYAH TURİZM", M, 96);
-
-      ctx.fillStyle = "#57534E";
-      ctx.font = "600 18px sans-serif";
-      ctx.textAlign = "right";
-      ctx.fillText(aktifTurBasligi.slice(0, 48), W - M, 78);
-      ctx.font = "500 16px sans-serif";
-      ctx.fillText(
-        `Tarih: ${aktifTurTarihi}  •  ${kafileYolculari.length} Kişi`,
-        W - M,
-        104
-      );
-
-      ctx.fillStyle = "#141416";
-      ctx.fillRect(M, 120, icerikW, 4);
-
-      ctx.textAlign = "center";
-      ctx.font = "800 24px sans-serif";
-      ctx.fillText(
-        (belgeBasligi || "KAFİLE LİSTESİ").toLocaleUpperCase("tr-TR"),
-        W / 2,
-        164
-      );
-      ctx.textAlign = "left";
-
-      sayfalar.push(c);
-      return { c, ctx, y: 196 };
-    };
-
-    const altBilgiCiz = (ctx: CanvasRenderingContext2D, sayfaNo: number, toplam: number) => {
-      ctx.fillStyle = "#78716C";
-      ctx.font = "500 15px sans-serif";
-      ctx.textAlign = "left";
-      if (altNot.trim()) {
-        ctx.fillText(`Not: ${altNot.trim().slice(0, 80)}`, M, H - 46);
-      }
-      ctx.textAlign = "right";
-      ctx.fillText(
-        `${new Date().toLocaleDateString("tr-TR")}  •  Sayfa ${sayfaNo}/${toplam}`,
-        W - M,
-        H - 46
-      );
+    const yuvarlakKutuYolu = (
+      ctx: CanvasRenderingContext2D,
+      x: number,
+      y: number,
+      w: number,
+      h: number,
+      r: number
+    ) => {
+      const rr = Math.min(r, w / 2, h / 2);
+      ctx.beginPath();
+      ctx.moveTo(x + rr, y);
+      ctx.lineTo(x + w - rr, y);
+      ctx.quadraticCurveTo(x + w, y, x + w, y + rr);
+      ctx.lineTo(x + w, y + h - rr);
+      ctx.quadraticCurveTo(x + w, y + h, x + w - rr, y + h);
+      ctx.lineTo(x + rr, y + h);
+      ctx.quadraticCurveTo(x, y + h, x, y + h - rr);
+      ctx.lineTo(x, y + rr);
+      ctx.quadraticCurveTo(x, y, x + rr, y);
+      ctx.closePath();
     };
 
     const metinSigdir = (
@@ -1000,6 +967,7 @@ export default function ListeYazdirmaAraci({
       maxW: number
     ) => {
       const str = String(metin || "");
+      if (maxW <= 8) return "";
       if (ctx.measureText(str).width <= maxW) return str;
       let s = str;
       while (s.length > 1 && ctx.measureText(`${s}…`).width > maxW) {
@@ -1008,172 +976,654 @@ export default function ListeYazdirmaAraci({
       return `${s}…`;
     };
 
-    if (ciktiModu === "oda-dagilimi") {
-      let { ctx, y } = yeniSayfaAc();
-      const kartGap = 20;
-      const kartW = (icerikW - kartGap) / 2;
-
-      for (const kapasite of [2, 3, 4] as const) {
-        const grup = seciliTurOdalari.filter((o) => o.kapasite === kapasite);
-        if (grup.length === 0) continue;
-
-        if (y + 120 > H - 90) {
-          ({ ctx, y } = yeniSayfaAc());
+    const metinSar = (
+      ctx: CanvasRenderingContext2D,
+      metin: string,
+      maxW: number
+    ): string[] => {
+      const kelimeler = String(metin || "").split(/\s+/);
+      const satirlar: string[] = [];
+      let guncel = "";
+      for (const k of kelimeler) {
+        const deneme = guncel ? `${guncel} ${k}` : k;
+        if (ctx.measureText(deneme).width <= maxW || !guncel) {
+          guncel = deneme;
+        } else {
+          satirlar.push(guncel);
+          guncel = k;
         }
+      }
+      if (guncel) satirlar.push(guncel);
+      return satirlar;
+    };
+
+    const sagHizaliParcaliCiz = (
+      ctx: CanvasRenderingContext2D,
+      parcalar: { metin: string; kalin?: boolean }[],
+      sagX: number,
+      yPos: number,
+      boyut = 17
+    ) => {
+      let x = sagX;
+      ctx.textAlign = "right";
+      ctx.fillStyle = "#444444";
+      for (let i = parcalar.length - 1; i >= 0; i--) {
+        const p = parcalar[i];
+        ctx.font = `${p.kalin ? "700" : "400"} ${boyut}px ${FONT}`;
+        ctx.fillText(p.metin, x, yPos);
+        x -= ctx.measureText(p.metin).width;
+      }
+      ctx.textAlign = "left";
+    };
+
+    const svgLogoYukle = async (): Promise<HTMLImageElement | null> => {
+      try {
+        const svgEl = logoSvgRef.current?.querySelector("svg");
+        if (!svgEl) return null;
+        const klon = svgEl.cloneNode(true) as SVGSVGElement;
+        klon.setAttribute("xmlns", "http://www.w3.org/2000/svg");
+
+        const vb = (klon.getAttribute("viewBox") || "")
+          .trim()
+          .split(/[\s,]+/)
+          .map(Number);
+        const oran =
+          vb.length === 4 && vb[2] > 0 && vb[3] > 0 ? vb[2] / vb[3] : 3.2;
+        const hedefH = 140;
+        const hedefW = Math.round(hedefH * oran);
+
+        klon.setAttribute("width", String(hedefW));
+        klon.setAttribute("height", String(hedefH));
+        klon.removeAttribute("class");
+        klon.setAttribute("style", "color: #DFB468;");
+
+        const ser = new XMLSerializer()
+          .serializeToString(klon)
+          .replace(/currentColor/gi, "#DFB468");
+
+        const img = new Image();
+        const yuklendi = await new Promise<boolean>((resolve) => {
+          const zaman = setTimeout(() => resolve(false), 2000);
+          img.onload = () => {
+            clearTimeout(zaman);
+            resolve(true);
+          };
+          img.onerror = () => {
+            clearTimeout(zaman);
+            resolve(false);
+          };
+          img.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(ser)}`;
+        });
+
+        return yuklendi && img.naturalWidth > 0 ? img : null;
+      } catch {
+        return null;
+      }
+    };
+
+    const logoImg = await svgLogoYukle();
+
+    const docBilgiSatirlari: { metin: string; kalin?: boolean }[][] =
+      ciktiModu === "oda-dagilimi"
+        ? [
+            [
+              { metin: "Tur: ", kalin: true },
+              { metin: aktifTurBasligi },
+            ],
+            ...(seciliTur?.mekkeOtel
+              ? [
+                  [
+                    { metin: "Mekke Otel: ", kalin: true },
+                    { metin: seciliTur.mekkeOtel },
+                  ],
+                ]
+              : []),
+            ...(seciliTur?.medineOtel
+              ? [
+                  [
+                    { metin: "Medine Otel: ", kalin: true },
+                    { metin: seciliTur.medineOtel },
+                  ],
+                ]
+              : []),
+            [
+              { metin: "Gidiş: ", kalin: true },
+              { metin: `${aktifTurTarihi} • ` },
+              { metin: "Toplam Oda: ", kalin: true },
+              {
+                metin: `${seciliTurOdalari.length} Oda (${kafileYolculari.length} Kişi)`,
+              },
+            ],
+          ]
+        : [
+            [
+              { metin: "Tur: ", kalin: true },
+              { metin: aktifTurBasligi },
+            ],
+            [
+              { metin: "Tarih: ", kalin: true },
+              { metin: `${aktifTurTarihi} • ` },
+              { metin: "Toplam Yolcu: ", kalin: true },
+              { metin: `${kafileYolculari.length} Kişi` },
+            ],
+          ];
+
+    const yeniSayfaAc = (ilkSayfaMi: boolean) => {
+      const c = document.createElement("canvas");
+      c.width = W;
+      c.height = H;
+      const ctx = c.getContext("2d")!;
+      ctx.fillStyle = "#FFFFFF";
+      ctx.fillRect(0, 0, W, H);
+      sayfalar.push(c);
+
+      if (!ilkSayfaMi) {
+        return { c, ctx, y: M };
+      }
+
+      const satirAralik = 26;
+      const bilgiBlokH = docBilgiSatirlari.length * satirAralik;
+      const ustYukseklik = Math.max(72, bilgiBlokH + 6);
+
+      // Sol üst: Altın SVG Logo (masaüstüyle aynı)
+      if (logoImg) {
+        const logoH = 68;
+        const logoW = Math.min(
+          420,
+          Math.round(
+            (logoImg.naturalWidth / Math.max(1, logoImg.naturalHeight)) * logoH
+          )
+        );
+        const logoY = Math.round(M + (ustYukseklik - logoH) / 2);
+        ctx.drawImage(logoImg, M, logoY, logoW, logoH);
+      } else {
+        ctx.fillStyle = "#DFB468";
+        ctx.font = `800 28px ${FONT}`;
+        ctx.textAlign = "left";
+        ctx.fillText("NURUSİYAH TURİZM", M, M + 46);
+      }
+
+      // Sağ üst: Belge bilgi satırları
+      const bilgiBaslangicY =
+        M + Math.round((ustYukseklik - bilgiBlokH) / 2) + 19;
+      docBilgiSatirlari.forEach((satir, idx) => {
+        sagHizaliParcaliCiz(
+          ctx,
+          satir,
+          W - M,
+          bilgiBaslangicY + idx * satirAralik,
+          17
+        );
+      });
+
+      // Alt siyah kalın çizgi (3px solid #141416)
+      const cizgiY = M + ustYukseklik + 12;
+      ctx.fillStyle = "#141416";
+      ctx.fillRect(M, cizgiY, icerikW, 4.5);
+
+      // Belge ana başlığı
+      const baslikMetni = (
+        ciktiModu === "oda-dagilimi"
+          ? belgeBasligi || "OTEL ODA YERLEŞİM VE RESEPSİYON LİSTESİ"
+          : belgeBasligi || "KAFİLE YOLCU İSİM LİSTESİ"
+      ).toLocaleUpperCase("tr-TR");
+      ctx.fillStyle = "#141416";
+      ctx.font = `800 24px ${FONT}`;
+      ctx.textAlign = "center";
+      ctx.fillText(baslikMetni, W / 2, cizgiY + 40);
+      ctx.textAlign = "left";
+
+      return { c, ctx, y: cizgiY + 64 };
+    };
+
+    const altBilgiCiz = (
+      ctx: CanvasRenderingContext2D,
+      sayfaNo: number,
+      toplam: number
+    ) => {
+      const altY = H - 48;
+      ctx.fillStyle = "#555555";
+      if (altNot.trim()) {
+        ctx.textAlign = "left";
+        ctx.font = `700 17px ${FONT}`;
+        const etiket = "Not: ";
+        ctx.fillText(etiket, M, altY);
+        const etiketW = ctx.measureText(etiket).width;
+        ctx.font = `400 17px ${FONT}`;
+        ctx.fillText(
+          metinSigdir(ctx, altNot.trim(), icerikW - etiketW - 340),
+          M + etiketW,
+          altY
+        );
+      }
+
+      ctx.textAlign = "right";
+      ctx.font = `400 17px ${FONT}`;
+      const tarihMetni = `Oluşturulma Tarihi: ${new Date().toLocaleDateString("tr-TR")}${
+        toplam > 1 ? ` • Sayfa ${sayfaNo}/${toplam}` : ""
+      }`;
+      ctx.fillText(tarihMetni, W - M, altY);
+      ctx.textAlign = "left";
+    };
+
+    if (ciktiModu === "oda-dagilimi") {
+      let { ctx, y } = yeniSayfaAc(true);
+      const kartGap = 18;
+      const kartW = (icerikW - kartGap) / 2;
+      const headH = 42;
+      const rowH = 34;
+
+      if (seciliTurOdalari.length === 0) {
+        ctx.save();
+        yuvarlakKutuYolu(ctx, M, y + 10, icerikW, 110, 12);
+        ctx.setLineDash([7, 6]);
+        ctx.strokeStyle = "#CCCCCC";
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+        ctx.restore();
+
+        ctx.fillStyle = "#666666";
+        ctx.font = `400 18px ${FONT}`;
+        ctx.textAlign = "center";
+        ctx.fillText(
+          "Bu tur için henüz oda yerleşimi oluşturulmamış.",
+          W / 2,
+          y + 72
+        );
+        ctx.textAlign = "left";
+      } else {
+        for (const kapasite of [2, 3, 4] as const) {
+          const grup = seciliTurOdalari.filter((o) => o.kapasite === kapasite);
+          if (grup.length === 0) continue;
+
+          const tekKartToplamH = 22 + headH + kapasite * rowH + 14;
+          if (y + 52 + tekKartToplamH > H - 90) {
+            ({ ctx, y } = yeniSayfaAc(false));
+          }
+
+          // Bölüm başlığı (altın 2px çizgili)
+          ctx.fillStyle = "#141416";
+          ctx.font = `800 20px ${FONT}`;
+          ctx.fillText(
+            `${kapasite} KİŞİLİK ODALAR (${grup.length} Oda)`,
+            M,
+            y + 22
+          );
+          ctx.fillStyle = "#DFB468";
+          ctx.fillRect(M, y + 32, icerikW, 3);
+          y += 50;
+
+          for (let i = 0; i < grup.length; i += 2) {
+            const cardH = headH + kapasite * rowH + 14;
+            const blokH = 22 + cardH;
+
+            if (y + blokH > H - 90) {
+              ({ ctx, y } = yeniSayfaAc(false));
+            }
+
+            for (let col = 0; col < 2; col++) {
+              const oda = grup[i + col];
+              if (!oda) continue;
+              const x = M + col * (kartW + kartGap);
+              const uyeler = oda.uyelerIds
+                .map((id) => kafileYolculari.find((u) => u.id === id))
+                .filter(Boolean) as Umreci[];
+
+              // Kart üstü "Oda No:" etiketi (masaüstüyle aynı)
+              ctx.fillStyle = "#57534E";
+              ctx.font = `700 15px ${FONT}`;
+              ctx.fillText("Oda No:", x + 3, y + 15);
+
+              const cardY = y + 22;
+              ctx.save();
+              yuvarlakKutuYolu(ctx, x, cardY, kartW, cardH, 15);
+              ctx.clip();
+
+              ctx.fillStyle = "#FFFFFF";
+              ctx.fillRect(x, cardY, kartW, cardH);
+
+              // Siyah başlık + altın "ODA #X"
+              ctx.fillStyle = "#141416";
+              ctx.fillRect(x, cardY, kartW, headH);
+              ctx.fillStyle = "#DFB468";
+              ctx.font = `800 17px ${FONT}`;
+              ctx.fillText(`ODA #${i + col + 1}`, x + 17, cardY + 27);
+
+              // Yolcu satırları
+              for (let bIdx = 0; bIdx < kapasite; bIdx++) {
+                const rowY = cardY + headH + 7 + bIdx * rowH;
+                if (bIdx > 0) {
+                  ctx.strokeStyle = "#C8C3BC";
+                  ctx.lineWidth = 1;
+                  ctx.beginPath();
+                  ctx.moveTo(x + 17, rowY);
+                  ctx.lineTo(x + kartW - 17, rowY);
+                  ctx.stroke();
+                }
+
+                const uye = uyeler[bIdx];
+                ctx.fillStyle = "#A67C37";
+                ctx.font = `700 16px ${FONT}`;
+                ctx.fillText(String(bIdx + 1), x + 17, rowY + 23);
+
+                if (uye) {
+                  let pasW = 0;
+                  if (uye.pasaportNo) {
+                    ctx.fillStyle = "#78716C";
+                    ctx.font = `400 15px monospace`;
+                    ctx.textAlign = "right";
+                    ctx.fillText(uye.pasaportNo, x + kartW - 17, rowY + 23);
+                    pasW = ctx.measureText(uye.pasaportNo).width + 14;
+                    ctx.textAlign = "left";
+                  }
+
+                  ctx.fillStyle = "#1C1917";
+                  ctx.font = `600 17px ${FONT}`;
+                  ctx.fillText(
+                    metinSigdir(ctx, uye.adSoyad, kartW - 58 - pasW),
+                    x + 42,
+                    rowY + 23
+                  );
+                }
+              }
+
+              ctx.restore();
+
+              // Yuvarlatılmış dış kenarlık
+              yuvarlakKutuYolu(ctx, x, cardY, kartW, cardH, 15);
+              ctx.strokeStyle = "#9E9891";
+              ctx.lineWidth = 1.5;
+              ctx.stroke();
+            }
+
+            y += blokH + 18;
+          }
+
+          y += 10;
+        }
+      }
+
+      // Yerleştirilmemiş yolcular kutusu (masaüstüyle aynı)
+      const atanmisIds = new Set(seciliTurOdalari.flatMap((o) => o.uyelerIds));
+      const odasizlar = kafileYolculari.filter((u) => !atanmisIds.has(u.id));
+      if (odasizlar.length > 0) {
+        const baslikStr = `Henüz Odaya Yerleştirilmemiş Yolcular (${odasizlar.length} Kişi): `;
+        const listeStr = odasizlar
+          .map((u) => `${u.adSoyad} (${u.odaTipi || "-"})`)
+          .join(", ");
+        ctx.font = `400 17px ${FONT}`;
+        const satirlar = metinSar(ctx, `${baslikStr}${listeStr}`, icerikW - 34);
+        const kutuH = satirlar.length * 25 + 26;
+
+        if (y + kutuH > H - 90) {
+          ({ ctx, y } = yeniSayfaAc(false));
+        }
+
+        ctx.save();
+        yuvarlakKutuYolu(ctx, M, y + 6, icerikW, kutuH, 10);
+        ctx.fillStyle = "#FDF8F4";
+        ctx.fill();
+        ctx.setLineDash([6, 5]);
+        ctx.strokeStyle = "#C27849";
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+        ctx.restore();
 
         ctx.fillStyle = "#141416";
-        ctx.font = "800 20px sans-serif";
-        ctx.fillText(`${kapasite} KİŞİLİK ODALAR (${grup.length} Oda)`, M, y + 22);
-        ctx.fillStyle = "#DFB468";
-        ctx.fillRect(M, y + 32, icerikW, 3);
-        y += 50;
-
-        for (let i = 0; i < grup.length; i += 2) {
-          const satirH = 44 + kapasite * 36 + 14;
-          if (y + satirH > H - 90) {
-            ({ ctx, y } = yeniSayfaAc());
+        satirlar.forEach((satir, sIdx) => {
+          const sy = y + 30 + sIdx * 25;
+          if (sIdx === 0 && satir.startsWith(baslikStr)) {
+            ctx.font = `700 17px ${FONT}`;
+            ctx.fillText(baslikStr, M + 17, sy);
+            const bw = ctx.measureText(baslikStr).width;
+            ctx.font = `400 17px ${FONT}`;
+            ctx.fillText(satir.slice(baslikStr.length), M + 17 + bw, sy);
+          } else {
+            ctx.font = `400 17px ${FONT}`;
+            ctx.fillText(satir, M + 17, sy);
           }
-
-          for (let col = 0; col < 2; col++) {
-            const oda = grup[i + col];
-            if (!oda) continue;
-            const x = M + col * (kartW + kartGap);
-            const uyeler = oda.uyelerIds
-              .map((id) => kafileYolculari.find((u) => u.id === id))
-              .filter(Boolean) as Umreci[];
-
-            ctx.strokeStyle = "#A8A29E";
-            ctx.lineWidth = 1.5;
-            ctx.strokeRect(x, y, kartW, satirH);
-
-            ctx.fillStyle = "#141416";
-            ctx.fillRect(x, y, kartW, 40);
-            ctx.fillStyle = "#DFB468";
-            ctx.font = "800 17px sans-serif";
-            ctx.fillText(`ODA #${i + col + 1}`, x + 14, y + 26);
-
-            ctx.fillStyle = "#D6D3D1";
-            ctx.font = "600 14px sans-serif";
-            ctx.textAlign = "right";
-            ctx.fillText("Oda No: ____", x + kartW - 14, y + 26);
-            ctx.textAlign = "left";
-
-            for (let bIdx = 0; bIdx < kapasite; bIdx++) {
-              const rowY = y + 40 + bIdx * 36;
-              if (bIdx > 0) {
-                ctx.strokeStyle = "#E7E5E4";
-                ctx.beginPath();
-                ctx.moveTo(x + 12, rowY);
-                ctx.lineTo(x + kartW - 12, rowY);
-                ctx.stroke();
-              }
-              const uye = uyeler[bIdx];
-              ctx.fillStyle = "#A67C37";
-              ctx.font = "700 15px sans-serif";
-              ctx.fillText(`${bIdx + 1}.`, x + 14, rowY + 24);
-              ctx.fillStyle = uye ? "#1C1917" : "#A8A29E";
-              ctx.font = uye ? "600 16px sans-serif" : "italic 15px sans-serif";
-              ctx.fillText(
-                metinSigdir(ctx, uye ? uye.adSoyad : "Boş Yatak", kartW - 150),
-                x + 42,
-                rowY + 24
-              );
-              if (uye?.pasaportNo) {
-                ctx.fillStyle = "#78716C";
-                ctx.font = "600 14px monospace";
-                ctx.textAlign = "right";
-                ctx.fillText(uye.pasaportNo, x + kartW - 14, rowY + 24);
-                ctx.textAlign = "left";
-              }
-            }
-          }
-          y += satirH + 18;
-        }
-        y += 10;
+        });
       }
     } else {
-      const aktifSutunlar: { baslik: string; agirlik: number; deger: (u: Umreci, i: number) => string; ortala?: boolean }[] = [];
-      if (sutunlar.siraNo) aktifSutunlar.push({ baslik: "#", agirlik: 0.6, ortala: true, deger: (_, i) => String(i + 1) });
-      if (sutunlar.adSoyad) aktifSutunlar.push({ baslik: "AD SOYAD", agirlik: 2.6, deger: (u) => u.adSoyad });
-      if (tumTurlarMi) aktifSutunlar.push({ baslik: "TUR", agirlik: 2.0, deger: (u) => turlar.find((t) => t.id === u.turId)?.ad || "-" });
-      if (sutunlar.tcNo) aktifSutunlar.push({ baslik: "T.C. NO", agirlik: 1.7, deger: (u) => u.tcNo || "-" });
-      if (sutunlar.pasaportNo) aktifSutunlar.push({ baslik: "PASAPORT", agirlik: 1.5, deger: (u) => u.pasaportNo || "-" });
-      if (sutunlar.dogumTarihi) aktifSutunlar.push({ baslik: "DOĞUM", agirlik: 1.4, deger: (u) => isoToDdMmYyyy(u.dogumTarihi) || "-" });
-      if (sutunlar.cinsiyet) aktifSutunlar.push({ baslik: "CİNSİYET", agirlik: 1.1, deger: (u) => cinsiyetEtiketi(u.cinsiyet) });
-      if (sutunlar.pasaportVerilisTarihi) aktifSutunlar.push({ baslik: "VERİLİŞ", agirlik: 1.4, deger: (u) => isoToDdMmYyyy(u.pasaportVerilisTarihi) || "-" });
-      if (sutunlar.pasaportGecerlilikTarihi) aktifSutunlar.push({ baslik: "BİTİŞ", agirlik: 1.4, deger: (u) => isoToDdMmYyyy(u.pasaportGecerlilikTarihi) || "-" });
-      if (sutunlar.telefon) aktifSutunlar.push({ baslik: "TELEFON", agirlik: 1.7, deger: (u) => u.telefon || "-" });
-      if (sutunlar.odaTipi) aktifSutunlar.push({ baslik: "ODA", agirlik: 1.2, deger: (u) => u.odaTipi || "-" });
-      if (sutunlar.pnrKodu) aktifSutunlar.push({ baslik: "PNR", agirlik: 1.2, deger: (u) => u.pnrKodu || "-" });
-      if (sutunlar.imzaKutusu) aktifSutunlar.push({ baslik: "İMZA", agirlik: 1.4, deger: () => "" });
+      const aktifSutunlar: {
+        baslik: string;
+        agirlik: number;
+        deger: (u: Umreci, i: number) => string;
+        ortala?: boolean;
+        kalin?: boolean;
+        mono?: boolean;
+      }[] = [];
 
-      const toplamAgirlik = aktifSutunlar.reduce((a, b) => a + b.agirlik, 0) || 1;
-      const genislikler = aktifSutunlar.map((s) => (s.agirlik / toplamAgirlik) * icerikW);
+      if (sutunlar.siraNo)
+        aktifSutunlar.push({
+          baslik: "#",
+          agirlik: 0.65,
+          ortala: true,
+          kalin: true,
+          deger: (_, i) => String(i + 1),
+        });
+      if (sutunlar.adSoyad)
+        aktifSutunlar.push({
+          baslik: "AD SOYAD",
+          agirlik: 2.7,
+          kalin: true,
+          deger: (u) => u.adSoyad,
+        });
+      if (tumTurlarMi)
+        aktifSutunlar.push({
+          baslik: "KAFİLE / TUR",
+          agirlik: 2.1,
+          deger: (u) => turlar.find((t) => t.id === u.turId)?.ad || "-",
+        });
+      if (sutunlar.tcNo)
+        aktifSutunlar.push({
+          baslik: "T.C. KİMLİK NO",
+          agirlik: 1.8,
+          mono: true,
+          deger: (u) => u.tcNo || "-",
+        });
+      if (sutunlar.pasaportNo)
+        aktifSutunlar.push({
+          baslik: "PASAPORT NO",
+          agirlik: 1.6,
+          mono: true,
+          deger: (u) => u.pasaportNo || "-",
+        });
+      if (sutunlar.dogumTarihi)
+        aktifSutunlar.push({
+          baslik: "DOĞUM TARİHİ",
+          agirlik: 1.5,
+          mono: true,
+          deger: (u) => isoToDdMmYyyy(u.dogumTarihi) || "-",
+        });
+      if (sutunlar.cinsiyet)
+        aktifSutunlar.push({
+          baslik: "CİNSİYET",
+          agirlik: 1.2,
+          deger: (u) => cinsiyetEtiketi(u.cinsiyet),
+        });
+      if (sutunlar.pasaportVerilisTarihi)
+        aktifSutunlar.push({
+          baslik: "PAS. VERİLİŞ",
+          agirlik: 1.5,
+          mono: true,
+          deger: (u) => isoToDdMmYyyy(u.pasaportVerilisTarihi) || "-",
+        });
+      if (sutunlar.pasaportGecerlilikTarihi)
+        aktifSutunlar.push({
+          baslik: "PAS. BİTİŞ",
+          agirlik: 1.5,
+          mono: true,
+          deger: (u) => isoToDdMmYyyy(u.pasaportGecerlilikTarihi) || "-",
+        });
+      if (sutunlar.telefon)
+        aktifSutunlar.push({
+          baslik: "TELEFON",
+          agirlik: 1.8,
+          deger: (u) => u.telefon || "-",
+        });
+      if (sutunlar.odaTipi)
+        aktifSutunlar.push({
+          baslik: "ODA TİPİ",
+          agirlik: 1.3,
+          deger: (u) => u.odaTipi || "-",
+        });
+      if (sutunlar.pnrKodu)
+        aktifSutunlar.push({
+          baslik: "PNR / BİLET",
+          agirlik: 1.4,
+          mono: true,
+          deger: (u) => u.pnrKodu || "-",
+        });
+      if (sutunlar.imzaKutusu)
+        aktifSutunlar.push({
+          baslik: "İMZA / ONAY",
+          agirlik: 1.6,
+          ortala: true,
+          deger: () => "",
+        });
+
+      const toplamAgirlik =
+        aktifSutunlar.reduce((a, b) => a + b.agirlik, 0) || 1;
+      const genislikler = aktifSutunlar.map(
+        (s) => (s.agirlik / toplamAgirlik) * icerikW
+      );
       const fontBoyut = aktifSutunlar.length >= 8 ? 14 : 17;
-      const satirH = 40;
+      const headerH = 44;
+      const satirH = 38;
 
-      const tabloBaslikCiz = (ctx: CanvasRenderingContext2D, yPos: number) => {
+      const tabloBlokuCiz = (
+        ctx: CanvasRenderingContext2D,
+        tabloY: number,
+        satirDilimi: { yolcu: Umreci; globalIdx: number }[]
+      ) => {
+        const bosMu = satirDilimi.length === 0;
+        const tabloH = headerH + (bosMu ? 68 : satirDilimi.length * satirH);
+
+        ctx.save();
+        yuvarlakKutuYolu(ctx, M, tabloY, icerikW, tabloH, 15);
+        ctx.clip();
+
+        ctx.fillStyle = "#FFFFFF";
+        ctx.fillRect(M, tabloY, icerikW, tabloH);
+
+        // Siyah başlık + altın yazılar + koyu dikey çizgiler
         ctx.fillStyle = "#141416";
-        ctx.fillRect(M, yPos, icerikW, 44);
-        ctx.fillStyle = "#DFB468";
-        ctx.font = `800 ${Math.max(13, fontBoyut - 1)}px sans-serif`;
-        let x = M;
+        ctx.fillRect(M, tabloY, icerikW, headerH);
+        let hx = M;
         aktifSutunlar.forEach((s, idx) => {
           const w = genislikler[idx];
-          if (s.ortala) {
-            ctx.textAlign = "center";
-            ctx.fillText(s.baslik, x + w / 2, yPos + 28);
-            ctx.textAlign = "left";
-          } else {
-            ctx.fillText(metinSigdir(ctx, s.baslik, w - 16), x + 10, yPos + 28);
-          }
-          x += w;
-        });
-        return yPos + 44;
-      };
-
-      let { ctx, y } = yeniSayfaAc();
-      y = tabloBaslikCiz(ctx, y);
-
-      kafileYolculari.forEach((u, idx) => {
-        if (y + satirH > H - 90) {
-          ({ ctx, y } = yeniSayfaAc());
-          y = tabloBaslikCiz(ctx, y);
-        }
-
-        if (idx % 2 === 1) {
-          ctx.fillStyle = "#FAFAF9";
-          ctx.fillRect(M, y, icerikW, satirH);
-        }
-
-        ctx.strokeStyle = "#D6D3D1";
-        ctx.lineWidth = 1;
-        ctx.strokeRect(M, y, icerikW, satirH);
-
-        let x = M;
-        aktifSutunlar.forEach((s, cIdx) => {
-          const w = genislikler[cIdx];
-          if (cIdx > 0) {
+          if (idx > 0) {
+            ctx.strokeStyle = "#3A3A40";
+            ctx.lineWidth = 1;
             ctx.beginPath();
-            ctx.moveTo(x, y);
-            ctx.lineTo(x, y + satirH);
+            ctx.moveTo(hx, tabloY);
+            ctx.lineTo(hx, tabloY + headerH);
             ctx.stroke();
           }
-          const metin = s.deger(u, idx);
-          ctx.fillStyle = "#141416";
-          ctx.font = `${cIdx <= 1 ? "700" : "500"} ${fontBoyut}px sans-serif`;
+          ctx.fillStyle = "#DFB468";
+          ctx.font = `800 ${Math.max(12, fontBoyut - 1)}px ${FONT}`;
           if (s.ortala) {
             ctx.textAlign = "center";
-            ctx.fillText(metin, x + w / 2, y + 26);
+            ctx.fillText(s.baslik, hx + w / 2, tabloY + 28);
             ctx.textAlign = "left";
           } else {
-            ctx.fillText(metinSigdir(ctx, metin, w - 16), x + 10, y + 26);
+            ctx.fillText(
+              metinSigdir(ctx, s.baslik, w - 20),
+              hx + 12,
+              tabloY + 28
+            );
           }
-          x += w;
+          hx += w;
         });
 
-        y += satirH;
-      });
+        if (bosMu) {
+          ctx.fillStyle = "#555555";
+          ctx.font = `400 17px ${FONT}`;
+          ctx.textAlign = "center";
+          ctx.fillText(
+            "Bu seçimde kayıtlı yolcu bulunmuyor.",
+            M + icerikW / 2,
+            tabloY + headerH + 40
+          );
+          ctx.textAlign = "left";
+        } else {
+          satirDilimi.forEach(({ yolcu, globalIdx }, localIdx) => {
+            const ry = tabloY + headerH + localIdx * satirH;
+            if (globalIdx % 2 === 1) {
+              ctx.fillStyle = "#FAFAF9";
+              ctx.fillRect(M, ry, icerikW, satirH);
+            }
+
+            if (localIdx > 0) {
+              ctx.strokeStyle = "#BDB7B0";
+              ctx.lineWidth = 1;
+              ctx.beginPath();
+              ctx.moveTo(M, ry);
+              ctx.lineTo(M + icerikW, ry);
+              ctx.stroke();
+            }
+
+            let rx = M;
+            aktifSutunlar.forEach((s, cIdx) => {
+              const w = genislikler[cIdx];
+              if (cIdx > 0) {
+                ctx.strokeStyle = "#BDB7B0";
+                ctx.lineWidth = 1;
+                ctx.beginPath();
+                ctx.moveTo(rx, ry);
+                ctx.lineTo(rx, ry + satirH);
+                ctx.stroke();
+              }
+
+              const metin = s.deger(yolcu, globalIdx);
+              ctx.fillStyle = "#141416";
+              ctx.font = `${s.kalin ? "700" : "400"} ${fontBoyut}px ${
+                s.mono ? "monospace" : FONT
+              }`;
+              if (s.ortala) {
+                ctx.textAlign = "center";
+                ctx.fillText(metin, rx + w / 2, ry + 25);
+                ctx.textAlign = "left";
+              } else {
+                ctx.fillText(
+                  metinSigdir(ctx, metin, w - 20),
+                  rx + 12,
+                  ry + 25
+                );
+              }
+              rx += w;
+            });
+          });
+        }
+
+        ctx.restore();
+
+        // Yuvarlatılmış dış çerçeve
+        yuvarlakKutuYolu(ctx, M, tabloY, icerikW, tabloH, 15);
+        ctx.strokeStyle = "#9E9891";
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+      };
+
+      if (kafileYolculari.length === 0) {
+        const { ctx, y } = yeniSayfaAc(true);
+        tabloBlokuCiz(ctx, y, []);
+      } else {
+        let indeks = 0;
+        let ilkSayfa = true;
+        while (indeks < kafileYolculari.length) {
+          const { ctx, y } = yeniSayfaAc(ilkSayfa);
+          const uygunYukseklik = H - 90 - y - headerH;
+          const sigacakAdet = Math.max(1, Math.floor(uygunYukseklik / satirH));
+          const dilim = kafileYolculari
+            .slice(indeks, indeks + sigacakAdet)
+            .map((yolcu, i) => ({ yolcu, globalIdx: indeks + i }));
+          tabloBlokuCiz(ctx, y, dilim);
+          indeks += dilim.length;
+          ilkSayfa = false;
+        }
+      }
     }
 
     sayfalar.forEach((c, idx) => {
