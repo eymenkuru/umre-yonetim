@@ -15,7 +15,7 @@ import {
   ChevronDown,
   ChevronUp,
 } from "lucide-react";
-import { TurPaketi, Umreci } from "./TurHesaplayici";
+import { TurPaketi, Umreci, turGecmisMi } from "./TurHesaplayici";
 import TurSecici from "./TurSecici";
 import OzelSecici from "./OzelSecici";
 import Logo from "./Logo";
@@ -36,6 +36,7 @@ interface Props {
   umreciler: Umreci[];
   disCiktiModu?: "yolcu-listesi" | "oda-dagilimi";
   onCiktiModuDegistir?: (mod: "yolcu-listesi" | "oda-dagilimi") => void;
+  onSablonGuncelle?: (sablonlar: ExcelSablonu[]) => void;
 }
 
 const isoToDdMmYyyy = (iso?: string): string => {
@@ -97,6 +98,7 @@ export default function ListeYazdirmaAraci({
   umreciler,
   disCiktiModu,
   onCiktiModuDegistir,
+  onSablonGuncelle,
 }: Props) {
   const [anaSekme, setAnaSekme] = useState<"pdf" | "excel">("pdf");
   const [yerelCiktiModu, setYerelCiktiModu] = useState<
@@ -109,9 +111,27 @@ export default function ListeYazdirmaAraci({
     if (onCiktiModuDegistir) onCiktiModuDegistir(yeni);
   };
 
-  const [seciliTurId, setSeciliTurId] = useState<string>(
-    turlar[0]?.id ? String(turlar[0].id) : "tumu"
-  );
+  const enYakinAktifTurId = (() => {
+    const aktifler = [...turlar]
+      .filter((t) => !turGecmisMi(t))
+      .sort(
+        (a, b) =>
+          new Date(a.baslangicTarihi || "2099-01-01").getTime() -
+          new Date(b.baslangicTarihi || "2099-01-01").getTime()
+      );
+    const hedef = aktifler[0] || turlar[0];
+    return hedef ? String(hedef.id) : "tumu";
+  })();
+
+  const [seciliTurId, setSeciliTurId] = useState<string>(enYakinAktifTurId);
+
+  React.useEffect(() => {
+    if (seciliTurId === "tumu") return;
+    const mevcutMu = turlar.some((t) => String(t.id) === seciliTurId);
+    if (!mevcutMu && enYakinAktifTurId !== "tumu") {
+      setSeciliTurId(enYakinAktifTurId);
+    }
+  }, [turlar, seciliTurId, enYakinAktifTurId]);
   const [belgeBasligi, setBelgeBasligi] = useState("KAFİLE YOLCU İSİM LİSTESİ");
   const [ozelDosyaAdi, setOzelDosyaAdi] = useState<string | null>(null);
   const [altNot, setAltNot] = useState("");
@@ -160,6 +180,22 @@ export default function ListeYazdirmaAraci({
   const [kayitliSablonlar, setKayitliSablonlar] = useState<ExcelSablonu[]>([]);
   const [seciliSablon, setSeciliSablon] = useState<ExcelSablonu | null>(null);
   const [sablonYonetimAcik, setSablonYonetimAcik] = useState<boolean>(false);
+  const ilkSablonYuklendiRef = useRef<boolean>(false);
+  const sonSablonJsonRef = useRef<string>("");
+
+  const sablonlarDegisti = (liste: ExcelSablonu[]) => {
+    setKayitliSablonlar(liste);
+    const yeniJson = JSON.stringify(liste);
+    if (!ilkSablonYuklendiRef.current) {
+      ilkSablonYuklendiRef.current = true;
+      sonSablonJsonRef.current = yeniJson;
+      return;
+    }
+    if (yeniJson !== sonSablonJsonRef.current) {
+      sonSablonJsonRef.current = yeniJson;
+      onSablonGuncelle?.(liste);
+    }
+  };
 
   React.useEffect(() => {
     if (!ayarlarAcik) return;
@@ -291,11 +327,58 @@ export default function ListeYazdirmaAraci({
     ? new Date().toLocaleDateString("tr-TR")
     : seciliTur?.baslangicTarihi || "-";
 
-  const varsayilanDosyaAdi = (
-    anaSekme === "excel" && seciliSablon
-      ? `${seciliSablon.ad} ${aktifTurBasligi}`
-      : belgeBasligi.trim() || "NS PANEL LİSTE"
-  )
+  const turTarihOnEki = (() => {
+    if (tumTurlarMi) return "TÜM TURLAR";
+    const iso = seciliTur?.baslangicTarihi || "";
+    const m = iso.match(/^(\d{4})-(\d{2})-(\d{2})/);
+    if (!m) return "";
+    const aylar = [
+      "OCAK",
+      "ŞUBAT",
+      "MART",
+      "NİSAN",
+      "MAYIS",
+      "HAZİRAN",
+      "TEMMUZ",
+      "AĞUSTOS",
+      "EYLÜL",
+      "EKİM",
+      "KASIM",
+      "ARALIK",
+    ];
+    const gun = Number(m[3]);
+    const ayAdi = aylar[Number(m[2]) - 1] || "";
+    return gun && ayAdi ? `${gun} ${ayAdi}` : "";
+  })();
+
+  const dosyaGovdeAdi = (() => {
+    if (anaSekme === "excel" && seciliSablon) {
+      const temizAd = seciliSablon.ad
+        .replace(
+          /(?:^|[\s_-])(?:şablon(?:\s*ismi)?(?:u|ü|ı|i|nın|nin|nun|nün)?|sablon(?:\s*ismi)?(?:u|ı|nın|nin)?|template)(?:$|[\s_-])/gi,
+          " "
+        )
+        .replace(/\s+/g, " ")
+        .trim();
+      return /uçak\s*listesi/i.test(temizAd)
+        ? temizAd
+        : `${temizAd} UÇAK LİSTESİ`.trim();
+    }
+    if (anaSekme === "pdf" && ciktiModu === "oda-dagilimi") {
+      return (belgeBasligi.trim() || "OTEL ODA YERLEŞİM LİSTESİ").replace(
+        /^KAFİLE\s+/i,
+        ""
+      );
+    }
+    return (belgeBasligi.trim() || "YOLCU İSİM LİSTESİ").replace(
+      /^KAFİLE\s+/i,
+      ""
+    );
+  })();
+
+  const varsayilanDosyaAdi = [turTarihOnEki, dosyaGovdeAdi]
+    .filter(Boolean)
+    .join(" ")
     .replace(/[^a-zA-Z0-9ğüşıöçĞÜŞİÖÇ\s-]/g, "")
     .replace(/\s+/g, " ")
     .trim()
@@ -410,13 +493,13 @@ export default function ListeYazdirmaAraci({
       s.id === guncelSablon.id ? guncelSablon : s
     );
     setSeciliSablon(guncelSablon);
-    setKayitliSablonlar(guncelListe);
     try {
       localStorage.setItem(
         "nurusiyah_excel_sablonlar_v1",
         JSON.stringify(guncelListe)
       );
     } catch {}
+    sablonlarDegisti(guncelListe);
   };
 
   const hazirSablonUygula = (tip: "otobus" | "hoca") => {
@@ -661,11 +744,8 @@ export default function ListeYazdirmaAraci({
           hucreler.push(
             `<td style="font-family:monospace;">${isoToDdMmYyyy(u.dogumTarihi) || "-"}</td>`
           );
-        {sutunlar.cinsiyet && (
-                          <td className="p-3 text-stone-600 whitespace-nowrap">
-                            {cinsiyetEtiketi(u.cinsiyet)}
-                          </td>
-                        )}
+        if (sutunlar.cinsiyet)
+          hucreler.push(`<td>${cinsiyetEtiketi(u.cinsiyet)}</td>`);
         if (sutunlar.pasaportVerilisTarihi)
           hucreler.push(
             `<td style="font-family:monospace;">${isoToDdMmYyyy(u.pasaportVerilisTarihi) || "-"}</td>`
@@ -769,8 +849,363 @@ export default function ListeYazdirmaAraci({
     `;
   };
 
+  const canvaslardanPdfBlobOlustur = (sayfalar: HTMLCanvasElement[]): Blob => {
+    const enc = new TextEncoder();
+    const parcalar: Uint8Array[] = [];
+    let ofset = 0;
+
+    const yazStr = (s: string) => {
+      const b = enc.encode(s);
+      parcalar.push(b);
+      ofset += b.length;
+    };
+    const yazBin = (b: Uint8Array) => {
+      parcalar.push(b);
+      ofset += b.length;
+    };
+
+    const objOfsetler: number[] = [];
+    const objBasla = (id: number) => {
+      objOfsetler[id] = ofset;
+      yazStr(`${id} 0 obj\n`);
+    };
+
+    yazStr("%PDF-1.4\n%\xFF\xFF\xFF\xFF\n");
+
+    const sayfaIds: number[] = [];
+    const imgVerileri = sayfalar.map((c) => {
+      const b64 = c.toDataURL("image/jpeg", 0.92).split(",")[1];
+      const binStr = atob(b64);
+      const bytes = new Uint8Array(binStr.length);
+      for (let i = 0; i < binStr.length; i++) bytes[i] = binStr.charCodeAt(i);
+      return { w: c.width, h: c.height, bytes };
+    });
+
+    for (let i = 0; i < imgVerileri.length; i++) {
+      sayfaIds.push(3 + i * 3 + 2);
+    }
+
+    objBasla(1);
+    yazStr("<< /Type /Catalog /Pages 2 0 R >>\nendobj\n");
+
+    objBasla(2);
+    yazStr(
+      `<< /Type /Pages /Kids [${sayfaIds.map((id) => `${id} 0 R`).join(" ")}] /Count ${sayfaIds.length} >>\nendobj\n`
+    );
+
+    imgVerileri.forEach((img, idx) => {
+      const imgId = 3 + idx * 3;
+      const contentId = imgId + 1;
+      const pageId = imgId + 2;
+
+      objBasla(imgId);
+      yazStr(
+        `<< /Type /XObject /Subtype /Image /Width ${img.w} /Height ${img.h} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${img.bytes.length} >>\nstream\n`
+      );
+      yazBin(img.bytes);
+      yazStr("\nendstream\nendobj\n");
+
+      const icerik = `q 595.28 0 0 841.89 0 0 cm /Im0 Do Q\n`;
+      objBasla(contentId);
+      yazStr(`<< /Length ${icerik.length} >>\nstream\n${icerik}endstream\nendobj\n`);
+
+      objBasla(pageId);
+      yazStr(
+        `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595.28 841.89] /Resources << /XObject << /Im0 ${imgId} 0 R >> >> /Contents ${contentId} 0 R >>\nendobj\n`
+      );
+    });
+
+    const xrefOfset = ofset;
+    const toplamObj = 3 + imgVerileri.length * 3;
+    yazStr(`xref\n0 ${toplamObj}\n0000000000 65535 f \n`);
+    for (let id = 1; id < toplamObj; id++) {
+      yazStr(`${String(objOfsetler[id] || 0).padStart(10, "0")} 00000 n \n`);
+    }
+    yazStr(
+      `trailer\n<< /Size ${toplamObj} /Root 1 0 R >>\nstartxref\n${xrefOfset}\n%%EOF`
+    );
+
+    return new Blob(parcalar as BlobPart[], { type: "application/pdf" });
+  };
+
+  const mobilPdfOlusturVeIndir = async () => {
+    const W = 1240;
+    const H = 1754;
+    const M = 64;
+    const icerikW = W - M * 2;
+    const sayfalar: HTMLCanvasElement[] = [];
+
+    const yeniSayfaAc = () => {
+      const c = document.createElement("canvas");
+      c.width = W;
+      c.height = H;
+      const ctx = c.getContext("2d")!;
+      ctx.fillStyle = "#FFFFFF";
+      ctx.fillRect(0, 0, W, H);
+
+      // Üst kurumsal başlık
+      ctx.fillStyle = "#141416";
+      ctx.font = "800 30px sans-serif";
+      ctx.textAlign = "left";
+      ctx.fillText("NURUSİYAH TURİZM", M, 96);
+
+      ctx.fillStyle = "#57534E";
+      ctx.font = "600 18px sans-serif";
+      ctx.textAlign = "right";
+      ctx.fillText(aktifTurBasligi.slice(0, 48), W - M, 78);
+      ctx.font = "500 16px sans-serif";
+      ctx.fillText(
+        `Tarih: ${aktifTurTarihi}  •  ${kafileYolculari.length} Kişi`,
+        W - M,
+        104
+      );
+
+      ctx.fillStyle = "#141416";
+      ctx.fillRect(M, 120, icerikW, 4);
+
+      ctx.textAlign = "center";
+      ctx.font = "800 24px sans-serif";
+      ctx.fillText(
+        (belgeBasligi || "KAFİLE LİSTESİ").toLocaleUpperCase("tr-TR"),
+        W / 2,
+        164
+      );
+      ctx.textAlign = "left";
+
+      sayfalar.push(c);
+      return { c, ctx, y: 196 };
+    };
+
+    const altBilgiCiz = (ctx: CanvasRenderingContext2D, sayfaNo: number, toplam: number) => {
+      ctx.fillStyle = "#78716C";
+      ctx.font = "500 15px sans-serif";
+      ctx.textAlign = "left";
+      if (altNot.trim()) {
+        ctx.fillText(`Not: ${altNot.trim().slice(0, 80)}`, M, H - 46);
+      }
+      ctx.textAlign = "right";
+      ctx.fillText(
+        `${new Date().toLocaleDateString("tr-TR")}  •  Sayfa ${sayfaNo}/${toplam}`,
+        W - M,
+        H - 46
+      );
+    };
+
+    const metinSigdir = (
+      ctx: CanvasRenderingContext2D,
+      metin: string,
+      maxW: number
+    ) => {
+      const str = String(metin || "");
+      if (ctx.measureText(str).width <= maxW) return str;
+      let s = str;
+      while (s.length > 1 && ctx.measureText(`${s}…`).width > maxW) {
+        s = s.slice(0, -1);
+      }
+      return `${s}…`;
+    };
+
+    if (ciktiModu === "oda-dagilimi") {
+      let { ctx, y } = yeniSayfaAc();
+      const kartGap = 20;
+      const kartW = (icerikW - kartGap) / 2;
+
+      for (const kapasite of [2, 3, 4] as const) {
+        const grup = seciliTurOdalari.filter((o) => o.kapasite === kapasite);
+        if (grup.length === 0) continue;
+
+        if (y + 120 > H - 90) {
+          ({ ctx, y } = yeniSayfaAc());
+        }
+
+        ctx.fillStyle = "#141416";
+        ctx.font = "800 20px sans-serif";
+        ctx.fillText(`${kapasite} KİŞİLİK ODALAR (${grup.length} Oda)`, M, y + 22);
+        ctx.fillStyle = "#DFB468";
+        ctx.fillRect(M, y + 32, icerikW, 3);
+        y += 50;
+
+        for (let i = 0; i < grup.length; i += 2) {
+          const satirH = 44 + kapasite * 36 + 14;
+          if (y + satirH > H - 90) {
+            ({ ctx, y } = yeniSayfaAc());
+          }
+
+          for (let col = 0; col < 2; col++) {
+            const oda = grup[i + col];
+            if (!oda) continue;
+            const x = M + col * (kartW + kartGap);
+            const uyeler = oda.uyelerIds
+              .map((id) => kafileYolculari.find((u) => u.id === id))
+              .filter(Boolean) as Umreci[];
+
+            ctx.strokeStyle = "#A8A29E";
+            ctx.lineWidth = 1.5;
+            ctx.strokeRect(x, y, kartW, satirH);
+
+            ctx.fillStyle = "#141416";
+            ctx.fillRect(x, y, kartW, 40);
+            ctx.fillStyle = "#DFB468";
+            ctx.font = "800 17px sans-serif";
+            ctx.fillText(`ODA #${i + col + 1}`, x + 14, y + 26);
+
+            ctx.fillStyle = "#D6D3D1";
+            ctx.font = "600 14px sans-serif";
+            ctx.textAlign = "right";
+            ctx.fillText("Oda No: ____", x + kartW - 14, y + 26);
+            ctx.textAlign = "left";
+
+            for (let bIdx = 0; bIdx < kapasite; bIdx++) {
+              const rowY = y + 40 + bIdx * 36;
+              if (bIdx > 0) {
+                ctx.strokeStyle = "#E7E5E4";
+                ctx.beginPath();
+                ctx.moveTo(x + 12, rowY);
+                ctx.lineTo(x + kartW - 12, rowY);
+                ctx.stroke();
+              }
+              const uye = uyeler[bIdx];
+              ctx.fillStyle = "#A67C37";
+              ctx.font = "700 15px sans-serif";
+              ctx.fillText(`${bIdx + 1}.`, x + 14, rowY + 24);
+              ctx.fillStyle = uye ? "#1C1917" : "#A8A29E";
+              ctx.font = uye ? "600 16px sans-serif" : "italic 15px sans-serif";
+              ctx.fillText(
+                metinSigdir(ctx, uye ? uye.adSoyad : "Boş Yatak", kartW - 150),
+                x + 42,
+                rowY + 24
+              );
+              if (uye?.pasaportNo) {
+                ctx.fillStyle = "#78716C";
+                ctx.font = "600 14px monospace";
+                ctx.textAlign = "right";
+                ctx.fillText(uye.pasaportNo, x + kartW - 14, rowY + 24);
+                ctx.textAlign = "left";
+              }
+            }
+          }
+          y += satirH + 18;
+        }
+        y += 10;
+      }
+    } else {
+      const aktifSutunlar: { baslik: string; agirlik: number; deger: (u: Umreci, i: number) => string; ortala?: boolean }[] = [];
+      if (sutunlar.siraNo) aktifSutunlar.push({ baslik: "#", agirlik: 0.6, ortala: true, deger: (_, i) => String(i + 1) });
+      if (sutunlar.adSoyad) aktifSutunlar.push({ baslik: "AD SOYAD", agirlik: 2.6, deger: (u) => u.adSoyad });
+      if (tumTurlarMi) aktifSutunlar.push({ baslik: "TUR", agirlik: 2.0, deger: (u) => turlar.find((t) => t.id === u.turId)?.ad || "-" });
+      if (sutunlar.tcNo) aktifSutunlar.push({ baslik: "T.C. NO", agirlik: 1.7, deger: (u) => u.tcNo || "-" });
+      if (sutunlar.pasaportNo) aktifSutunlar.push({ baslik: "PASAPORT", agirlik: 1.5, deger: (u) => u.pasaportNo || "-" });
+      if (sutunlar.dogumTarihi) aktifSutunlar.push({ baslik: "DOĞUM", agirlik: 1.4, deger: (u) => isoToDdMmYyyy(u.dogumTarihi) || "-" });
+      if (sutunlar.cinsiyet) aktifSutunlar.push({ baslik: "CİNSİYET", agirlik: 1.1, deger: (u) => cinsiyetEtiketi(u.cinsiyet) });
+      if (sutunlar.pasaportVerilisTarihi) aktifSutunlar.push({ baslik: "VERİLİŞ", agirlik: 1.4, deger: (u) => isoToDdMmYyyy(u.pasaportVerilisTarihi) || "-" });
+      if (sutunlar.pasaportGecerlilikTarihi) aktifSutunlar.push({ baslik: "BİTİŞ", agirlik: 1.4, deger: (u) => isoToDdMmYyyy(u.pasaportGecerlilikTarihi) || "-" });
+      if (sutunlar.telefon) aktifSutunlar.push({ baslik: "TELEFON", agirlik: 1.7, deger: (u) => u.telefon || "-" });
+      if (sutunlar.odaTipi) aktifSutunlar.push({ baslik: "ODA", agirlik: 1.2, deger: (u) => u.odaTipi || "-" });
+      if (sutunlar.pnrKodu) aktifSutunlar.push({ baslik: "PNR", agirlik: 1.2, deger: (u) => u.pnrKodu || "-" });
+      if (sutunlar.imzaKutusu) aktifSutunlar.push({ baslik: "İMZA", agirlik: 1.4, deger: () => "" });
+
+      const toplamAgirlik = aktifSutunlar.reduce((a, b) => a + b.agirlik, 0) || 1;
+      const genislikler = aktifSutunlar.map((s) => (s.agirlik / toplamAgirlik) * icerikW);
+      const fontBoyut = aktifSutunlar.length >= 8 ? 14 : 17;
+      const satirH = 40;
+
+      const tabloBaslikCiz = (ctx: CanvasRenderingContext2D, yPos: number) => {
+        ctx.fillStyle = "#141416";
+        ctx.fillRect(M, yPos, icerikW, 44);
+        ctx.fillStyle = "#DFB468";
+        ctx.font = `800 ${Math.max(13, fontBoyut - 1)}px sans-serif`;
+        let x = M;
+        aktifSutunlar.forEach((s, idx) => {
+          const w = genislikler[idx];
+          if (s.ortala) {
+            ctx.textAlign = "center";
+            ctx.fillText(s.baslik, x + w / 2, yPos + 28);
+            ctx.textAlign = "left";
+          } else {
+            ctx.fillText(metinSigdir(ctx, s.baslik, w - 16), x + 10, yPos + 28);
+          }
+          x += w;
+        });
+        return yPos + 44;
+      };
+
+      let { ctx, y } = yeniSayfaAc();
+      y = tabloBaslikCiz(ctx, y);
+
+      kafileYolculari.forEach((u, idx) => {
+        if (y + satirH > H - 90) {
+          ({ ctx, y } = yeniSayfaAc());
+          y = tabloBaslikCiz(ctx, y);
+        }
+
+        if (idx % 2 === 1) {
+          ctx.fillStyle = "#FAFAF9";
+          ctx.fillRect(M, y, icerikW, satirH);
+        }
+
+        ctx.strokeStyle = "#D6D3D1";
+        ctx.lineWidth = 1;
+        ctx.strokeRect(M, y, icerikW, satirH);
+
+        let x = M;
+        aktifSutunlar.forEach((s, cIdx) => {
+          const w = genislikler[cIdx];
+          if (cIdx > 0) {
+            ctx.beginPath();
+            ctx.moveTo(x, y);
+            ctx.lineTo(x, y + satirH);
+            ctx.stroke();
+          }
+          const metin = s.deger(u, idx);
+          ctx.fillStyle = "#141416";
+          ctx.font = `${cIdx <= 1 ? "700" : "500"} ${fontBoyut}px sans-serif`;
+          if (s.ortala) {
+            ctx.textAlign = "center";
+            ctx.fillText(metin, x + w / 2, y + 26);
+            ctx.textAlign = "left";
+          } else {
+            ctx.fillText(metinSigdir(ctx, metin, w - 16), x + 10, y + 26);
+          }
+          x += w;
+        });
+
+        y += satirH;
+      });
+    }
+
+    sayfalar.forEach((c, idx) => {
+      altBilgiCiz(c.getContext("2d")!, idx + 1, sayfalar.length);
+    });
+
+    const pdfBlob = canvaslardanPdfBlobOlustur(sayfalar);
+    const temizDosyaAdi = aktifDosyaAdi
+      .trim()
+      .replace(/[^a-zA-Z0-9ğüşıöçĞÜŞİÖÇ\s-]/g, "")
+      .replace(/\s+/g, " ");
+    const dosyaAdi = `${temizDosyaAdi || "NS PANEL LİSTE"}.pdf`;
+    await dosyaIndir(pdfBlob, dosyaAdi);
+    setBildirim(`"${dosyaAdi}" PDF dosyası olarak kaydedildi.`);
+    setTimeout(() => setBildirim(""), 4000);
+  };
+
   const pdfYazdir = async () => {
     try {
+      const ua =
+        typeof navigator !== "undefined" ? navigator.userAgent.toLowerCase() : "";
+      const electronOrtam = ua.includes("electron");
+      const mobilOrtam =
+        !electronOrtam &&
+        (/android|iphone|ipad|ipod|mobile/.test(ua) ||
+          Boolean(
+            (window as unknown as { Capacitor?: { isNativePlatform?: () => boolean } })
+              ?.Capacitor?.isNativePlatform?.()
+          ));
+
+      if (mobilOrtam) {
+        await mobilPdfOlusturVeIndir();
+        return;
+      }
+
       const logoHtml =
         logoSvgRef.current?.innerHTML ||
         `<strong style="font-size:18px;letter-spacing:1px;">NURUSİYAH TURİZM</strong>`;
@@ -902,10 +1337,6 @@ export default function ListeYazdirmaAraci({
         window.removeEventListener("afterprint", temizle);
       };
 
-      const electronOrtam =
-        typeof navigator !== "undefined" &&
-        navigator.userAgent.toLowerCase().includes("electron");
-
       if (electronOrtam) {
         setTimeout(() => {
           console.log("__NS_PRINT_PDF__");
@@ -919,7 +1350,7 @@ export default function ListeYazdirmaAraci({
         }, 250);
       }
     } catch {
-      setBildirim("PDF yazdırma başlatılamadı.");
+      setBildirim("PDF oluşturulamadı.");
       setTimeout(() => setBildirim(""), 3000);
     }
   };
@@ -1079,23 +1510,28 @@ export default function ListeYazdirmaAraci({
           </button>
         </div>
       ) : (
-        <div className="bg-white p-1.5 rounded-2xl border border-stone-200 shadow-xs flex flex-wrap items-center justify-between gap-2">
-          <div className="flex flex-wrap items-center gap-1.5">
+        <div className="bg-white p-2 rounded-2xl border border-stone-200 shadow-xs flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+          <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-stretch sm:items-center gap-1.5 flex-1 min-w-0">
             <button
               type="button"
               onClick={() => setSeciliSablon(null)}
-              className={`touch-manipulation inline-flex items-center gap-1.5 py-2.5 px-4 rounded-xl text-xs font-bold transition ${
+              className={`touch-manipulation w-full sm:w-auto inline-flex items-center justify-center sm:justify-start gap-1.5 py-2.5 px-3.5 rounded-xl text-xs font-bold min-w-0 transition ${
+                kayitliSablonlar.length === 0 ? "col-span-2 sm:col-span-1" : ""
+              } ${
                 !seciliSablon
                   ? "bg-[#141416] text-[var(--ns-accent,#DFB468)] shadow-xs"
-                  : "text-stone-600 hover:bg-stone-100"
+                  : "bg-stone-50 sm:bg-transparent text-stone-600 hover:bg-stone-100"
               }`}
             >
               <Users className="w-4 h-4 shrink-0" />
-              <span>Umreci Listesi</span>
+              <span className="truncate">Umreci Listesi</span>
             </button>
 
-            {kayitliSablonlar.map((tpl) => {
+            {kayitliSablonlar.map((tpl, idx) => {
               const aktif = seciliSablon?.id === tpl.id;
+              const sonTekliMi =
+                idx === kayitliSablonlar.length - 1 &&
+                (kayitliSablonlar.length + 1) % 2 === 1;
               return (
                 <button
                   key={tpl.id}
@@ -1104,32 +1540,36 @@ export default function ListeYazdirmaAraci({
                     setSeciliSablon(tpl);
                     setBelgeBasligi(tpl.ad);
                   }}
-                  className={`touch-manipulation inline-flex items-center gap-1.5 py-2.5 px-4 rounded-xl text-xs font-bold transition ${
+                  className={`touch-manipulation w-full sm:w-auto inline-flex items-center justify-center sm:justify-start gap-1.5 py-2.5 px-3.5 rounded-xl text-xs font-bold min-w-0 transition ${
+                    sonTekliMi ? "col-span-2 sm:col-span-1" : ""
+                  } ${
                     aktif
                       ? "ns-grad-btn shadow-xs"
-                      : "text-stone-600 hover:bg-stone-100"
+                      : "bg-stone-50 sm:bg-transparent text-stone-600 hover:bg-stone-100"
                   }`}
                 >
                   <FileSpreadsheet className="w-4 h-4 shrink-0" />
-                  <span>{tpl.ad}</span>
+                  <span className="truncate">{tpl.ad}</span>
                 </button>
               );
             })}
           </div>
 
-          <button
-            type="button"
-            onClick={() => setSablonYonetimAcik(true)}
-            className="touch-manipulation inline-flex items-center gap-1.5 py-2 px-3.5 rounded-xl text-xs font-bold bg-white hover:bg-[#141416] text-stone-700 hover:text-[var(--ns-accent,#DFB468)] border border-stone-200 hover:border-[#141416] shadow-2xs transition"
-          >
-            <SlidersHorizontal className="w-3.5 h-3.5 text-[var(--ns-accent-text,#9E7538)] shrink-0" />
-            <span>Şablon Yönet</span>
-            {kayitliSablonlar.length > 0 && (
-              <span className="px-1.5 py-0.5 rounded-md bg-stone-100 text-stone-600 text-[10px] font-bold">
-                {kayitliSablonlar.length}
-              </span>
-            )}
-          </button>
+          <div className="pt-1.5 border-t border-stone-100 sm:pt-0 sm:border-t-0 shrink-0">
+            <button
+              type="button"
+              onClick={() => setSablonYonetimAcik(true)}
+              className="touch-manipulation w-full sm:w-auto inline-flex items-center justify-center gap-1.5 py-2.5 px-3.5 rounded-xl text-xs font-bold bg-white hover:bg-[#141416] text-stone-700 hover:text-[var(--ns-accent,#DFB468)] border border-stone-200 hover:border-[#141416] shadow-2xs transition"
+            >
+              <SlidersHorizontal className="w-3.5 h-3.5 text-[var(--ns-accent-text,#9E7538)] shrink-0" />
+              <span>Şablon Yönet</span>
+              {kayitliSablonlar.length > 0 && (
+                <span className="px-1.5 py-0.5 rounded-md bg-stone-100 text-stone-600 text-[10px] font-bold">
+                  {kayitliSablonlar.length}
+                </span>
+              )}
+            </button>
+          </div>
 
           <ExcelSablonAraci
             yolcular={kafileYolculari}
@@ -1143,7 +1583,7 @@ export default function ListeYazdirmaAraci({
             onTetikHazir={(fn) => {
               sablonTetikRef.current = fn;
             }}
-            onSablonlarYuklendi={setKayitliSablonlar}
+            onSablonlarYuklendi={sablonlarDegisti}
             acikDisaridan={sablonYonetimAcik}
             onKapat={() => setSablonYonetimAcik(false)}
             butonGizle={true}
@@ -1166,12 +1606,26 @@ export default function ListeYazdirmaAraci({
             />
           </div>
 
-          <div className="flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center gap-2 w-full lg:w-auto">
+          <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2 w-full lg:w-auto">
+            <div className="col-span-2 sm:order-2 flex items-center bg-stone-50 border border-stone-300 focus-within:border-[var(--ns-accent,#DFB468)] rounded-xl px-2.5 h-10 min-w-0 sm:w-56 transition">
+              <input
+                type="text"
+                value={aktifDosyaAdi}
+                onChange={(e) => setOzelDosyaAdi(e.target.value)}
+                title="Çıktı dosya adını düzenleyin"
+                placeholder="Dosya adı..."
+                className="w-full min-w-0 bg-transparent text-xs font-semibold text-stone-800 focus:outline-none"
+              />
+              <span className="text-[11px] font-mono text-stone-400 shrink-0 ml-1">
+                {anaSekme === "excel" ? ".xlsx" : ".pdf"}
+              </span>
+            </div>
+
             {!(anaSekme === "excel" && seciliSablon) ? (
               <button
                 type="button"
                 onClick={() => setAyarlarAcik((p) => !p)}
-                className="touch-manipulation inline-flex items-center justify-center gap-1 bg-stone-100 hover:bg-stone-200 text-stone-700 px-3 py-2.5 rounded-xl text-xs font-semibold transition"
+                className="sm:order-1 h-10 w-full sm:w-auto touch-manipulation inline-flex items-center justify-center gap-1 bg-stone-100 hover:bg-stone-200 text-stone-700 px-3 rounded-xl text-xs font-semibold transition"
               >
                 <SlidersHorizontal className="w-3.5 h-3.5 text-[var(--ns-accent-text,#9E7538)] shrink-0" />
                 <span className="truncate">Sütunlar</span>
@@ -1186,7 +1640,7 @@ export default function ListeYazdirmaAraci({
                 type="button"
                 onClick={seciliSablonIngilizceDegistir}
                 title="Türkçe harfleri İngilizceye çevir (Ş→S, İ→I)"
-                className={`touch-manipulation inline-flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-xl text-xs font-bold border transition ${
+                className={`sm:order-1 h-10 w-full sm:w-auto touch-manipulation inline-flex items-center justify-center gap-1.5 px-3 rounded-xl text-xs font-bold border transition ${
                   seciliSablon.ingilizceKarakter !== false
                     ? "bg-[#141416] text-[var(--ns-accent,#DFB468)] border-[#141416]"
                     : "bg-stone-100 hover:bg-stone-200 text-stone-700 border-stone-200"
@@ -1194,32 +1648,18 @@ export default function ListeYazdirmaAraci({
               >
                 <span className="truncate">
                   {seciliSablon.ingilizceKarakter !== false
-                    ? "EN Karakter: Açık"
-                    : "TR Karakter: Açık"}
+                    ? "EN Karakter"
+                    : "TR Karakter"}
                 </span>
               </button>
             )}
-
-            <div className="flex items-center bg-stone-50 border border-stone-300 focus-within:border-[var(--ns-accent,#DFB468)] rounded-xl px-2.5 h-10 min-w-0 sm:w-56 transition">
-              <input
-                type="text"
-                value={aktifDosyaAdi}
-                onChange={(e) => setOzelDosyaAdi(e.target.value)}
-                title="Çıktı dosya adını düzenleyin"
-                placeholder="Dosya adı..."
-                className="w-full min-w-0 bg-transparent text-xs font-semibold text-stone-800 focus:outline-none"
-              />
-              <span className="text-[11px] font-mono text-stone-400 shrink-0 ml-1">
-                {anaSekme === "excel" ? ".xlsx" : ".pdf"}
-              </span>
-            </div>
 
             {anaSekme === "excel" ? (
               seciliSablon ? (
                 <button
                   type="button"
                   onClick={() => sablonTetikRef.current?.(aktifDosyaAdi)}
-                  className="touch-manipulation inline-flex items-center justify-center gap-1.5 bg-emerald-700 hover:bg-emerald-800 text-white font-bold px-4 py-2.5 rounded-xl text-xs shadow-xs transition"
+                  className="sm:order-3 h-10 w-full sm:w-auto touch-manipulation inline-flex items-center justify-center gap-1.5 bg-emerald-700 hover:bg-emerald-800 text-white font-bold px-3.5 rounded-xl text-xs shadow-xs transition"
                 >
                   <FileSpreadsheet className="w-4 h-4 shrink-0" />
                   <span className="truncate">
@@ -1230,11 +1670,11 @@ export default function ListeYazdirmaAraci({
                 <button
                   type="button"
                   onClick={excelIndir}
-                  className="touch-manipulation inline-flex items-center justify-center gap-1.5 bg-emerald-700 hover:bg-emerald-800 text-white font-bold px-4 py-2.5 rounded-xl text-xs shadow-xs transition"
+                  className="sm:order-3 h-10 w-full sm:w-auto touch-manipulation inline-flex items-center justify-center gap-1.5 bg-emerald-700 hover:bg-emerald-800 text-white font-bold px-3.5 rounded-xl text-xs shadow-xs transition"
                 >
                   <FileSpreadsheet className="w-4 h-4 shrink-0" />
                   <span className="truncate">
-                    Excel Çıktı Al ({kafileYolculari.length})
+                    Excel Al ({kafileYolculari.length})
                   </span>
                 </button>
               )
@@ -1242,13 +1682,13 @@ export default function ListeYazdirmaAraci({
               <button
                 type="button"
                 onClick={pdfYazdir}
-                className="ns-grad-btn touch-manipulation inline-flex items-center justify-center gap-1.5 font-bold px-4 py-2.5 rounded-xl text-xs shadow-xs transition hover:opacity-90"
+                className="sm:order-3 h-10 w-full sm:w-auto ns-grad-btn touch-manipulation inline-flex items-center justify-center gap-1.5 font-bold px-3.5 rounded-xl text-xs shadow-xs transition hover:opacity-90"
               >
                 <Printer className="w-4 h-4 shrink-0" />
                 <span className="truncate">
                   {ciktiModu === "oda-dagilimi"
-                    ? `Oda PDF Al (${seciliTurOdalari.length})`
-                    : `PDF Çıktı Al (${kafileYolculari.length})`}
+                    ? `Oda PDF (${seciliTurOdalari.length})`
+                    : `PDF Al (${kafileYolculari.length})`}
                 </span>
               </button>
             )}

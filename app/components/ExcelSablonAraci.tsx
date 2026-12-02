@@ -188,7 +188,17 @@ export default function ExcelSablonAraci({
   butonGizle = false,
 }: Props) {
   const [icAcik, setIcAcik] = useState(false);
-  const [sablonlar, setSablonlar] = useState<ExcelSablonu[]>([]);
+  const [sablonlar, setSablonlar] = useState<ExcelSablonu[]>(() => {
+    if (typeof window === "undefined") return [];
+    try {
+      const kayitli = localStorage.getItem(STORAGE_KEY);
+      if (!kayitli) return [];
+      const parsed = JSON.parse(kayitli);
+      return Array.isArray(parsed) ? parsed : [];
+    } catch {
+      return [];
+    }
+  });
   const [duzenlenen, setDuzenlenen] = useState<ExcelSablonu | null>(null);
   const [renkAyarAcik, setRenkAyarAcik] = useState(false);
   const [bildirim, setBildirim] = useState("");
@@ -200,17 +210,11 @@ export default function ExcelSablonAraci({
   };
 
   useEffect(() => {
-    try {
-      const kayitli = localStorage.getItem(STORAGE_KEY);
-      if (kayitli) {
-        const parsed: ExcelSablonu[] = JSON.parse(kayitli);
-        // Browser storage is read after hydration to avoid server/client mismatches.
-        // eslint-disable-next-line react-hooks/set-state-in-effect
-        setSablonlar(parsed);
-        onSablonlarYuklendi?.(parsed);
-      }
-    } catch {}
-  }, [onSablonlarYuklendi, acik]);
+    if (sablonlar.length > 0) {
+      onSablonlarYuklendi?.(sablonlar);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   useEffect(() => {
     if (!acik) return;

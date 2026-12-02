@@ -86,7 +86,8 @@ export default function KasaYonetimi({
   const [kategori, setKategori] = useState<string>("Uçak Bileti Ödemesi");
   const [ozelKategoriBasligi, setOzelKategoriBasligi] = useState<string>("");
   const [aciklama, setAciklama] = useState("");
-  const [tur, setTur] = useState(turlar[0]?.ad ?? "Genel İşletme (Tur Bağımsız)");
+  const [tur, setTur] = useState("");
+  const [turSecimUyarisi, setTurSecimUyarisi] = useState(false);
   const [tutar, setTutar] = useState<number>(0);
   const [doviz, setDoviz] = useState<"USD" | "SAR" | "TL">(varsayilanDoviz);
   const [yontem, setYontem] = useState("Nakit");
@@ -125,6 +126,11 @@ export default function KasaYonetimi({
 
   const islemEkle = (e: React.FormEvent) => {
     e.preventDefault();
+    if (!tur) {
+      setTurSecimUyarisi(true);
+      bildirimGoster("Lütfen işlemin ait olduğu turu veya Genel İşletme'yi seçin.");
+      return;
+    }
     if (!aciklama.trim() || tutar <= 0) return;
 
     const nihaiKategori =
@@ -149,6 +155,8 @@ export default function KasaYonetimi({
     kasaKaydetVeBildir(guncel);
     setAciklama("");
     setOzelKategoriBasligi("");
+    setTur("");
+    setTurSecimUyarisi(false);
     setTutar(0);
     setAltSekme("hareketler");
     bildirimGoster("İşlem kasaya başarıyla kaydedildi.");
@@ -634,21 +642,35 @@ export default function KasaYonetimi({
             </div>
 
             <div>
-              <label className="block text-[11px] font-semibold text-stone-600 mb-1.5 leading-none">
-                İlgili Kafile / Tur
+              <label
+                className={`block text-[11px] font-semibold mb-1.5 leading-none ${
+                  turSecimUyarisi && !tur ? "text-red-600" : "text-stone-600"
+                }`}
+              >
+                İlgili Kafile / Tur *
               </label>
-              <OzelSecici
-                compact={true}
-                secenekler={[
-                  {
-                    value: "Genel İşletme (Tur Bağımsız)",
-                    label: "Genel İşletme (Tur Bağımsız)",
-                  },
-                  ...turlar.map((t) => ({ value: t.ad, label: t.ad })),
-                ]}
-                seciliDeger={tur}
-                onDegistir={(val) => setTur(val)}
-              />
+              <div
+                className={
+                  turSecimUyarisi && !tur ? "rounded-xl ring-2 ring-red-400" : ""
+                }
+              >
+                <OzelSecici
+                  compact={true}
+                  secenekler={[
+                    { value: "", label: "İlgili Tur veya Genel İşletme Seçin" },
+                    {
+                      value: "Genel İşletme (Tur Bağımsız)",
+                      label: "Genel İşletme (Tur Bağımsız)",
+                    },
+                    ...turlar.map((t) => ({ value: t.ad, label: t.ad })),
+                  ]}
+                  seciliDeger={tur}
+                  onDegistir={(val) => {
+                    setTur(val);
+                    if (val) setTurSecimUyarisi(false);
+                  }}
+                />
+              </div>
             </div>
 
             <div>

@@ -20,12 +20,17 @@ import {
   UserCheck,
   FlaskConical,
   Terminal,
+  Wifi,
+  WifiOff,
 } from "lucide-react";
 import Tesseract, { PSM } from "tesseract.js";
 import { TurPaketi, Umreci } from "./TurHesaplayici";
 import TurSecici from "./TurSecici";
 import OzelSecici from "./OzelSecici";
 import OzelTarihSecici from "./OzelTarihSecici";
+
+const SUPABASE_URL = "https://qujpptzycjoiesrmuhmw.supabase.co";
+const SUPABASE_KEY = "sb_publishable_vHKonYCTIWcLekgvLi-RaA_0QvVtmJw";
 
 export interface TarananKisi {
   geciciId: number;
@@ -611,13 +616,18 @@ function vizVeriCikar(vizMetin: string): {
     }
   }
 
-  // 4) Gövdeden geçerli 11 haneli T.C. Kimlik No yakalama (boşluklu veya bitişik)
+  // 4) Gövdeden geçerli 11 haneli T.C. Kimlik No yakalama (boşluklu, bitişik veya 1 karakter hatalı)
   const tcSet = new Set<string>();
-  const tcAdayRe = /(?<![0-9])([1-9OISBZ][0-9OISBZ\s]{9,13}[0-9OISBZ])(?![0-9])/g;
+  const tcAdayRe = /(?<![0-9])([1-9OISBZGTQDL][0-9OISBZGTQDL\s.-]{9,15}[0-9OISBZGTQDL])(?![0-9])/g;
   for (const m of temiz.matchAll(tcAdayRe)) {
-    const saf = rakamDuzelt(m[1].replace(/\s+/g, ""));
-    if (saf.length === 11 && tcKimlikDogrula(saf)) {
-      tcSet.add(saf);
+    const saf = rakamDuzelt(m[1].replace(/[\s.-]+/g, ""));
+    if (saf.length === 11) {
+      if (tcKimlikDogrula(saf)) {
+        tcSet.add(saf);
+      } else {
+        const onarilan = tcOnar(saf);
+        if (onarilan.dogrulandi) tcSet.add(onarilan.tc);
+      }
     }
   }
 
@@ -625,17 +635,26 @@ function vizVeriCikar(vizMetin: string): {
   const pasSet = new Set<string>();
   const bosluksuzSatirlar = temiz.split("\n").map((s) => s.replace(/\s+/g, ""));
   for (const s of bosluksuzSatirlar) {
-    for (const m of s.matchAll(/([USPD])[0-9OIZSGBLT]{8}/g)) {
-      const aday = `${m[1]}${rakamDuzelt(m[0].slice(1))}`;
+    for (const m of s.matchAll(/([USPDV])[0-9OIZSGBLTQD]{8}/g)) {
+      const seri = m[1] === "V" ? "U" : m[1];
+      const aday = `${seri}${rakamDuzelt(m[0].slice(1))}`;
       if (/^[USPD]\d{8}$/.test(aday)) pasSet.add(aday);
     }
   }
 
-  // 6) Gövdeden cinsiyet ipucu
+  // 6) Gövdeden cinsiyet ipucu (E/M, K/F ve yaygın OCR bozulmaları dahil)
   let cinsiyet: "Erkek" | "Kadın" | "" = "";
-  if (/\bE\s*[\/\\|]\s*M\b/.test(temiz) || /\bERKEK\b/.test(temiz)) {
+  if (
+    /\bE\s*[\/\\|1Il-]\s*M\b/.test(temiz) ||
+    /\bERKEK\b/.test(temiz) ||
+    /(?:CINSIYET|SEX)[^\n]{0,20}\n?[^\n]{0,12}\b(?:E\s*M|M)\b/.test(temiz)
+  ) {
     cinsiyet = "Erkek";
-  } else if (/\bK\s*[\/\\|]\s*F\b/.test(temiz) || /\bKADIN\b/.test(temiz)) {
+  } else if (
+    /\bK\s*[\/\\|1Il-]\s*F\b/.test(temiz) ||
+    /\bKADIN\b/.test(temiz) ||
+    /(?:CINSIYET|SEX)[^\n]{0,20}\n?[^\n]{0,12}\b(?:K\s*F|F)\b/.test(temiz)
+  ) {
     cinsiyet = "Kadın";
   }
 
@@ -863,9 +882,11 @@ export default function PasaportTarayici({
   const [tekrarTarananId, setTekrarTarananId] = useState<number | null>(null);
   const depolamaAnahtari = `ns_pasaport_taslak_${varsayilanTurId ?? "genel"}`;
 
-  const [seciliTurId, setSeciliTurId] = useState<number>(
-    varsayilanTurId ?? turlar[0]?.id ?? 1
+  const [seciliTurId, setSeciliTurId] = useState<number | "">(
+    varsayilanTurId ?? ""
   );
+  const [turSecimUyarisi, setTurSecimUyarisi] = useState<boolean>(false);
+  const [kaydediliyor, setKaydediliyor] = useState<boolean>(false);
   const [taslakListe, setTaslakListe] = useState<TarananKisi[]>(() => {
     if (typeof window === "undefined") return [];
     try {
@@ -890,7 +911,20 @@ export default function PasaportTarayici({
     return localStorage.getItem("nurusiyah_test_ozellikleri_v1") === "1";
   });
   const [hamOcrGoster, setHamOcrGoster] = useState(false);
+  const [cevrimiciMi, setCevrimiciMi] = useState<boolean>(() =>
+    typeof navigator !== "undefined" ? navigator.onLine : true
+  );
   const dosyaInputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    const guncelle = () => setCevrimiciMi(navigator.onLine);
+    window.addEventListener("online", guncelle);
+    window.addEventListener("offline", guncelle);
+    return () => {
+      window.removeEventListener("online", guncelle);
+      window.removeEventListener("offline", guncelle);
+    };
+  }, []);
 
   useEffect(() => {
     const durumuOku = () => {
@@ -966,9 +1000,34 @@ export default function PasaportTarayici({
     }
   }, [taslakListe, depolamaAnahtari]);
 
-  const aktifHedefTurId = Number(varsayilanTurId ?? seciliTurId);
-  const mevcutTurYolculari = umreciler.filter((u) => u.turId === aktifHedefTurId);
-  const aktifTurObj = turlar.find((t) => t.id === aktifHedefTurId);
+  const aktifHedefTurId =
+    varsayilanTurId !== undefined
+      ? Number(varsayilanTurId)
+      : seciliTurId !== ""
+      ? Number(seciliTurId)
+      : null;
+  const aktifTurObj =
+    aktifHedefTurId !== null
+      ? turlar.find((t) => t.id === aktifHedefTurId)
+      : undefined;
+  const hedefTurSeciliMi = Boolean(aktifTurObj);
+  const mevcutTurYolculari = aktifTurObj
+    ? umreciler.filter((u) => u.turId === aktifTurObj.id)
+    : [];
+
+  const hedefTurDegistir = (yeniVal: string) => {
+    const yeniId = yeniVal === "" ? "" : Number(yeniVal);
+    setSeciliTurId(yeniId);
+    setTurSecimUyarisi(false);
+    // Tur değiştiğinde başka tura ait eşleşmelerin kalıp yanlış turu güncellemesini engelle
+    setTaslakListe((prev) =>
+      soyadinaGoreOdaAta(
+        prev.map((item) =>
+          item.eslesenUmreciId !== "" ? hamTaramayaDon(item) : item
+        )
+      )
+    );
+  };
 
   const sabitTemsilciler = (() => {
     const varsayilan = ["ENVER SÜĞLÜN"];
@@ -1089,8 +1148,8 @@ export default function PasaportTarayici({
     const hamW = derece === 90 || derece === 270 ? img.height : img.width;
     const hamH = derece === 90 || derece === 270 ? img.width : img.height;
 
-    // Tesseract LSTM için ideal çalışma genişliği: 1400–1700px
-    const hedefGenislik = hamW > 1700 ? 1600 : hamW < 1100 ? 1400 : hamW;
+    // Kenar boşluklu/WhatsApp fotoğrafları için ideal çalışma genişliği: 1600–1900px
+    const hedefGenislik = hamW > 1950 ? 1850 : hamW < 1300 ? 1600 : hamW;
     const olcek = hedefGenislik / Math.max(1, hamW);
 
     const canvas = document.createElement("canvas");
@@ -1195,7 +1254,7 @@ export default function PasaportTarayici({
     yOranBas: number,
     yOranBit: number,
     mod: "adaptive" | "adaptive-acik" | "otsu" | "gri"
-  ): string => {
+  ): HTMLCanvasElement => {
     const kesimX = Math.floor(kaynakCanvas.width * xOranBas);
     const kesimY = Math.floor(kaynakCanvas.height * yOranBas);
     const kesimW = Math.max(20, Math.floor(kaynakCanvas.width * (xOranBit - xOranBas)));
@@ -1276,7 +1335,7 @@ export default function PasaportTarayici({
       ctx.putImageData(imageData, pad, pad);
     }
 
-    return canvas.toDataURL("image/png");
+    return canvas;
   };
 
   const isimAyristir = (satir1: string): { adSoyad: string; guven: number } => {
@@ -1407,9 +1466,9 @@ export default function PasaportTarayici({
     let enIyiPuan = -1;
 
     for (const s2 of adaySatir2ler) {
-      // Uyruk başlangıcı (p) için tüm makul indeksleri dene (normalde 10; kırpılma/gürültü için 5..16)
-      const pMin = 5;
-      const pMax = Math.min(18, s2.length - 16);
+      // Uyruk başlangıcı (p) için geniş pencere dene (kırpılma ve baş gürültüsü toleransı)
+      const pMin = 3;
+      const pMax = Math.min(22, s2.length - 14);
 
       for (let p = pMin; p <= pMax; p++) {
         let puan = 0;
@@ -1456,14 +1515,31 @@ export default function PasaportTarayici({
           const pCheck = s2[p + 32] || "";
           tcSonuc = tcOnar(s2.slice(p + 18, p + 29), pCheck);
         }
-        // Eğer sabit offset'te çıkmadıysa bitiş sonrası kısımda 11 haneli kayan pencere ile geçerli T.C. ara
+        // Sabit offset'te çıkmadıysa bitiş sonrası kısımda önce kesin, sonra 1-hata onarımlı T.C. ara
         if (!tcSonuc.dogrulandi) {
-          const kalan = rakamDuzelt(s2.slice(p + 17).replace(/[^A-Z0-9]/g, ""));
+          const kalanHam = s2.slice(p + 16);
+          const kalan = rakamDuzelt(kalanHam.replace(/[^A-Z0-9]/g, ""));
           for (let k = 0; k <= kalan.length - 11; k++) {
             const pencere = kalan.slice(k, k + 11);
             if (tcKimlikDogrula(pencere)) {
               tcSonuc = { tc: pencere, dogrulandi: true };
               break;
+            }
+          }
+          if (!tcSonuc.dogrulandi) {
+            const tcBlokMatch = kalanHam.match(/([A-Z0-9]{11})<{1,5}([0-9A-Z])?/);
+            if (tcBlokMatch) {
+              const aday = tcOnar(tcBlokMatch[1], tcBlokMatch[2]);
+              if (aday.dogrulandi) tcSonuc = aday;
+            }
+          }
+          if (!tcSonuc.dogrulandi) {
+            for (let k = 0; k <= kalan.length - 11; k++) {
+              const aday = tcOnar(kalan.slice(k, k + 11));
+              if (aday.dogrulandi) {
+                tcSonuc = aday;
+                break;
+              }
             }
           }
         }
@@ -1504,6 +1580,46 @@ export default function PasaportTarayici({
       }
     }
 
+    // Bağımsız çapa kurtarma: Satır 2 ortasında karakter kayması olduysa [Doğum6+Check][M/F][Bitiş6+Check] desenini doğrudan yakala
+    if (!sonuc.dogumDogrulandi || !sonuc.cinsiyet || !sonuc.bitisDogrulandi || !sonuc.tcDogrulandi) {
+      for (const s2 of adaySatir2ler) {
+        const blokRe = /([0-9OQDUILZSGTB]{6})([0-9OQDUILZSGTB])([MFHNWEP<])([0-9OQDUILZSGTB]{6})([0-9OQDUILZSGTB])/g;
+        for (const m of s2.matchAll(blokRe)) {
+          const dob = tarihOnar(m[1], m[2], false);
+          const exp = tarihOnar(m[4], m[5], true);
+          if (!dob.dogrulandi && !exp.dogrulandi) continue;
+
+          if (dob.iso && (!sonuc.dogumDogrulandi || !sonuc.dogumTarihi)) {
+            sonuc.dogumTarihi = dob.iso;
+            sonuc.dogumDogrulandi = dob.dogrulandi;
+            sonuc.yolcuTipi = yasaGoreYolcuTipiBelirle(dob.iso, gidisTarihi);
+          }
+          if (exp.iso && (!sonuc.bitisDogrulandi || !sonuc.pasaportGecerlilikTarihi)) {
+            sonuc.pasaportGecerlilikTarihi = exp.iso;
+            sonuc.bitisDogrulandi = exp.dogrulandi;
+          }
+          if (!sonuc.cinsiyet) {
+            const c = m[3];
+            if (c === "M" || c === "H" || c === "N" || c === "W") sonuc.cinsiyet = "Erkek";
+            else if (c === "F" || c === "E" || c === "P") sonuc.cinsiyet = "Kadın";
+          }
+          if (!sonuc.tcDogrulandi && m.index !== undefined) {
+            const kuyruk = rakamDuzelt(
+              s2.slice(m.index + m[0].length).replace(/[^A-Z0-9]/g, "")
+            );
+            for (let k = 0; k <= kuyruk.length - 11; k++) {
+              const onar = tcOnar(kuyruk.slice(k, k + 11));
+              if (onar.dogrulandi) {
+                sonuc.tcNo = onar.tc;
+                sonuc.tcDogrulandi = true;
+                break;
+              }
+            }
+          }
+        }
+      }
+    }
+
     sonuc.basariliMi = Boolean(
       sonuc.adSoyad ||
         sonuc.pasaportNo ||
@@ -1521,18 +1637,18 @@ export default function PasaportTarayici({
     const gidisTarihi = aktifTurObj?.baslangicTarihi;
     let sonuc = bosSonuc();
 
-    // 1) MRZ ÇOKLU GEÇİŞ + İSİM OYLAMASI (En az 2 geçişte uzlaşı aranır)
+    // 1) MRZ ÇOKLU GEÇİŞ + İSİM OYLAMASI (Kenar boşluklu ve açık 2 sayfa çekimler dahil)
     const mrzGecisleri: {
       yBas: number;
       yBit: number;
       mod: "adaptive" | "adaptive-acik" | "otsu" | "gri";
       psm: PSM;
     }[] = [
-      { yBas: 0.66, yBit: 1.0, mod: "gri", psm: PSM.SINGLE_BLOCK },
-      { yBas: 0.66, yBit: 1.0, mod: "adaptive", psm: PSM.SINGLE_BLOCK },
-      { yBas: 0.56, yBit: 0.99, mod: "gri", psm: PSM.AUTO },
+      { yBas: 0.65, yBit: 1.0, mod: "gri", psm: PSM.SINGLE_BLOCK },
+      { yBas: 0.65, yBit: 1.0, mod: "adaptive", psm: PSM.SINGLE_BLOCK },
+      { yBas: 0.5, yBit: 1.0, mod: "gri", psm: PSM.AUTO },
+      { yBas: 0.5, yBit: 1.0, mod: "adaptive-acik", psm: PSM.AUTO },
       { yBas: 0.72, yBit: 1.0, mod: "otsu", psm: PSM.SINGLE_BLOCK },
-      { yBas: 0.6, yBit: 0.97, mod: "adaptive-acik", psm: PSM.AUTO },
     ];
 
     const isimOylari = new Map<string, { oy: number; maxGuven: number }>();
@@ -1571,8 +1687,8 @@ export default function PasaportTarayici({
         });
       }
 
-      // İlk 2 geçişte hiçbir MRZ izi bulunamadıysa bu açı yanlıştır, hemen sonraki açıya geç
-      if (gIdx === 1 && !sonuc.basariliMi) {
+      // İlk 3 geçişte (geniş PSM.AUTO dahil) hiçbir MRZ izi yoksa bu açı yanlıştır
+      if (gIdx === 2 && !sonuc.basariliMi) {
         return sonuc;
       }
 
@@ -1611,19 +1727,62 @@ export default function PasaportTarayici({
 
     if (!sonuc.basariliMi) return sonuc;
 
-    // 2) SAĞ GÖVDE (VIZ) TARAMASI: Vesikalığı dışarıda bırakıp PSM.AUTO ile tarih, T.C. ve pasaport oku
+    // 1.5) Hafif eğik (yamuk) telefon çekimlerinde eksik kritik alan kaldıysa -3° / +3° mikro düzeltme dene
+    if (
+      !sonuc.tcDogrulandi ||
+      !sonuc.pasaportDogrulandi ||
+      !sonuc.cinsiyet ||
+      !sonuc.dogumDogrulandi ||
+      !sonuc.bitisDogrulandi
+    ) {
+      await worker.setParameters({
+        tessedit_pageseg_mode: PSM.SINGLE_BLOCK,
+        tessedit_char_whitelist: "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789<",
+      });
+      for (const egim of [-3, 3]) {
+        const egikCanvas = document.createElement("canvas");
+        egikCanvas.width = canvas.width;
+        egikCanvas.height = canvas.height;
+        const eCtx = egikCanvas.getContext("2d");
+        if (eCtx) {
+          eCtx.fillStyle = "#FFFFFF";
+          eCtx.fillRect(0, 0, egikCanvas.width, egikCanvas.height);
+          eCtx.translate(egikCanvas.width / 2, egikCanvas.height / 2);
+          eCtx.rotate((egim * Math.PI) / 180);
+          eCtx.drawImage(canvas, -canvas.width / 2, -canvas.height / 2);
+        }
+        const egikMrz = bolgeHazirlaCanvas(egikCanvas, 0.0, 1.0, 0.6, 1.0, "adaptive");
+        const resEgik = await worker.recognize(egikMrz);
+        const adayEgik = {
+          ...mrzCozumle(resEgik.data.text, gidisTarihi),
+          hamMrz: resEgik.data.text.trim(),
+        };
+        sonuc = sonuclariBirlestir(sonuc, adayEgik, gidisTarihi);
+        if (
+          sonuc.tcDogrulandi &&
+          sonuc.pasaportDogrulandi &&
+          sonuc.cinsiyet &&
+          sonuc.dogumDogrulandi &&
+          sonuc.bitisDogrulandi
+        ) {
+          break;
+        }
+      }
+    }
+
+    // 2) SAĞ GÖVDE (VIZ) TARAMASI: Vesikalığı dışarıda bırakıp PSM.AUTO ile tarih, T.C., cinsiyet ve pasaport oku
     await worker.setParameters({
       tessedit_pageseg_mode: PSM.AUTO,
       tessedit_char_whitelist: "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789./- ",
     });
 
-    const vizGorsel1 = bolgeHazirlaCanvas(canvas, 0.24, 0.99, 0.04, 0.76, "gri");
+    const vizGorsel1 = bolgeHazirlaCanvas(canvas, 0.22, 0.99, 0.04, 0.78, "gri");
     const vizRes1 = await worker.recognize(vizGorsel1);
     sonuc.hamViz = vizRes1.data.text.trim();
     let vizVeri = vizVeriCikar(vizRes1.data.text);
 
-    // Eğer ilk VIZ geçişinde veriliş tarihi veya eksik alanlar çıkmadıysa adaptif eşikleme ile 1 kez daha tara
-    const vizEksikVar =
+    // Eksik alan varsa adaptif eşikleme + alt gövde (açık 2 sayfa pasaportlar için) geçişlerini tara
+    const vizEksikVar = () =>
       !vizdenVerilisTarihiSec(
         vizVeri.tarihler,
         sonuc.dogumTarihi,
@@ -1631,21 +1790,44 @@ export default function PasaportTarayici({
       ) ||
       !sonuc.tcDogrulandi ||
       !sonuc.pasaportDogrulandi ||
+      !sonuc.cinsiyet ||
       !sonuc.dogumTarihi ||
       !sonuc.pasaportGecerlilikTarihi;
 
-    if (vizEksikVar) {
-      const vizGorsel2 = bolgeHazirlaCanvas(canvas, 0.24, 0.99, 0.04, 0.76, "adaptive");
-      const vizRes2 = await worker.recognize(vizGorsel2);
-      const vizVeri2 = vizVeriCikar(vizRes2.data.text);
-      vizVeri = {
-        tarihler: Array.from(new Set([...vizVeri.tarihler, ...vizVeri2.tarihler])).sort(),
-        tcler: Array.from(new Set([...vizVeri.tcler, ...vizVeri2.tcler])),
-        pasaportlar: Array.from(new Set([...vizVeri.pasaportlar, ...vizVeri2.pasaportlar])),
-        cinsiyet: vizVeri.cinsiyet || vizVeri2.cinsiyet,
-        vizSoyad: vizVeri.vizSoyad || vizVeri2.vizSoyad,
-        vizAd: vizVeri.vizAd || vizVeri2.vizAd,
-      };
+    if (vizEksikVar()) {
+      const ekVizGecisleri: {
+        xBas: number;
+        yBas: number;
+        yBit: number;
+        mod: "adaptive" | "adaptive-acik";
+      }[] = [
+        { xBas: 0.22, yBas: 0.04, yBit: 0.78, mod: "adaptive" },
+        { xBas: 0.16, yBas: 0.28, yBit: 0.86, mod: "adaptive-acik" },
+      ];
+      for (const vg of ekVizGecisleri) {
+        const vizGorselEk = bolgeHazirlaCanvas(
+          canvas,
+          vg.xBas,
+          0.99,
+          vg.yBas,
+          vg.yBit,
+          vg.mod
+        );
+        const vizResEk = await worker.recognize(vizGorselEk);
+        if (vizResEk.data.text.trim().length > sonuc.hamViz.length) {
+          sonuc.hamViz = vizResEk.data.text.trim();
+        }
+        const vizVeri2 = vizVeriCikar(vizResEk.data.text);
+        vizVeri = {
+          tarihler: Array.from(new Set([...vizVeri.tarihler, ...vizVeri2.tarihler])).sort(),
+          tcler: Array.from(new Set([...vizVeri.tcler, ...vizVeri2.tcler])),
+          pasaportlar: Array.from(new Set([...vizVeri.pasaportlar, ...vizVeri2.pasaportlar])),
+          cinsiyet: vizVeri.cinsiyet || vizVeri2.cinsiyet,
+          vizSoyad: vizVeri.vizSoyad || vizVeri2.vizSoyad,
+          vizAd: vizVeri.vizAd || vizVeri2.vizAd,
+        };
+        if (!vizEksikVar()) break;
+      }
     }
 
     // VIZ + MRZ Çapraz İsim Doğrulama (yapışık '<' gürültülerini ve eksik ikinci adları düzeltir)
@@ -1857,130 +2039,507 @@ export default function PasaportTarayici({
     return c.toDataURL("image/jpeg", 0.8);
   };
 
+  const gorselBase64Hazirla = (
+    kaynak: HTMLImageElement | HTMLCanvasElement,
+    maxGen = 1350,
+    kalite = 0.86
+  ): string => {
+    const enBuyuk = Math.max(kaynak.width, kaynak.height);
+    const oran = enBuyuk > maxGen ? maxGen / enBuyuk : 1;
+    const c = document.createElement("canvas");
+    c.width = Math.round(kaynak.width * oran);
+    c.height = Math.round(kaynak.height * oran);
+    const ctx = c.getContext("2d");
+    if (ctx) {
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = "high";
+      ctx.drawImage(kaynak, 0, 0, c.width, c.height);
+    }
+    return c.toDataURL("image/jpeg", kalite).split(",")[1] || "";
+  };
+
+  const aiVerisiniSonucaCevir = (
+    d: Record<string, unknown>,
+    kaynak: HTMLImageElement | HTMLCanvasElement,
+    gidisTarihi?: string,
+    modelAdi?: string,
+    dondurmeUygula = true
+  ): { sonuc: TaramaSonucu; gorselUrl: string; derece: number } | null => {
+    if (!d) return null;
+    const adSoyad = String(d.adSoyad || "").trim().toLocaleUpperCase("tr-TR");
+    const pasaportNo = String(d.pasaportNo || "")
+      .toUpperCase()
+      .replace(/[^A-Z0-9]/g, "")
+      .slice(0, 9);
+    const ustPasaportNo = String(d.ustPasaportNo || "")
+      .toUpperCase()
+      .replace(/[^A-Z0-9]/g, "")
+      .slice(0, 9);
+    const mrzCheckDigit = String(d.mrzCheckDigit || "")
+      .replace(/\D/g, "")
+      .slice(0, 1);
+    const tcNo = String(d.tcNo || "").replace(/\D/g, "").slice(0, 11);
+
+    const isoKontrol = (v: unknown) => {
+      const s = String(v || "").trim();
+      return /^\d{4}-\d{2}-\d{2}$/.test(s) ? s : "";
+    };
+
+    const dogumTarihi = isoKontrol(d.dogumTarihi);
+    const pasaportVerilisTarihi = isoKontrol(d.pasaportVerilisTarihi);
+    const pasaportGecerlilikTarihi = isoKontrol(d.pasaportGecerlilikTarihi);
+    const cinsiyet: "Erkek" | "Kadın" | "" =
+      d.cinsiyet === "Erkek" || d.cinsiyet === "Kadın" ? d.cinsiyet : "";
+    const uyruk =
+      String(d.uyruk || "TR")
+        .toUpperCase()
+        .replace(/[^A-Z]/g, "")
+        .slice(0, 3) || "TR";
+
+    if (!adSoyad && !pasaportNo && !tcNo) return null;
+
+    const pasDog = pasaportCanliDogrula(pasaportNo, mrzCheckDigit, ustPasaportNo);
+    const tcDog = tcKimlikDogrula(tcNo);
+
+    const derece = Number(d.derece);
+    const gecerliDerece = [0, 90, 180, 270].includes(derece) ? derece : 0;
+    const gorselUrl =
+      dondurmeUygula && gecerliDerece !== 0 && kaynak instanceof HTMLImageElement
+        ? gorselKucultDataUrl(gorseliDondurVeNormalizeEt(kaynak, gecerliDerece))
+        : gorselKucultDataUrl(kaynak);
+
+    const sonuc: TaramaSonucu = {
+      adSoyad,
+      adGuven: adSoyad ? 100 : 0,
+      pasaportNo,
+      mrzCheckDigit,
+      ustPasaportNo: ustPasaportNo || pasaportNo,
+      tcNo,
+      dogumTarihi,
+      dogumDogrulandi: Boolean(dogumTarihi),
+      cinsiyet,
+      uyruk,
+      pasaportVerilisTarihi,
+      pasaportGecerlilikTarihi,
+      bitisDogrulandi: Boolean(pasaportGecerlilikTarihi),
+      yolcuTipi: dogumTarihi
+        ? yasaGoreYolcuTipiBelirle(dogumTarihi, gidisTarihi)
+        : "Yetişkin",
+      pasaportDogrulandi: pasDog.gecerli || /^[USPD]\d{8}$/.test(pasaportNo),
+      caprazDogrulandi: pasDog.capraz,
+      compositeDogrulandi: pasDog.gecerli && tcDog,
+      tcDogrulandi: tcDog,
+      basariliMi: true,
+      hamMrz: `[Bulut: ${modelAdi || "Gemini"}] ${adSoyad} | ${pasaportNo} | ${tcNo}`,
+      hamViz: JSON.stringify(d),
+    };
+
+    return { sonuc, gorselUrl, derece: gecerliDerece };
+  };
+
+  const geminiPaketOku = async (
+    paket: { index: number; imageBase64: string }[]
+  ): Promise<{
+    items: Record<string, unknown>[];
+    model?: string;
+    gunlukKotaDoldu?: boolean;
+  }> => {
+    const bekle = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+    for (let deneme = 1; deneme <= 4; deneme++) {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 45000);
+
+      try {
+        const res = await fetch(`${SUPABASE_URL}/functions/v1/pasaport-oku`, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            apikey: SUPABASE_KEY,
+            Authorization: `Bearer ${SUPABASE_KEY}`,
+          },
+          body: JSON.stringify({
+            images: paket.map((p) => ({
+              index: p.index,
+              imageBase64: p.imageBase64,
+              mimeType: "image/jpeg",
+            })),
+          }),
+          signal: controller.signal,
+        });
+
+        clearTimeout(timer);
+
+        if (res.ok) {
+          const json = await res.json();
+          if (json?.ok && Array.isArray(json.items)) {
+            return { items: json.items, model: json.model };
+          }
+          if (json?.ok && json.data) {
+            return { items: [json.data], model: json.model };
+          }
+        } else {
+          let errJson: { gunlukKotaDoldu?: boolean } | null = null;
+          try {
+            errJson = await res.json();
+          } catch {}
+
+          if (errJson?.gunlukKotaDoldu) {
+            return { items: [], gunlukKotaDoldu: true };
+          }
+
+          // Dakikalık hız sınırı (429) veya anlık yoğunluk (503/502) -> bekle ve tekrar dene
+          if ([429, 502, 503, 504].includes(res.status) && deneme < 4) {
+            await bekle(deneme * 3500);
+            continue;
+          }
+        }
+      } catch {
+        clearTimeout(timer);
+        if (deneme < 4) {
+          await bekle(deneme * 2500);
+          continue;
+        }
+      }
+    }
+
+    return { items: [] };
+  };
+
   const cokluDosyaSecildi = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const dosyalar = Array.from(e.target.files || []);
     if (dosyalar.length === 0) return;
 
+    if (!hedefTurSeciliMi || !aktifTurObj) {
+      setTurSecimUyarisi(true);
+      bildirimGoster("Pasaport yüklemeden önce hedef turu seçmelisiniz.");
+      e.target.value = "";
+      return;
+    }
+
     setTaraniyor(true);
-    setIlerleme("Tarayıcı hazırlanıyor...");
-    const yeniTarananlar: TarananKisi[] = [];
-    const worker = await Tesseract.createWorker("eng");
+    const cevrimiciBaslangic =
+      typeof navigator !== "undefined" ? navigator.onLine : true;
+    setIlerleme(
+      `${cevrimiciBaslangic ? "Bulut" : "Yerel"} • 0 / ${dosyalar.length}`
+    );
 
-    try {
-      for (let i = 0; i < dosyalar.length; i++) {
-        const dosya = dosyalar[i];
-        setIlerleme(`${i + 1} / ${dosyalar.length} pasaport taranıyor...`);
+    const sonuclar: (TarananKisi | null)[] = Array(dosyalar.length).fill(null);
+    const bazId = Date.now();
+    let tamamlanan = 0;
 
-        try {
-          const orijinalUrl = await new Promise<string>((resolve) => {
-            const reader = new FileReader();
-            reader.onload = () => resolve(String(reader.result || ""));
-            reader.readAsDataURL(dosya);
-          });
-          const img = await new Promise<HTMLImageElement>((resolve) => {
-            const image = new Image();
-            image.onload = () => resolve(image);
-            image.src = orijinalUrl;
-          });
+    const sonucTaslakOlustur = (
+      idx: number,
+      enIyiSonuc: TaramaSonucu,
+      enIyiGorselUrl: string
+    ): TarananKisi => {
+      const olasiEslesme = olasiKayitBul(
+        enIyiSonuc.adSoyad,
+        enIyiSonuc.tcNo,
+        enIyiSonuc.pasaportNo
+      );
 
-          const dikeyMi = img.height > img.width;
-          // Dikey fotoğraflarda hem 0° (açık çift sayfa) hem 90°/270° (yan çekim) dene
-          const denenecekAcilar = dikeyMi ? [0, 90, 270, 180] : [0, 180, 90, 270];
+      const hamTaslak: TarananKisi = {
+        geciciId: bazId + idx,
+        gorselUrl: enIyiGorselUrl,
+        adSoyad: enIyiSonuc.adSoyad,
+        pasaportNo: enIyiSonuc.pasaportNo,
+        mrzCheckDigit: enIyiSonuc.mrzCheckDigit,
+        ustPasaportNo: enIyiSonuc.ustPasaportNo,
+        tcNo: enIyiSonuc.tcNo,
+        dogumTarihi: enIyiSonuc.dogumTarihi,
+        cinsiyet: enIyiSonuc.cinsiyet,
+        uyruk: enIyiSonuc.uyruk || "TR",
+        pasaportVerilisTarihi: enIyiSonuc.pasaportVerilisTarihi,
+        pasaportGecerlilikTarihi: enIyiSonuc.pasaportGecerlilikTarihi,
+        telefon: "",
+        yolcuTipi: enIyiSonuc.yolcuTipi,
+        odaTipi: "2 Kişilik",
+        hocaMi: false,
+        referansKisiMi: false,
+        hocaOzelPrimUsd: undefined,
+        referansHoca: "",
+        disReferansModu: false,
+        referansOzelPrimUsd: undefined,
+        ucretsizMi: false,
+        indirimUsd: 0,
+        ozelAcik: false,
+        pasaportDogrulandi: enIyiSonuc.pasaportDogrulandi,
+        caprazDogrulandi: enIyiSonuc.caprazDogrulandi,
+        compositeDogrulandi: enIyiSonuc.compositeDogrulandi,
+        tcDogrulandi: enIyiSonuc.tcDogrulandi,
+        eslesenUmreciId: "",
+        hamTarama: {
+          adSoyad: enIyiSonuc.adSoyad,
+          pasaportNo: enIyiSonuc.pasaportNo,
+          tcNo: enIyiSonuc.tcNo,
+          dogumTarihi: enIyiSonuc.dogumTarihi,
+          cinsiyet: enIyiSonuc.cinsiyet,
+          uyruk: enIyiSonuc.uyruk || "TR",
+          pasaportVerilisTarihi: enIyiSonuc.pasaportVerilisTarihi,
+          pasaportGecerlilikTarihi: enIyiSonuc.pasaportGecerlilikTarihi,
+          yolcuTipi: enIyiSonuc.yolcuTipi,
+          pasaportDogrulandi: enIyiSonuc.pasaportDogrulandi,
+          caprazDogrulandi: enIyiSonuc.caprazDogrulandi,
+          compositeDogrulandi: enIyiSonuc.compositeDogrulandi,
+          tcDogrulandi: enIyiSonuc.tcDogrulandi,
+          hamMrz: enIyiSonuc.hamMrz,
+          hamViz: enIyiSonuc.hamViz,
+        },
+      };
 
-          let enIyiSonuc = bosSonuc();
-          let enIyiSkor = -1;
-          let enIyiGorselUrl = gorselKucultDataUrl(img);
+      return olasiEslesme
+        ? mevcutKayitlaHarmanla(hamTaslak, olasiEslesme)
+        : hamTaslak;
+    };
 
-          for (const aci of denenecekAcilar) {
-            const dondurulmusCanvas = gorseliDondurVeNormalizeEt(img, aci);
-            const adaySonuc = await tekAciTara(dondurulmusCanvas, worker);
-            const skor = sonucPuani(adaySonuc);
+    // Tüm görselleri belleğe yükle
+    const yukluGorseller: { idx: number; img: HTMLImageElement }[] = [];
+    for (let i = 0; i < dosyalar.length; i++) {
+      try {
+        const orijinalUrl = await new Promise<string>((resolve) => {
+          const reader = new FileReader();
+          reader.onload = () => resolve(String(reader.result || ""));
+          reader.readAsDataURL(dosyalar[i]);
+        });
+        const img = await new Promise<HTMLImageElement>((resolve) => {
+          const image = new Image();
+          image.onload = () => resolve(image);
+          image.src = orijinalUrl;
+        });
+        yukluGorseller.push({ idx: i, img });
+      } catch {
+        // Atla
+      }
+    }
 
-            if (adaySonuc.basariliMi && skor > enIyiSkor) {
-              enIyiSkor = skor;
-              enIyiSonuc = adaySonuc;
-              enIyiGorselUrl =
-                aci === 0
-                  ? gorselKucultDataUrl(img)
-                  : gorselKucultDataUrl(dondurulmusCanvas);
+    if (cevrimiciBaslangic) {
+      // 1) ÇEVRİMİÇİ: TAMAMEN BULUT (4'LÜ PAKETLEME + AKILLI RETRY — ASLA SESSİZCE YERELE DÜŞMEZ)
+      const gorselMap = new Map(yukluGorseller.map((g) => [g.idx, g.img]));
+      const paketler: { index: number; imageBase64: string }[][] = [];
+      let aktifPaket: { index: number; imageBase64: string }[] = [];
+      let aktifBoyut = 0;
 
-              // Yüksek güvenle okunduysa diğer açıları denemeden çık
-              if (
-                adaySonuc.adSoyad &&
-                adaySonuc.pasaportDogrulandi &&
-                (adaySonuc.tcDogrulandi || adaySonuc.dogumDogrulandi)
-              ) {
-                break;
+      for (const { idx, img } of yukluGorseller) {
+        const b64 = gorselBase64Hazirla(img, 1350, 0.86);
+        if (!b64) continue;
+        if (
+          aktifPaket.length >= 4 ||
+          (aktifPaket.length > 0 && aktifBoyut + b64.length > 1_400_000)
+        ) {
+          paketler.push(aktifPaket);
+          aktifPaket = [];
+          aktifBoyut = 0;
+        }
+        aktifPaket.push({ index: idx, imageBase64: b64 });
+        aktifBoyut += b64.length;
+      }
+      if (aktifPaket.length > 0) paketler.push(aktifPaket);
+
+      let kotaDoldu = false;
+      let paketSirasi = 0;
+      const paralelPaket = Math.min(2, paketler.length);
+      const tersGelenler: { idx: number; duzCanvas: HTMLCanvasElement }[] = [];
+
+      await Promise.all(
+        Array.from({ length: paralelPaket }, async (_, wIdx) => {
+          if (wIdx > 0) await new Promise((r) => setTimeout(r, 400));
+          while (paketSirasi < paketler.length && !kotaDoldu) {
+            const paket = paketler[paketSirasi++];
+            const yanit = await geminiPaketOku(paket);
+
+            if (yanit.gunlukKotaDoldu) {
+              kotaDoldu = true;
+              break;
+            }
+
+            for (const item of yanit.items) {
+              const idx = Number(item.index);
+              const img = gorselMap.get(idx);
+              if (!img || sonuclar[idx]) continue;
+
+              const cevrilmis = aiVerisiniSonucaCevir(
+                item,
+                img,
+                aktifTurObj.baslangicTarihi,
+                yanit.model
+              );
+              if (cevrilmis) {
+                sonuclar[idx] = sonucTaslakOlustur(
+                  idx,
+                  cevrilmis.sonuc,
+                  cevrilmis.gorselUrl
+                );
+                if (cevrilmis.derece !== 0) {
+                  tersGelenler.push({
+                    idx,
+                    duzCanvas: gorseliDondurVeNormalizeEt(img, cevrilmis.derece),
+                  });
+                }
+                tamamlanan++;
+                setIlerleme(`Bulut • ${tamamlanan} / ${dosyalar.length}`);
               }
             }
           }
+        })
+      );
 
-          const olasiEslesme = olasiKayitBul(
-            enIyiSonuc.adSoyad,
-            enIyiSonuc.tcNo,
-            enIyiSonuc.pasaportNo
-          );
-
-          const hamTaslak: TarananKisi = {
-            geciciId: Date.now() + i,
-            gorselUrl: enIyiGorselUrl,
-            adSoyad: enIyiSonuc.adSoyad,
-            pasaportNo: enIyiSonuc.pasaportNo,
-            mrzCheckDigit: enIyiSonuc.mrzCheckDigit,
-            ustPasaportNo: enIyiSonuc.ustPasaportNo,
-            tcNo: enIyiSonuc.tcNo,
-            dogumTarihi: enIyiSonuc.dogumTarihi,
-            cinsiyet: enIyiSonuc.cinsiyet,
-            uyruk: enIyiSonuc.uyruk || "TR",
-            pasaportVerilisTarihi: enIyiSonuc.pasaportVerilisTarihi,
-            pasaportGecerlilikTarihi: enIyiSonuc.pasaportGecerlilikTarihi,
-            telefon: "",
-            yolcuTipi: enIyiSonuc.yolcuTipi,
-            odaTipi: "2 Kişilik",
-            hocaMi: false,
-            referansKisiMi: false,
-            hocaOzelPrimUsd: undefined,
-            referansHoca: "",
-            disReferansModu: false,
-            referansOzelPrimUsd: undefined,
-            ucretsizMi: false,
-            indirimUsd: 0,
-            ozelAcik: false,
-            pasaportDogrulandi: enIyiSonuc.pasaportDogrulandi,
-            caprazDogrulandi: enIyiSonuc.caprazDogrulandi,
-            compositeDogrulandi: enIyiSonuc.compositeDogrulandi,
-            tcDogrulandi: enIyiSonuc.tcDogrulandi,
-            eslesenUmreciId: "",
-            hamTarama: {
-              adSoyad: enIyiSonuc.adSoyad,
-              pasaportNo: enIyiSonuc.pasaportNo,
-              tcNo: enIyiSonuc.tcNo,
-              dogumTarihi: enIyiSonuc.dogumTarihi,
-              cinsiyet: enIyiSonuc.cinsiyet,
-              uyruk: enIyiSonuc.uyruk || "TR",
-              pasaportVerilisTarihi: enIyiSonuc.pasaportVerilisTarihi,
-              pasaportGecerlilikTarihi: enIyiSonuc.pasaportGecerlilikTarihi,
-              yolcuTipi: enIyiSonuc.yolcuTipi,
-              pasaportDogrulandi: enIyiSonuc.pasaportDogrulandi,
-              caprazDogrulandi: enIyiSonuc.caprazDogrulandi,
-              compositeDogrulandi: enIyiSonuc.compositeDogrulandi,
-              tcDogrulandi: enIyiSonuc.tcDogrulandi,
-              hamMrz: enIyiSonuc.hamMrz,
-              hamViz: enIyiSonuc.hamViz,
-            },
-          };
-
-          yeniTarananlar.push(
-            olasiEslesme ? mevcutKayitlaHarmanla(hamTaslak, olasiEslesme) : hamTaslak
-          );
-        } catch {
-          // Atla
+      // Pakette eksik dönen tekil görseller varsa yüksek netlikte (1600px) tekli bulut denemesi yap
+      if (!kotaDoldu) {
+        const eksikler = yukluGorseller.filter((g) => !sonuclar[g.idx]);
+        for (const { idx, img } of eksikler) {
+          if (kotaDoldu) break;
+          const b64 = gorselBase64Hazirla(img, 1600, 0.9);
+          if (!b64) continue;
+          const yanit = await geminiPaketOku([{ index: idx, imageBase64: b64 }]);
+          if (yanit.gunlukKotaDoldu) {
+            kotaDoldu = true;
+            break;
+          }
+          const ilk = yanit.items[0];
+          const cevrilmis = ilk
+            ? aiVerisiniSonucaCevir(
+                ilk,
+                img,
+                aktifTurObj.baslangicTarihi,
+                yanit.model
+              )
+            : null;
+          if (cevrilmis) {
+            sonuclar[idx] = sonucTaslakOlustur(
+              idx,
+              cevrilmis.sonuc,
+              cevrilmis.gorselUrl
+            );
+            if (cevrilmis.derece !== 0) {
+              tersGelenler.push({
+                idx,
+                duzCanvas: gorseliDondurVeNormalizeEt(img, cevrilmis.derece),
+              });
+            }
+            tamamlanan++;
+            setIlerleme(`Bulut • ${tamamlanan} / ${dosyalar.length}`);
+          }
         }
       }
-    } finally {
-      await worker.terminate();
+
+      // Ters veya yan çekilmiş pasaportları düz çevrilmiş yüksek kaliteli haliyle 1 kez daha doğrula
+      if (!kotaDoldu && tersGelenler.length > 0) {
+        setIlerleme(
+          `Bulut • ${tersGelenler.length} ters pasaport düzeltilip doğrulanıyor...`
+        );
+        const duzMap = new Map(tersGelenler.map((t) => [t.idx, t.duzCanvas]));
+        for (let i = 0; i < tersGelenler.length; i += 4) {
+          if (kotaDoldu) break;
+          const grup = tersGelenler.slice(i, i + 4);
+          const paket = grup.map((g) => ({
+            index: g.idx,
+            imageBase64: gorselBase64Hazirla(g.duzCanvas, 1600, 0.92),
+          }));
+          const yanit = await geminiPaketOku(paket);
+          if (yanit.gunlukKotaDoldu) {
+            kotaDoldu = true;
+            break;
+          }
+          for (const item of yanit.items) {
+            const idx = Number(item.index);
+            const duzCanvas = duzMap.get(idx);
+            if (!duzCanvas) continue;
+            const cevrilmis = aiVerisiniSonucaCevir(
+              item,
+              duzCanvas,
+              aktifTurObj.baslangicTarihi,
+              yanit.model,
+              false
+            );
+            if (cevrilmis) {
+              sonuclar[idx] = sonucTaslakOlustur(
+                idx,
+                cevrilmis.sonuc,
+                gorselKucultDataUrl(duzCanvas)
+              );
+            }
+          }
+        }
+      }
+
+      if (kotaDoldu) {
+        const kalanSayi = yukluGorseller.filter((g) => !sonuclar[g.idx]).length;
+        bildirimGoster(
+          `Günlük ücretsiz API kotası doldu (${kalanSayi} pasaport okunamadı). Google AI Studio'dan faturalandırmayı aktif edin.`
+        );
+      }
+    } else {
+      // 2) ÇEVRİMDIŞI: YALNIZCA İNTERNET YOKKEN YEREL TESSERACT ÇALIŞIR
+      const mobilMi =
+        typeof navigator !== "undefined" &&
+        /android|iphone|ipad|mobile/i.test(navigator.userAgent);
+      const cekirdek =
+        typeof navigator !== "undefined" ? navigator.hardwareConcurrency || 4 : 4;
+      const workerSayisi = Math.min(
+        yukluGorseller.length,
+        mobilMi ? 2 : Math.min(3, Math.max(2, cekirdek - 1))
+      );
+
+      const workers = await Promise.all(
+        Array.from({ length: workerSayisi }, () => Tesseract.createWorker("eng"))
+      );
+
+      let tSiradaki = 0;
+      try {
+        await Promise.all(
+          workers.map(async (worker) => {
+            while (tSiradaki < yukluGorseller.length) {
+              const { idx, img } = yukluGorseller[tSiradaki++];
+              try {
+                const dikeyMi = img.height > img.width;
+                const denenecekAcilar = dikeyMi
+                  ? [0, 90, 270, 180]
+                  : [0, 180, 90, 270];
+
+                let enIyiSonuc = bosSonuc();
+                let enIyiSkor = -1;
+                let enIyiGorselUrl = gorselKucultDataUrl(img);
+
+                for (const aci of denenecekAcilar) {
+                  const dondurulmusCanvas = gorseliDondurVeNormalizeEt(img, aci);
+                  const adaySonuc = await tekAciTara(dondurulmusCanvas, worker);
+                  const skor = sonucPuani(adaySonuc);
+
+                  if (adaySonuc.basariliMi && skor > enIyiSkor) {
+                    enIyiSkor = skor;
+                    enIyiSonuc = adaySonuc;
+                    enIyiGorselUrl =
+                      aci === 0
+                        ? gorselKucultDataUrl(img)
+                        : gorselKucultDataUrl(dondurulmusCanvas);
+
+                    if (
+                      adaySonuc.adSoyad &&
+                      adaySonuc.pasaportDogrulandi &&
+                      (adaySonuc.tcDogrulandi || adaySonuc.dogumDogrulandi)
+                    ) {
+                      break;
+                    }
+                  }
+                }
+
+                sonuclar[idx] = sonucTaslakOlustur(idx, enIyiSonuc, enIyiGorselUrl);
+              } catch {
+                // Atla
+              } finally {
+                tamamlanan++;
+                setIlerleme(`Yerel • ${tamamlanan} / ${dosyalar.length}`);
+              }
+            }
+          })
+        );
+      } finally {
+        await Promise.all(workers.map((w) => w.terminate().catch(() => {})));
+      }
     }
 
+    const yeniTarananlar = sonuclar.filter((x): x is TarananKisi => x !== null);
     setTaslakListe((prev) => soyadinaGoreOdaAta([...prev, ...yeniTarananlar]));
     setTaraniyor(false);
     setIlerleme("");
@@ -1992,7 +2551,7 @@ export default function PasaportTarayici({
     if (tekrarTarananId !== null || taraniyor) return;
     setTekrarTarananId(id);
 
-    const worker = await Tesseract.createWorker("eng");
+    let worker: Tesseract.Worker | null = null;
     try {
       const img = await new Promise<HTMLImageElement>((resolve) => {
         const image = new Image();
@@ -2001,7 +2560,30 @@ export default function PasaportTarayici({
       });
       const yeniCanvas = gorseliDondurVeNormalizeEt(img, 90);
       const yeniUrl = gorselKucultDataUrl(yeniCanvas);
-      const sonuc = await tekAciTara(yeniCanvas, worker);
+
+      let sonuc: TaramaSonucu = bosSonuc();
+      const onlineMi = typeof navigator !== "undefined" ? navigator.onLine : true;
+
+      if (onlineMi) {
+        const b64 = gorselBase64Hazirla(yeniCanvas, 1600, 0.92);
+        const yanit = b64 ? await geminiPaketOku([{ index: 0, imageBase64: b64 }]) : { items: [] };
+        const ilk = yanit.items[0];
+        const cevrilmis = ilk
+          ? aiVerisiniSonucaCevir(
+              ilk,
+              yeniCanvas,
+              aktifTurObj?.baslangicTarihi,
+              yanit.model,
+              false
+            )
+          : null;
+        if (cevrilmis) {
+          sonuc = cevrilmis.sonuc;
+        }
+      } else {
+        worker = await Tesseract.createWorker("eng");
+        sonuc = await tekAciTara(yeniCanvas, worker);
+      }
 
       setTaslakListe((prev) =>
         soyadinaGoreOdaAta(
@@ -2037,7 +2619,7 @@ export default function PasaportTarayici({
     } catch {
       bildirimGoster("Görsel yeniden taranırken hata oluştu.");
     } finally {
-      await worker.terminate();
+      if (worker) await worker.terminate();
       setTekrarTarananId(null);
     }
   };
@@ -2205,117 +2787,148 @@ export default function PasaportTarayici({
   };
 
   const tekKisiKaydet = (kisi: TarananKisi) => {
-    const hedefTur = turlar.find((t) => t.id === aktifHedefTurId) || turlar[0];
-    if (!hedefTur) return;
+    if (kaydediliyor) return;
+    if (!aktifTurObj) {
+      setTurSecimUyarisi(true);
+      bildirimGoster("Kaydetmeden önce hedef turu seçmelisiniz.");
+      return;
+    }
     if (kisi.eslesenUmreciId === "" && !kisi.adSoyad.trim()) return;
 
-    const kalanTaslak = soyadinaGoreOdaAta(
-      taslakListe.filter((item) => item.geciciId !== kisi.geciciId)
-    );
-
-    if (typeof window !== "undefined") {
-      try {
-        if (kalanTaslak.length > 0) {
-          sessionStorage.setItem(depolamaAnahtari, JSON.stringify(kalanTaslak));
-        } else {
-          sessionStorage.removeItem(depolamaAnahtari);
-        }
-      } catch {}
-    }
-
-    setTaslakListe(kalanTaslak);
-
-    if (kisi.eslesenUmreciId !== "") {
-      const rolSahibiMi = kisi.hocaMi || kisi.referansKisiMi;
-      onTopluKaydet(
-        [],
-        [
-          {
-            id: Number(kisi.eslesenUmreciId),
-            adSoyad: kisi.adSoyad.toLocaleUpperCase("tr-TR").trim(),
-            pasaportNo: kisi.pasaportNo.toUpperCase().trim(),
-            tcNo: kisi.tcNo.trim(),
-            telefon: kisi.telefon.trim(),
-            odaTipi: kisi.odaTipi,
-            yolcuTipi: kisi.yolcuTipi,
-            dogumTarihi: kisi.dogumTarihi || undefined,
-            cinsiyet: kisi.cinsiyet || undefined,
-            uyruk: kisi.uyruk.toUpperCase().trim() || "TR",
-            pasaportVerilisTarihi: kisi.pasaportVerilisTarihi || undefined,
-            pasaportGecerlilikTarihi: kisi.pasaportGecerlilikTarihi || undefined,
-            hocaMi: kisi.hocaMi,
-            referansKisiMi: kisi.referansKisiMi,
-            hocaOzelPrimUsd: rolSahibiMi ? kisi.hocaOzelPrimUsd : undefined,
-            referansHoca: kisi.hocaMi
-              ? ""
-              : kisi.referansHoca.trim().toLocaleUpperCase("tr-TR"),
-            referansOzelPrimUsd:
-              kisi.hocaMi || !kisi.referansHoca.trim()
-                ? undefined
-                : kisi.referansOzelPrimUsd,
-            ucretsizMi: kisi.ucretsizMi,
-            indirimUsd: kisi.ucretsizMi ? 0 : Number(kisi.indirimUsd || 0),
-          },
-        ]
+    setKaydediliyor(true);
+    try {
+      const kalanTaslak = soyadinaGoreOdaAta(
+        taslakListe.filter((item) => item.geciciId !== kisi.geciciId)
       );
-      bildirimGoster("Pasaport bilgileri mevcut yolcu kaydına işlendi ✓");
-    } else {
-      const yeniKayit = taslakOgesiniUmreciyeCevir(kisi, hedefTur, 0);
-      onTopluKaydet([yeniKayit], []);
-      bildirimGoster(`${yeniKayit.adSoyad} kafileye kaydedildi ✓`);
+
+      if (typeof window !== "undefined") {
+        try {
+          if (kalanTaslak.length > 0) {
+            sessionStorage.setItem(depolamaAnahtari, JSON.stringify(kalanTaslak));
+          } else {
+            sessionStorage.removeItem(depolamaAnahtari);
+          }
+        } catch {}
+      }
+
+      setTaslakListe(kalanTaslak);
+
+      const eslesenBuTurde =
+        kisi.eslesenUmreciId !== "" &&
+        mevcutTurYolculari.some((u) => u.id === Number(kisi.eslesenUmreciId));
+
+      if (eslesenBuTurde) {
+        const rolSahibiMi = kisi.hocaMi || kisi.referansKisiMi;
+        onTopluKaydet(
+          [],
+          [
+            {
+              id: Number(kisi.eslesenUmreciId),
+              turId: aktifTurObj.id,
+              adSoyad: kisi.adSoyad.toLocaleUpperCase("tr-TR").trim(),
+              pasaportNo: kisi.pasaportNo.toUpperCase().trim(),
+              tcNo: kisi.tcNo.trim(),
+              telefon: kisi.telefon.trim(),
+              odaTipi: kisi.odaTipi,
+              yolcuTipi: kisi.yolcuTipi,
+              dogumTarihi: kisi.dogumTarihi || undefined,
+              cinsiyet: kisi.cinsiyet || undefined,
+              uyruk: kisi.uyruk.toUpperCase().trim() || "TR",
+              pasaportVerilisTarihi: kisi.pasaportVerilisTarihi || undefined,
+              pasaportGecerlilikTarihi: kisi.pasaportGecerlilikTarihi || undefined,
+              hocaMi: kisi.hocaMi,
+              referansKisiMi: kisi.referansKisiMi,
+              hocaOzelPrimUsd: rolSahibiMi ? kisi.hocaOzelPrimUsd : undefined,
+              referansHoca: kisi.hocaMi
+                ? ""
+                : kisi.referansHoca.trim().toLocaleUpperCase("tr-TR"),
+              referansOzelPrimUsd:
+                kisi.hocaMi || !kisi.referansHoca.trim()
+                  ? undefined
+                  : kisi.referansOzelPrimUsd,
+              ucretsizMi: kisi.ucretsizMi,
+              indirimUsd: kisi.ucretsizMi ? 0 : Number(kisi.indirimUsd || 0),
+            },
+          ]
+        );
+        bildirimGoster(`"${aktifTurObj.ad}" kaydına pasaport işlendi ✓`);
+      } else {
+        const yeniKayit = taslakOgesiniUmreciyeCevir(kisi, aktifTurObj, 0);
+        onTopluKaydet([yeniKayit], []);
+        bildirimGoster(`${yeniKayit.adSoyad} → "${aktifTurObj.ad}" turuna kaydedildi ✓`);
+      }
+    } finally {
+      setTimeout(() => setKaydediliyor(false), 350);
     }
   };
 
   const tumunuKafileyeKaydet = () => {
-    const hedefTur = turlar.find((t) => t.id === aktifHedefTurId) || turlar[0];
-    if (!hedefTur || taslakListe.length === 0) return;
-
-    const yeniEklenecekler: Umreci[] = [];
-    const guncellenecekler: (Partial<Umreci> & { id: number; pasaportNo: string; tcNo: string })[] = [];
-
-    taslakListe.forEach((t, index) => {
-      if (t.eslesenUmreciId !== "") {
-        const rolSahibiMi = t.hocaMi || t.referansKisiMi;
-        guncellenecekler.push({
-          id: Number(t.eslesenUmreciId),
-          adSoyad: t.adSoyad.toLocaleUpperCase("tr-TR").trim(),
-          pasaportNo: t.pasaportNo.toUpperCase().trim(),
-          tcNo: t.tcNo.trim(),
-          telefon: t.telefon.trim(),
-          odaTipi: t.odaTipi,
-          yolcuTipi: t.yolcuTipi,
-          dogumTarihi: t.dogumTarihi || undefined,
-          cinsiyet: t.cinsiyet || undefined,
-          uyruk: t.uyruk.toUpperCase().trim() || "TR",
-          pasaportVerilisTarihi: t.pasaportVerilisTarihi || undefined,
-          pasaportGecerlilikTarihi: t.pasaportGecerlilikTarihi || undefined,
-          hocaMi: t.hocaMi,
-          referansKisiMi: t.referansKisiMi,
-          hocaOzelPrimUsd: rolSahibiMi ? t.hocaOzelPrimUsd : undefined,
-          referansHoca: t.hocaMi
-            ? ""
-            : t.referansHoca.trim().toLocaleUpperCase("tr-TR"),
-          referansOzelPrimUsd:
-            t.hocaMi || !t.referansHoca.trim() ? undefined : t.referansOzelPrimUsd,
-          ucretsizMi: t.ucretsizMi,
-          indirimUsd: t.ucretsizMi ? 0 : Number(t.indirimUsd || 0),
-        });
-      } else if (t.adSoyad.trim().length > 0) {
-        yeniEklenecekler.push(taslakOgesiniUmreciyeCevir(t, hedefTur, index));
-      }
-    });
-
-    const toplamIslem = yeniEklenecekler.length + guncellenecekler.length;
-    if (toplamIslem === 0) return;
-
-    if (typeof window !== "undefined") {
-      try {
-        sessionStorage.removeItem(depolamaAnahtari);
-      } catch {}
+    if (kaydediliyor) return;
+    if (!aktifTurObj) {
+      setTurSecimUyarisi(true);
+      bildirimGoster("Kaydetmeden önce hedef turu seçmelisiniz.");
+      return;
     }
-    setTaslakListe([]);
-    onTopluKaydet(yeniEklenecekler, guncellenecekler);
-    bildirimGoster(`${toplamIslem} yolcu kaydı başarıyla tamamlandı ✓`);
+    if (taslakListe.length === 0) return;
+
+    setKaydediliyor(true);
+    try {
+      const yeniEklenecekler: Umreci[] = [];
+      const guncellenecekler: (Partial<Umreci> & { id: number; pasaportNo: string; tcNo: string })[] = [];
+
+      taslakListe.forEach((t, index) => {
+        const eslesenBuTurde =
+          t.eslesenUmreciId !== "" &&
+          mevcutTurYolculari.some((u) => u.id === Number(t.eslesenUmreciId));
+
+        if (eslesenBuTurde) {
+          const rolSahibiMi = t.hocaMi || t.referansKisiMi;
+          guncellenecekler.push({
+            id: Number(t.eslesenUmreciId),
+            turId: aktifTurObj.id,
+            adSoyad: t.adSoyad.toLocaleUpperCase("tr-TR").trim(),
+            pasaportNo: t.pasaportNo.toUpperCase().trim(),
+            tcNo: t.tcNo.trim(),
+            telefon: t.telefon.trim(),
+            odaTipi: t.odaTipi,
+            yolcuTipi: t.yolcuTipi,
+            dogumTarihi: t.dogumTarihi || undefined,
+            cinsiyet: t.cinsiyet || undefined,
+            uyruk: t.uyruk.toUpperCase().trim() || "TR",
+            pasaportVerilisTarihi: t.pasaportVerilisTarihi || undefined,
+            pasaportGecerlilikTarihi: t.pasaportGecerlilikTarihi || undefined,
+            hocaMi: t.hocaMi,
+            referansKisiMi: t.referansKisiMi,
+            hocaOzelPrimUsd: rolSahibiMi ? t.hocaOzelPrimUsd : undefined,
+            referansHoca: t.hocaMi
+              ? ""
+              : t.referansHoca.trim().toLocaleUpperCase("tr-TR"),
+            referansOzelPrimUsd:
+              t.hocaMi || !t.referansHoca.trim() ? undefined : t.referansOzelPrimUsd,
+            ucretsizMi: t.ucretsizMi,
+            indirimUsd: t.ucretsizMi ? 0 : Number(t.indirimUsd || 0),
+          });
+        } else if (t.adSoyad.trim().length > 0) {
+          yeniEklenecekler.push(taslakOgesiniUmreciyeCevir(t, aktifTurObj, index));
+        }
+      });
+
+      const toplamIslem = yeniEklenecekler.length + guncellenecekler.length;
+      if (toplamIslem === 0) return;
+
+      if (typeof window !== "undefined") {
+        try {
+          sessionStorage.removeItem(depolamaAnahtari);
+        } catch {}
+      }
+      setTaslakListe([]);
+      onTopluKaydet(yeniEklenecekler, guncellenecekler);
+      bildirimGoster(
+        `${toplamIslem} yolcu "${aktifTurObj.ad}" turuna kaydedildi ✓`
+      );
+    } finally {
+      setTimeout(() => setKaydediliyor(false), 350);
+    }
   };
 
   return (
@@ -2665,41 +3278,117 @@ export default function PasaportTarayici({
           document.body
         )}
 
-      <div className="bg-white p-3.5 sm:p-4 rounded-2xl border border-stone-200/90 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-xs">
-        <div className="flex items-start sm:items-center gap-3 min-w-0 flex-1">
-          <div className="w-10 h-10 rounded-xl bg-[var(--ns-accent-soft,rgba(223,180,104,0.16))] text-[var(--ns-accent-text,#9E7538)] flex items-center justify-center shrink-0">
-            <ScanLine className="w-5 h-5" />
+      <div className="bg-white p-4 sm:p-5 rounded-2xl border border-stone-200/90 shadow-xs space-y-3.5">
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+          <div className="flex items-start sm:items-center gap-3 min-w-0 flex-1">
+            <div className="w-10 h-10 rounded-2xl bg-[#141416] text-[var(--ns-accent,#DFB468)] flex items-center justify-center shrink-0 shadow-xs">
+              <ScanLine className="w-5 h-5" />
+            </div>
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-2">
+                <h4 className="text-xs sm:text-sm font-bold text-stone-800 leading-snug">
+                  Toplu Pasaport Tarama
+                </h4>
+                <span
+                  title={
+                    cevrimiciMi
+                      ? "İnternet bağlantısı aktif — yüksek doğruluklu bulut tarama kullanılır"
+                      : "İnternet yok — pasaportlar cihaz içi yerel tarayıcı ile okunur"
+                  }
+                  className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold border ${
+                    cevrimiciMi
+                      ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+                      : "bg-amber-50 text-amber-800 border-amber-200"
+                  }`}
+                >
+                  {cevrimiciMi ? (
+                    <Wifi className="w-2.5 h-2.5 shrink-0" />
+                  ) : (
+                    <WifiOff className="w-2.5 h-2.5 shrink-0" />
+                  )}
+                  <span>
+                    {cevrimiciMi ? "Bulut Tarama Hazır" : "Çevrimdışı • Yerel Mod"}
+                  </span>
+                </span>
+              </div>
+              <p className="text-[11px] text-stone-500 leading-relaxed mt-0.5">
+                Pasaport fotoğraflarını toplu yükleyin;{" "}
+                <strong className="text-stone-700">
+                  ad soyad, pasaport no, T.C., cinsiyet ve tüm tarihler
+                </strong>{" "}
+                otomatik okunup doğrulanarak seçtiğiniz tura aktarılsın.
+              </p>
+            </div>
           </div>
-          <div className="min-w-0">
-            <h4 className="text-xs sm:text-sm font-bold text-stone-800 leading-snug">
-              Toplu Pasaport Tarama (ICAO 9303)
-            </h4>
-            <p className="text-[11px] text-stone-500 leading-snug mt-0.5">
-              Adaptif ön işleme, MRZ + gövde çapraz doğrulama ve otomatik hata onarımıyla okur
-            </p>
+
+          <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 shrink-0">
+            {!varsayilanTurId && (
+              <div
+                className={`w-full sm:w-64 rounded-xl transition ${
+                  turSecimUyarisi && !hedefTurSeciliMi
+                    ? "ring-2 ring-red-400"
+                    : ""
+                }`}
+              >
+                <OzelSecici
+                  compact={true}
+                  secenekler={[
+                    { value: "", label: "Hedef Turu Seçin" },
+                    ...turlar.map((t) => ({
+                      value: String(t.id),
+                      label: `${t.ad} (${
+                        umreciler.filter((u) => u.turId === t.id).length
+                      }/${t.kontenjan})`,
+                    })),
+                  ]}
+                  seciliDeger={seciliTurId === "" ? "" : String(seciliTurId)}
+                  onDegistir={hedefTurDegistir}
+                />
+              </div>
+            )}
+
+            {hedefTurSeciliMi ? (
+              <label className="touch-manipulation cursor-pointer h-9 inline-flex items-center justify-center gap-2 ns-grad-btn font-bold px-4 rounded-xl text-xs transition shrink-0 shadow-xs">
+                {taraniyor ? (
+                  <>
+                    <Loader2 className="w-4 h-4 animate-spin" /> {ilerleme}
+                  </>
+                ) : (
+                  <>
+                    <Upload className="w-4 h-4" /> Pasaport Seç
+                  </>
+                )}
+                <input
+                  ref={dosyaInputRef}
+                  type="file"
+                  accept="image/*"
+                  multiple
+                  onChange={cokluDosyaSecildi}
+                  disabled={taraniyor}
+                  className="hidden"
+                />
+              </label>
+            ) : (
+              <button
+                type="button"
+                onClick={() => {
+                  setTurSecimUyarisi(true);
+                  bildirimGoster("Önce pasaportların kaydedileceği hedef turu seçin.");
+                }}
+                className="touch-manipulation h-9 inline-flex items-center justify-center gap-2 bg-stone-100 hover:bg-stone-200 text-stone-500 border border-stone-200 font-bold px-4 rounded-xl text-xs transition shrink-0 cursor-not-allowed"
+              >
+                <Upload className="w-4 h-4" /> Pasaport Seç
+              </button>
+            )}
           </div>
         </div>
 
-        <label className="touch-manipulation cursor-pointer inline-flex items-center justify-center gap-2 ns-grad-btn font-bold px-4 py-2.5 rounded-xl text-xs transition shrink-0 shadow-xs">
-          {taraniyor ? (
-            <>
-              <Loader2 className="w-4 h-4 animate-spin" /> {ilerleme}
-            </>
-          ) : (
-            <>
-              <Upload className="w-4 h-4" /> Pasaport Seç
-            </>
-          )}
-          <input
-            ref={dosyaInputRef}
-            type="file"
-            accept="image/*"
-            multiple
-            onChange={cokluDosyaSecildi}
-            disabled={taraniyor}
-            className="hidden"
-          />
-        </label>
+        {turSecimUyarisi && !hedefTurSeciliMi && !varsayilanTurId && (
+          <p className="text-[11px] font-semibold text-red-600 flex items-center gap-1.5 bg-red-50 border border-red-200 px-3 py-1.5 rounded-xl">
+            <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+            Pasaport yükleyebilmek için önce sağdaki listeden hedef turu seçmelisiniz.
+          </p>
+        )}
       </div>
 
       {taslakListe.length > 0 && (
@@ -2724,17 +3413,10 @@ export default function PasaportTarayici({
                 <span>{topluRefModu ? "Seçimi Kapat" : "Toplu Referans Ata"}</span>
               </button>
 
-              {!varsayilanTurId && (
-                <div className="flex items-center gap-1.5 min-w-[230px]">
-                  <span className="text-[11px] text-stone-500 font-semibold shrink-0">Tur:</span>
-                  <TurSecici
-                    turlar={turlar}
-                    umreciler={umreciler}
-                    seciliDeger={seciliTurId}
-                    onDegistir={(val) => setSeciliTurId(Number(val))}
-                    compact={true}
-                  />
-                </div>
+              {aktifTurObj && (
+                <span className="px-2.5 py-1.5 rounded-xl bg-[var(--ns-accent-soft,rgba(223,180,104,0.16))] text-[var(--ns-accent-text,#9E7538)] text-[11px] font-bold truncate max-w-[260px]">
+                  Hedef: {aktifTurObj.ad}
+                </span>
               )}
             </div>
           </div>
@@ -2778,7 +3460,7 @@ export default function PasaportTarayici({
           )}
 
           {topluRefModu && (
-            <div className="p-3 rounded-2xl bg-stone-50 border border-[var(--ns-accent,#DFB468)] flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 animate-ns-pop">
+            <div className="relative z-40 p-3 rounded-2xl bg-white border border-stone-200 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 animate-ns-pop">
               <div className="flex flex-wrap items-center gap-2">
                 <button
                   type="button"
@@ -2878,7 +3560,7 @@ export default function PasaportTarayici({
                   onKeyDown={enterIleSonrakiKutu}
                   className={`relative flex flex-col lg:flex-row gap-3.5 p-3.5 rounded-2xl border items-stretch overflow-visible transition ${
                     refSecili
-                      ? "bg-[var(--ns-accent-soft,rgba(223,180,104,0.1))] border-[var(--ns-accent,#DFB468)]"
+                      ? "bg-white border-[#141416] shadow-sm"
                       : "bg-stone-50 border-stone-200/90"
                   } ${kisi.ozelAcik ? "z-50" : "z-0"}`}
                 >
@@ -2894,10 +3576,10 @@ export default function PasaportTarayici({
                           ? "Seçimi kaldır"
                           : "Referans atamak için seç"
                       }
-                      className={`touch-manipulation flex lg:flex-col items-center justify-center gap-1.5 px-2 py-1.5 rounded-xl border text-[10px] font-bold shrink-0 transition cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed ${
+                      className={`touch-manipulation flex lg:flex-col items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-xl border text-[11px] font-semibold shrink-0 transition cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed ${
                         refSecili
-                          ? "bg-[#141416] text-[var(--ns-accent,#DFB468)] border-[#141416]"
-                          : "bg-white hover:bg-stone-100 text-stone-500 border-stone-300"
+                          ? "bg-[#141416] text-[var(--ns-accent,#DFB468)] border-[#141416] shadow-2xs"
+                          : "bg-white hover:bg-stone-100 text-stone-500 border-stone-200"
                       }`}
                     >
                       {refSecili ? (
@@ -2916,13 +3598,13 @@ export default function PasaportTarayici({
                       taslakGuncelle(kisi.geciciId, "ozelAcik", !kisi.ozelAcik)
                     }
                     title={kisi.ozelAcik ? "Ek Seçenekleri Kapat" : "Ek Seçenekleri Aç"}
-                    className={`touch-manipulation absolute top-1 right-2 z-40 inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-[9.5px] font-bold border shadow-2xs transition cursor-pointer ${
+                    className={`touch-manipulation absolute top-1.5 right-2.5 z-40 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl text-[11px] font-semibold tracking-tight border shadow-2xs transition cursor-pointer ${
                       kisi.ozelAcik
                         ? "bg-[#141416] text-[var(--ns-accent,#DFB468)] border-[#141416]"
-                        : "bg-white hover:bg-stone-100 text-stone-700 border-stone-300"
+                        : "bg-white/95 hover:bg-stone-100 text-stone-700 border-stone-200 hover:border-stone-300"
                     }`}
                   >
-                    <SlidersHorizontal className="w-2.5 h-2.5" />
+                    <SlidersHorizontal className="w-3 h-3 shrink-0" />
                     <span>{ozelTanimVar ? "Ek Seçenekler •" : "Ek Seçenekler"}</span>
                   </button>
 

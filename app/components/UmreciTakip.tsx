@@ -39,6 +39,9 @@ interface Props {
   onAnaModDegistir?: (mod: "liste" | "kayit-al") => void;
   turlar: TurPaketi[];
   umreciler: Umreci[];
+  varsayilanDoviz?: "USD" | "SAR" | "TL";
+  usdKur?: number;
+  sarKur?: number;
   varsayilanSadeceEksikler?: boolean;
   onUmreciEkle: (yeni: Umreci) => void;
   onTopluUmreciEkle: (
@@ -53,13 +56,23 @@ interface Props {
   onCantaToggle?: (id: number) => void;
 }
 
-type DurumFiltresi = "tumu" | "eksik" | "borclu" | "tamam";
+type DurumFiltresi =
+  | "tumu"
+  | "eksik"
+  | "pasaport-eksik"
+  | "vize-eksik"
+  | "canta-eksik"
+  | "borclu"
+  | "tamam";
 
 export default function UmreciTakip({
   disAnaMod,
   onAnaModDegistir,
   turlar,
   umreciler,
+  varsayilanDoviz = "USD",
+  usdKur = 34.5,
+  sarKur = 9.2,
   varsayilanSadeceEksikler = false,
   onUmreciEkle,
   onTopluUmreciEkle,
@@ -102,11 +115,14 @@ export default function UmreciTakip({
 
   // Excel'den Toplu Aktarım State'leri
   const [excelDosyaAdi, setExcelDosyaAdi] = useState<string>("");
-  const [excelHedefTurId, setExcelHedefTurId] = useState<number>(turlar[0]?.id ?? 1);
+  const [excelHedefTurId, setExcelHedefTurId] = useState<number | "">("");
+  const [excelTurUyarisi, setExcelTurUyarisi] = useState<boolean>(false);
 
-  const gecerliExcelHedefTurId = turlar.some((t) => t.id === excelHedefTurId)
-    ? excelHedefTurId
-    : turlar[0]?.id ?? excelHedefTurId;
+  const excelHedefTurObj =
+    excelHedefTurId !== ""
+      ? turlar.find((t) => t.id === Number(excelHedefTurId))
+      : undefined;
+  const gecerliExcelHedefTurId = excelHedefTurObj ? excelHedefTurObj.id : "";
   const [excelSutunlar, setExcelSutunlar] = useState<string[]>([]);
   const [excelSatirlar, setExcelSatirlar] = useState<Record<string, string>[]>([]);
   const [excelEsleme, setExcelEsleme] = useState({
@@ -197,6 +213,12 @@ export default function UmreciTakip({
   const handleExcelSec = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const dosya = e.target.files?.[0];
     if (!dosya) return;
+    if (!excelHedefTurObj) {
+      setExcelTurUyarisi(true);
+      setExcelMesaj("Excel yüklemeden önce hedef turu seçmelisiniz.");
+      e.target.value = "";
+      return;
+    }
     try {
       const buffer = await dosya.arrayBuffer();
       const wb = XLSX.read(buffer, { type: "array" });
@@ -443,7 +465,7 @@ export default function UmreciTakip({
   };
 
   const excelOnizlemeListesi = (() => {
-    const hedefTur = turlar.find((t) => t.id === gecerliExcelHedefTurId) || turlar[0];
+    const hedefTur = excelHedefTurObj;
     if (!hedefTur || excelSatirlar.length === 0) {
       return [] as {
         satirNo: number;
@@ -630,8 +652,11 @@ export default function UmreciTakip({
   })();
 
   const handleExcelAktar = () => {
-    const hedefTur = turlar.find((t) => t.id === gecerliExcelHedefTurId) || turlar[0];
-    if (!hedefTur || excelOnizlemeListesi.length === 0) return;
+    const hedefTur = excelHedefTurObj;
+    if (!hedefTur || excelOnizlemeListesi.length === 0) {
+      setExcelTurUyarisi(true);
+      return;
+    }
 
     // eslint-disable-next-line react-hooks/purity -- IDs are created only after the user confirms import.
     const aktarimZamani = Date.now();
@@ -857,7 +882,8 @@ export default function UmreciTakip({
   const [adSoyad, setAdSoyad] = useState("");
   const [tcNo, setTcNo] = useState("");
   const [telefon, setTelefon] = useState("");
-  const [seciliTurId, setSeciliTurId] = useState<number>(turlar[0]?.id ?? 1);
+  const [seciliTurId, setSeciliTurId] = useState<number | "">("");
+  const [manuelTurUyarisi, setManuelTurUyarisi] = useState<boolean>(false);
   const [odaTipi, setOdaTipi] = useState<"2 Kişilik" | "3 Kişilik" | "4 Kişilik" | "">(
     ""
   );
@@ -892,7 +918,10 @@ export default function UmreciTakip({
   const [girilenOdemeTutari, setGirilenOdemeTutari] = useState<string>("");
   const [yeniTaksitSayisi, setYeniTaksitSayisi] = useState<number>(3);
 
-  const aktifTur = turlar.find((t) => t.id === Number(seciliTurId)) || turlar[0];
+  const aktifTur =
+    seciliTurId !== ""
+      ? turlar.find((t) => t.id === Number(seciliTurId))
+      : undefined;
 
   const paketFiyatiHesapla = (
     turObj: TurPaketi | undefined,
@@ -958,8 +987,14 @@ export default function UmreciTakip({
 
   const kayitEkle = (e?: React.FormEvent) => {
     if (e) e.preventDefault();
-    const hedefTur = aktifTur || turlar[0];
-    if (!adSoyad.trim() || !hedefTur) return;
+    if (!aktifTur) {
+      setManuelTurUyarisi(true);
+      setKayitBasariliMesaj("Lütfen yolcunun kaydedileceği hedef turu seçin.");
+      setTimeout(() => setKayitBasariliMesaj(""), 3000);
+      return;
+    }
+    const hedefTur = aktifTur;
+    if (!adSoyad.trim()) return;
 
     const yeniIsim = adSoyad.toLocaleUpperCase("tr-TR");
     const rolSahibiMi = hocaMi || referansKisiMi;
@@ -1163,13 +1198,24 @@ export default function UmreciTakip({
     });
   };
 
-  const eksikSayisi = aktifTabanUmreciler.filter(
-    (u) => !u.pasaportTeslim || u.vizeDurumu !== "Onaylandı"
+  const sayacTabanUmreciler =
+    turFiltreId === "tumu"
+      ? aktifTabanUmreciler
+      : aktifTabanUmreciler.filter((u) => u.turId === Number(turFiltreId));
+
+  const pasaportEksikSayisi = sayacTabanUmreciler.filter(
+    (u) => !u.pasaportTeslim
   ).length;
-  const borcluSayisi = aktifTabanUmreciler.filter(
+  const vizeEksikSayisi = sayacTabanUmreciler.filter(
+    (u) => u.vizeDurumu !== "Onaylandı"
+  ).length;
+  const cantaEksikSayisi = sayacTabanUmreciler.filter(
+    (u) => !u.cantaTeslim
+  ).length;
+  const borcluSayisi = sayacTabanUmreciler.filter(
     (u) => !u.ucretsizMi && u.toplamTutar - u.odenenTutar > 0
   ).length;
-  const tamamlananSayisi = aktifTabanUmreciler.filter(
+  const tamamlananSayisi = sayacTabanUmreciler.filter(
     (u) =>
       u.pasaportTeslim &&
       u.vizeDurumu === "Onaylandı" &&
@@ -1202,6 +1248,12 @@ export default function UmreciTakip({
         ? true
         : durumFiltresi === "eksik"
         ? !evrakTamam
+        : durumFiltresi === "pasaport-eksik"
+        ? !u.pasaportTeslim
+        : durumFiltresi === "vize-eksik"
+        ? u.vizeDurumu !== "Onaylandı"
+        : durumFiltresi === "canta-eksik"
+        ? !u.cantaTeslim
         : durumFiltresi === "borclu"
         ? !u.ucretsizMi && kalan > 0
         : evrakTamam && (u.ucretsizMi || kalan <= 0);
@@ -1250,6 +1302,20 @@ export default function UmreciTakip({
 
   const kisaCinsiyet = (c?: string) =>
     c === "Erkek" || c === "Bay" ? "Bay" : c === "Kadın" || c === "Bayan" ? "Bayan" : "";
+
+  const paraGoster = (usdTutar: number): string => {
+    const cevrilmis =
+      varsayilanDoviz === "TL"
+        ? usdTutar * usdKur
+        : varsayilanDoviz === "SAR"
+        ? sarKur > 0
+          ? (usdTutar * usdKur) / sarKur
+          : 0
+        : usdTutar;
+    const sembol =
+      varsayilanDoviz === "TL" ? "₺" : varsayilanDoviz === "SAR" ? "SAR" : "$";
+    return `${Math.round(cevrilmis).toLocaleString("tr-TR")} ${sembol}`;
+  };
 
   const renderYolcuKarti = (u: Umreci, siraNo: number) => {
     const kalan = Math.max(0, u.toplamTutar - u.odenenTutar);
@@ -1547,10 +1613,12 @@ export default function UmreciTakip({
                 <div className="text-[11px] font-bold text-stone-800 whitespace-nowrap leading-none">
                   {u.toplamTutar > 0 || u.odenenTutar > 0 ? (
                     <>
-                      {u.odenenTutar}
-                      <span className="text-stone-400 font-normal">
-                        {u.toplamTutar > 0 ? `/${u.toplamTutar}$` : "$"}
-                      </span>
+                      {paraGoster(u.odenenTutar)}
+                      {u.toplamTutar > 0 && (
+                        <span className="text-stone-400 font-normal">
+                          {" / "}{paraGoster(u.toplamTutar)}
+                        </span>
+                      )}
                     </>
                   ) : (
                     <span className="text-stone-300 font-normal">—</span>
@@ -2088,7 +2156,11 @@ export default function UmreciTakip({
 
       {anaMod === "liste" && (
         <div className="space-y-4">
-          <div className="bg-white rounded-2xl border border-stone-200 shadow-xs overflow-hidden">
+          <div
+            className={`relative bg-white rounded-2xl border border-stone-200 shadow-xs ${
+              filtrePaneliAcik ? "z-30 overflow-visible" : "z-10 overflow-hidden"
+            }`}
+          >
             <div className="p-2 flex items-center gap-2">
               <button
                 type="button"
@@ -2168,15 +2240,13 @@ export default function UmreciTakip({
                   </div>
                 </div>
 
-                <div
-                  className={`grid gap-1 ${
-                    gecmisTurSayisi > 0 ? "grid-cols-5" : "grid-cols-4"
-                  }`}
-                >
+                <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-1.5">
                   {(
                     [
-                      { id: "tumu", ad: "Tümü", sayi: aktifTabanUmreciler.length },
-                      { id: "eksik", ad: "Eksik", sayi: eksikSayisi },
+                      { id: "tumu", ad: "Tümü", sayi: sayacTabanUmreciler.length },
+                      { id: "pasaport-eksik", ad: "Pasaport Eksik", sayi: pasaportEksikSayisi },
+                      { id: "vize-eksik", ad: "Vize Eksik", sayi: vizeEksikSayisi },
+                      { id: "canta-eksik", ad: "Çanta Eksik", sayi: cantaEksikSayisi },
                       { id: "borclu", ad: "Borçlu", sayi: borcluSayisi },
                       { id: "tamam", ad: "Tamam", sayi: tamamlananSayisi },
                     ] as const
@@ -2187,7 +2257,7 @@ export default function UmreciTakip({
                         key={tab.id}
                         type="button"
                         onClick={() => setDurumFiltresi(tab.id)}
-                        className={`touch-manipulation flex items-center justify-between px-1.5 sm:px-3 py-2 rounded-xl text-[10px] sm:text-xs font-bold border transition min-w-0 ${
+                        className={`touch-manipulation flex items-center justify-between px-2.5 py-2 rounded-xl text-[11px] sm:text-xs font-bold border transition min-w-0 ${
                           aktif
                             ? "bg-[#141416] text-[var(--ns-accent,#DFB468)] border-[#141416] shadow-2xs"
                             : "bg-stone-50 text-stone-600 border-stone-200 hover:bg-stone-100"
@@ -2195,7 +2265,7 @@ export default function UmreciTakip({
                       >
                         <span className="truncate">{tab.ad}</span>
                         <span
-                          className={`ml-1 px-1 sm:px-1.5 py-0.5 rounded-md text-[9px] sm:text-[10px] shrink-0 ${
+                          className={`ml-1 px-1.5 py-0.5 rounded-md text-[10px] shrink-0 ${
                             aktif
                               ? "bg-[var(--ns-accent-soft,rgba(223,180,104,0.2))] text-[var(--ns-accent,#DFB468)]"
                               : "bg-white text-stone-500 border border-stone-200"
@@ -2214,15 +2284,15 @@ export default function UmreciTakip({
                         setGecmisTurlariGoster((p) => !p);
                         setTurFiltreId("tumu");
                       }}
-                      className={`touch-manipulation flex items-center justify-between px-1.5 sm:px-3 py-2 rounded-xl text-[10px] sm:text-xs font-bold border transition min-w-0 ${
+                      className={`touch-manipulation flex items-center justify-between px-2.5 py-2 rounded-xl text-[11px] sm:text-xs font-bold border transition min-w-0 ${
                         gecmisTurlariGoster
                           ? "bg-[#141416] text-[var(--ns-accent,#DFB468)] border-[#141416] shadow-2xs"
                           : "bg-stone-50 text-stone-600 border-stone-200 hover:bg-stone-100"
                       }`}
                     >
-                      <span className="truncate">Geçmiş</span>
+                      <span className="truncate">Geçmiş Turlar</span>
                       <span
-                        className={`ml-1 px-1 sm:px-1.5 py-0.5 rounded-md text-[9px] sm:text-[10px] shrink-0 ${
+                        className={`ml-1 px-1.5 py-0.5 rounded-md text-[10px] shrink-0 ${
                           gecmisTurlariGoster
                             ? "bg-[var(--ns-accent-soft,rgba(223,180,104,0.2))] text-[var(--ns-accent,#DFB468)]"
                             : "bg-white text-stone-500 border border-stone-200"
@@ -2290,7 +2360,7 @@ export default function UmreciTakip({
                           </span>
                         )}
                         <span className="px-2.5 py-1 rounded-lg bg-[#141416] text-[var(--ns-accent,#DFB468)] text-[11px] font-bold">
-                          Alacak: {grupKalanAlacak.toLocaleString("tr-TR")}$
+                          Alacak: {paraGoster(grupKalanAlacak)}
                         </span>
                         {kapali ? (
                           <ChevronDown className="w-4 h-4 text-stone-400" />
@@ -2727,7 +2797,7 @@ export default function UmreciTakip({
                                         <div className="flex-1 min-w-0 space-y-1">
                                           <div className="flex items-center justify-between text-[11px] font-bold">
                                             <span className="text-stone-800">
-                                              {u.odenenTutar} / {u.toplamTutar} $
+                                              {paraGoster(u.odenenTutar)} / {paraGoster(u.toplamTutar)}
                                             </span>
                                             <span
                                               className={
@@ -2740,7 +2810,7 @@ export default function UmreciTakip({
                                                 ? "Belirsiz"
                                                 : kalan === 0
                                                 ? "Ödendi ✓"
-                                                : `Kalan: ${kalan}$`}
+                                                : `Kalan: ${paraGoster(kalan)}`}
                                             </span>
                                           </div>
                                           <div className="w-full h-1.5 bg-stone-200 rounded-full overflow-hidden">
@@ -2883,25 +2953,59 @@ export default function UmreciTakip({
                 </div>
 
                 <div className="flex flex-wrap sm:flex-nowrap items-center gap-2">
-                  <div className="w-full sm:w-60">
-                    <TurSecici
-                      turlar={turlar}
-                      umreciler={umreciler}
-                      seciliDeger={gecerliExcelHedefTurId}
-                      onDegistir={(val) => setExcelHedefTurId(Number(val))}
+                  <div
+                    className={`w-full sm:w-64 rounded-xl transition ${
+                      excelTurUyarisi && !excelHedefTurObj
+                        ? "ring-2 ring-red-400"
+                        : ""
+                    }`}
+                  >
+                    <OzelSecici
                       compact={true}
+                      secenekler={[
+                        { value: "", label: "Hedef Turu Seçin *" },
+                        ...turlar.map((t) => ({
+                          value: String(t.id),
+                          label: `${t.ad} (${
+                            umreciler.filter((u) => u.turId === t.id).length
+                          }/${t.kontenjan})`,
+                        })),
+                      ]}
+                      seciliDeger={
+                        gecerliExcelHedefTurId === ""
+                          ? ""
+                          : String(gecerliExcelHedefTurId)
+                      }
+                      onDegistir={(val) => {
+                        setExcelHedefTurId(val === "" ? "" : Number(val));
+                        if (val) setExcelTurUyarisi(false);
+                      }}
                     />
                   </div>
-                  <label className="touch-manipulation w-full sm:w-auto h-9 px-4 rounded-xl bg-[#141416] hover:bg-zinc-800 text-[var(--ns-accent,#DFB468)] text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer shrink-0 transition">
-                    <Upload className="w-3.5 h-3.5" />
-                    <span>Excel Dosyası Seç</span>
-                    <input
-                      type="file"
-                      accept=".xlsx,.xls,.csv"
-                      onChange={handleExcelSec}
-                      className="hidden"
-                    />
-                  </label>
+                  {excelHedefTurObj ? (
+                    <label className="touch-manipulation w-full sm:w-auto h-9 px-4 rounded-xl bg-[#141416] hover:bg-zinc-800 text-[var(--ns-accent,#DFB468)] text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer shrink-0 transition">
+                      <Upload className="w-3.5 h-3.5" />
+                      <span>Excel Dosyası Seç</span>
+                      <input
+                        type="file"
+                        accept=".xlsx,.xls,.csv"
+                        onChange={handleExcelSec}
+                        className="hidden"
+                      />
+                    </label>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setExcelTurUyarisi(true);
+                        setExcelMesaj("Excel yüklemeden önce hedef turu seçmelisiniz.");
+                      }}
+                      className="touch-manipulation w-full sm:w-auto h-9 px-4 rounded-xl bg-stone-100 hover:bg-stone-200 text-stone-500 border border-stone-200 text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-not-allowed shrink-0 transition"
+                    >
+                      <Upload className="w-3.5 h-3.5" />
+                      <span>Excel Dosyası Seç</span>
+                    </button>
+                  )}
                 </div>
               </div>
 
@@ -3283,40 +3387,66 @@ export default function UmreciTakip({
                       />
                     </div>
 
-                    <div>
-                      <label className="block text-[11px] font-semibold text-stone-500 mb-1">
-                        Pasaport Veriliş
-                      </label>
-                      <OzelTarihSecici
-                        value={pasaportVerilisTarihi}
-                        onChange={(val) => setPasaportVerilisTarihi(val)}
-                        className="h-9"
-                      />
-                    </div>
+                    <div className="col-span-2 sm:col-span-3 grid grid-cols-2 gap-2.5">
+                      <div>
+                        <label className="block text-[11px] font-semibold text-stone-500 mb-1">
+                          Pasaport Veriliş
+                        </label>
+                        <OzelTarihSecici
+                          value={pasaportVerilisTarihi}
+                          onChange={(val) => setPasaportVerilisTarihi(val)}
+                          className="w-full h-9"
+                        />
+                      </div>
 
-                    <div className="sm:col-span-2">
-                      <label className="block text-[11px] font-semibold text-stone-500 mb-1">
-                        Pasaport Bitiş (Geçerlilik)
-                      </label>
-                      <OzelTarihSecici
-                        value={pasaportGecerlilikTarihi}
-                        onChange={(val) => setPasaportGecerlilikTarihi(val)}
-                        className="h-9"
-                      />
+                      <div>
+                        <label className="block text-[11px] font-semibold text-stone-500 mb-1">
+                          Pasaport Bitiş
+                        </label>
+                        <OzelTarihSecici
+                          value={pasaportGecerlilikTarihi}
+                          onChange={(val) => setPasaportGecerlilikTarihi(val)}
+                          className="w-full h-9"
+                        />
+                      </div>
                     </div>
                   </div>
 
                   <div className="space-y-3 pt-2 border-t border-stone-100">
                     <div>
-                      <label className="block text-[11px] sm:text-xs font-semibold text-stone-600 mb-1">
-                        Dahil Olacağı Tur / Kafile
+                      <label
+                        className={`block text-[11px] sm:text-xs font-semibold mb-1 ${
+                          manuelTurUyarisi && !aktifTur
+                            ? "text-red-600"
+                            : "text-stone-600"
+                        }`}
+                      >
+                        Dahil Olacağı Tur / Kafile *
                       </label>
-                      <TurSecici
-                        turlar={turlar}
-                        umreciler={umreciler}
-                        seciliDeger={seciliTurId}
-                        onDegistir={(val) => setSeciliTurId(Number(val))}
-                      />
+                      <div
+                        className={
+                          manuelTurUyarisi && !aktifTur
+                            ? "rounded-xl ring-2 ring-red-400"
+                            : ""
+                        }
+                      >
+                        <OzelSecici
+                          secenekler={[
+                            { value: "", label: "Kayıt Yapılacak Turu Seçin" },
+                            ...turlar.map((t) => ({
+                              value: String(t.id),
+                              label: `${t.ad} (${
+                                umreciler.filter((u) => u.turId === t.id).length
+                              }/${t.kontenjan})`,
+                            })),
+                          ]}
+                          seciliDeger={seciliTurId === "" ? "" : String(seciliTurId)}
+                          onDegistir={(val) => {
+                            setSeciliTurId(val === "" ? "" : Number(val));
+                            if (val) setManuelTurUyarisi(false);
+                          }}
+                        />
+                      </div>
                     </div>
 
                     <div>
@@ -3326,9 +3456,9 @@ export default function UmreciTakip({
                       <div className="grid grid-cols-3 gap-2">
                         {(
                           [
-                            { tip: "2 Kişilik", fiyat: aktifTur?.fiyat2Li ?? 1450 },
-                            { tip: "3 Kişilik", fiyat: aktifTur?.fiyat3Lu ?? 1350 },
-                            { tip: "4 Kişilik", fiyat: aktifTur?.fiyat4Lu ?? 1300 },
+                            { tip: "2 Kişilik", fiyat: aktifTur?.fiyat2Li },
+                            { tip: "3 Kişilik", fiyat: aktifTur?.fiyat3Lu },
+                            { tip: "4 Kişilik", fiyat: aktifTur?.fiyat4Lu },
                           ] as const
                         ).map((secenek) => {
                           const secili = odaTipi === secenek.tip;
@@ -3354,7 +3484,9 @@ export default function UmreciTakip({
                                   secili ? "text-white" : "text-stone-900"
                                 }`}
                               >
-                                {secenek.fiyat} $
+                                {secenek.fiyat !== undefined
+                                  ? paraGoster(secenek.fiyat)
+                                  : "—"}
                               </span>
                             </button>
                           );

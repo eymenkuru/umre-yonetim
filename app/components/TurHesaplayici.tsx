@@ -95,6 +95,7 @@ interface Props {
   aktifSekme?: string;
   disAltSekme?: "aktif" | "gecmis" | "yeni" | "arsiv";
   onAltSekmeDegistir?: (sekme: "aktif" | "gecmis" | "yeni" | "arsiv") => void;
+  varsayilanDoviz?: "USD" | "SAR" | "TL";
   usdKur: number;
   sarKur: number;
   turlar: TurPaketi[];
@@ -162,6 +163,7 @@ const SABIT_GIDER_KILIT_KEY = "nurusiyah_sabit_gider_kilitli_v4";
 export default function TurHesaplayici({
   disAltSekme,
   onAltSekmeDegistir,
+  varsayilanDoviz = "USD",
   usdKur,
   sarKur,
   turlar,
@@ -256,6 +258,20 @@ export default function TurHesaplayici({
   }, []);
 
   const sarToUsdOrani = usdKur > 0 ? sarKur / usdKur : 0.2666;
+
+  const paraGoster = (usdTutar: number): string => {
+    const cevrilmis =
+      varsayilanDoviz === "TL"
+        ? usdTutar * usdKur
+        : varsayilanDoviz === "SAR"
+        ? sarKur > 0
+          ? (usdTutar * usdKur) / sarKur
+          : 0
+        : usdTutar;
+    const sembol =
+      varsayilanDoviz === "TL" ? "₺" : varsayilanDoviz === "SAR" ? "SAR" : "$";
+    return `${Math.round(cevrilmis).toLocaleString("tr-TR")} ${sembol}`;
+  };
   const aktifKontenjan = Math.max(1, Number(kontenjan) || 45);
 
   const kalemKisiBasiUsdHesapla = (kalem: SabitGiderKalemi): number => {
@@ -697,7 +713,7 @@ export default function TurHesaplayici({
                               2 Kişilik
                             </span>
                             <span className="ns-kart-fiyat text-stone-900 text-xs sm:text-sm whitespace-nowrap">
-                              {tur.fiyat2Li.toLocaleString("tr-TR")} $
+                              {paraGoster(tur.fiyat2Li)}
                             </span>
                           </div>
                           <div className="ns-tur-kutu px-2 py-2 rounded-xl bg-stone-50 border border-stone-200/80 min-w-0">
@@ -705,7 +721,7 @@ export default function TurHesaplayici({
                               3 Kişilik
                             </span>
                             <span className="ns-kart-fiyat text-stone-900 text-xs sm:text-sm whitespace-nowrap">
-                              {tur.fiyat3Lu.toLocaleString("tr-TR")} $
+                              {paraGoster(tur.fiyat3Lu)}
                             </span>
                           </div>
                           <div className="ns-tur-kutu px-2 py-2 rounded-xl bg-stone-50 border border-stone-200/80 min-w-0">
@@ -713,7 +729,7 @@ export default function TurHesaplayici({
                               4 Kişilik
                             </span>
                             <span className="ns-kart-fiyat text-stone-900 text-xs sm:text-sm whitespace-nowrap">
-                              {tur.fiyat4Lu.toLocaleString("tr-TR")} $
+                              {paraGoster(tur.fiyat4Lu)}
                             </span>
                           </div>
                         </div>
