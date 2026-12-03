@@ -122,7 +122,7 @@ const yerelOdalariYaz = (
 const SUPABASE_URL = "https://qujpptzycjoiesrmuhmw.supabase.co";
 const SUPABASE_KEY = "sb_publishable_vHKonYCTIWcLekgvLi-RaA_0QvVtmJw";
 
-const MEVCUT_SURUM = "1.4.4";
+const MEVCUT_SURUM = "1.4.5";
 const SURUM_KONTROL_URL =
   "https://raw.githubusercontent.com/eymenkuru/umre-yonetim/main/public/version.json";
 
@@ -2339,20 +2339,37 @@ export default function UmreYonetimApp() {
   const handleOdalamaGuncelle = (
     turId: number,
     yeniOdalar: OdaKarti[],
-    yeniKilitler?: Record<number, boolean>
+    yeniKilitler?: Record<number, boolean>,
+    sehir: "mekke" | "medine" = "mekke"
   ) => {
     titresimVer(10);
-    const anahtar = String(turId);
-    const guncelOdalama: Record<string, OdaKarti[]> = {
-      ...odalamaHaritasiRef.current,
-      [anahtar]: yeniOdalar,
-    };
+    const mekkeAnahtar = String(turId);
+    const medineAnahtar = `${turId}_medine`;
+
+    const guncelOdalama: Record<string, OdaKarti[]> =
+      sehir === "mekke"
+        ? {
+            ...odalamaHaritasiRef.current,
+            [mekkeAnahtar]: yeniOdalar,
+            [medineAnahtar]: yeniOdalar,
+          }
+        : {
+            ...odalamaHaritasiRef.current,
+            [medineAnahtar]: yeniOdalar,
+          };
+
     const guncelKilitler: Record<string, Record<number, boolean>> =
       yeniKilitler !== undefined
-        ? {
-            ...kilitliOdalarHaritasiRef.current,
-            [anahtar]: yeniKilitler,
-          }
+        ? sehir === "mekke"
+          ? {
+              ...kilitliOdalarHaritasiRef.current,
+              [mekkeAnahtar]: yeniKilitler,
+              [medineAnahtar]: yeniKilitler,
+            }
+          : {
+              ...kilitliOdalarHaritasiRef.current,
+              [medineAnahtar]: yeniKilitler,
+            }
         : kilitliOdalarHaritasiRef.current;
 
     odalamaHaritasiRef.current = guncelOdalama;
@@ -5228,6 +5245,12 @@ const handleYedekIndir = async () => {
                     }
                     kayitliKilitliOdalar={
                       kilitliOdalarHaritasi[String(seciliDetayTuru.id)] || {}
+                    }
+                    kayitliMedineOdalar={
+                      odalamaHaritasi[`${seciliDetayTuru.id}_medine`]
+                    }
+                    kayitliMedineKilitliOdalar={
+                      kilitliOdalarHaritasi[`${seciliDetayTuru.id}_medine`]
                     }
                     onOdalarDegistir={handleOdalamaGuncelle}
                     onGeriDon={() => navigasyonKaydet({ turDetayId: null })}

@@ -60,10 +60,13 @@ interface Props {
   onCantaToggle?: (id: number) => void;
   kayitliOdalar?: OdaKarti[];
   kayitliKilitliOdalar?: Record<number, boolean>;
+  kayitliMedineOdalar?: OdaKarti[];
+  kayitliMedineKilitliOdalar?: Record<number, boolean>;
   onOdalarDegistir?: (
     turId: number,
     yeniOdalar: OdaKarti[],
-    yeniKilitler?: Record<number, boolean>
+    yeniKilitler?: Record<number, boolean>,
+    sehir?: "mekke" | "medine"
   ) => void;
 }
 
@@ -90,6 +93,8 @@ export default function TurDetay({
   onCantaToggle,
   kayitliOdalar,
   kayitliKilitliOdalar,
+  kayitliMedineOdalar,
+  kayitliMedineKilitliOdalar,
   onOdalarDegistir,
 }: Props) {
   const [altSekme, setAltSekme] = useState<
@@ -119,13 +124,29 @@ export default function TurDetay({
   >("Tümü");
   const [silmeOnayiAcik, setSilmeOnayiAcik] = useState<boolean>(false);
 
-  const odaStorageKey = `nurusiyah_odalar_v2_${tur.id}`;
-  const kilitStorageKey = `nurusiyah_kilitli_odalar_v2_${tur.id}`;
+  const [odaSehir, setOdaSehir] = useState<"mekke" | "medine">("mekke");
+  const odaStorageKey =
+    odaSehir === "medine"
+      ? `nurusiyah_odalar_v2_${tur.id}_medine`
+      : `nurusiyah_odalar_v2_${tur.id}`;
+  const kilitStorageKey =
+    odaSehir === "medine"
+      ? `nurusiyah_kilitli_odalar_v2_${tur.id}_medine`
+      : `nurusiyah_kilitli_odalar_v2_${tur.id}`;
   const odalarKapsayiciRef = useRef<HTMLDivElement>(null);
 
+  const aktifDisOdalar =
+    odaSehir === "medine"
+      ? kayitliMedineOdalar ?? kayitliOdalar ?? []
+      : kayitliOdalar ?? [];
+  const aktifDisKilitler =
+    odaSehir === "medine"
+      ? kayitliMedineKilitliOdalar ?? kayitliKilitliOdalar ?? {}
+      : kayitliKilitliOdalar ?? {};
+
   const [manuelOdalar, setManuelOdalar] = useState<OdaKarti[]>(() => {
-    if (Array.isArray(kayitliOdalar) && kayitliOdalar.length > 0) {
-      return kayitliOdalar;
+    if (Array.isArray(aktifDisOdalar) && aktifDisOdalar.length > 0) {
+      return aktifDisOdalar;
     }
     if (typeof window === "undefined") return [];
     try {
@@ -138,8 +159,8 @@ export default function TurDetay({
   });
 
   const [kilitliOdalar, setKilitliOdalar] = useState<Record<number, boolean>>(() => {
-    if (kayitliKilitliOdalar && Object.keys(kayitliKilitliOdalar).length > 0) {
-      return kayitliKilitliOdalar;
+    if (aktifDisKilitler && Object.keys(aktifDisKilitler).length > 0) {
+      return aktifDisKilitler;
     }
     if (typeof window === "undefined") return {};
     try {
@@ -161,35 +182,34 @@ export default function TurDetay({
   const [hedefOdaNo, setHedefOdaNo] = useState<number | null>(null);
   const [odaUyariMesaji, setOdaUyariMesaji] = useState<string>("");
 
-  const disOdaJson = JSON.stringify(kayitliOdalar ?? []);
-  const disKilitJson = JSON.stringify(kayitliKilitliOdalar ?? {});
+  const aktifBaglam = `${tur.id}_${odaSehir}`;
+  const disOdaJson = JSON.stringify(aktifDisOdalar);
+  const disKilitJson = JSON.stringify(aktifDisKilitler);
   const sonDisOdaJsonRef = useRef<string>(disOdaJson);
   const sonDisKilitJsonRef = useRef<string>(disKilitJson);
-  const aktifTurIdRef = useRef<number>(tur.id);
+  const aktifBaglamRef = useRef<string>(aktifBaglam);
 
   useEffect(() => {
-    if (aktifTurIdRef.current !== tur.id) {
-      aktifTurIdRef.current = tur.id;
+    if (aktifBaglamRef.current !== aktifBaglam) {
+      aktifBaglamRef.current = aktifBaglam;
       sonDisOdaJsonRef.current = disOdaJson;
       sonDisKilitJsonRef.current = disKilitJson;
       // eslint-disable-next-line react-hooks/set-state-in-effect
-      setManuelOdalar(kayitliOdalar ?? []);
-      setKilitliOdalar(kayitliKilitliOdalar ?? {});
+      setManuelOdalar(aktifDisOdalar);
+      setKilitliOdalar(aktifDisKilitler);
       setSeciliOdaUyeler({});
+      setOdaDuzenleModal(null);
       return;
     }
-    if (kayitliOdalar !== undefined && disOdaJson !== sonDisOdaJsonRef.current) {
+    if (disOdaJson !== sonDisOdaJsonRef.current) {
       sonDisOdaJsonRef.current = disOdaJson;
-      setManuelOdalar(kayitliOdalar);
+      setManuelOdalar(aktifDisOdalar);
     }
-    if (
-      kayitliKilitliOdalar !== undefined &&
-      disKilitJson !== sonDisKilitJsonRef.current
-    ) {
+    if (disKilitJson !== sonDisKilitJsonRef.current) {
       sonDisKilitJsonRef.current = disKilitJson;
-      setKilitliOdalar(kayitliKilitliOdalar);
+      setKilitliOdalar(aktifDisKilitler);
     }
-  }, [tur.id, kayitliOdalar, kayitliKilitliOdalar, disOdaJson, disKilitJson]);
+  }, [aktifBaglam, aktifDisOdalar, aktifDisKilitler, disOdaJson, disKilitJson]);
 
   const odalariKaydet = (
     yeniOdalar: OdaKarti[],
@@ -204,11 +224,19 @@ export default function TurDetay({
     }
     try {
       localStorage.setItem(odaStorageKey, JSON.stringify(yeniOdalar));
-      if (yeniKilitler !== undefined) {
-        localStorage.setItem(kilitStorageKey, JSON.stringify(yeniKilitler));
+      localStorage.setItem(kilitStorageKey, JSON.stringify(guncelKilitler));
+      if (odaSehir === "mekke") {
+        localStorage.setItem(
+          `nurusiyah_odalar_v2_${tur.id}_medine`,
+          JSON.stringify(yeniOdalar)
+        );
+        localStorage.setItem(
+          `nurusiyah_kilitli_odalar_v2_${tur.id}_medine`,
+          JSON.stringify(guncelKilitler)
+        );
       }
     } catch {}
-    onOdalarDegistir?.(tur.id, yeniOdalar, yeniKilitler);
+    onOdalarDegistir?.(tur.id, yeniOdalar, guncelKilitler, odaSehir);
   };
 
   useEffect(() => {
@@ -2371,14 +2399,50 @@ return (
           ref={odalarKapsayiciRef}
           className="bg-white p-5 sm:p-6 rounded-2xl border border-stone-200 shadow-xs space-y-5"
         >
+          {/* MEKKE / MEDİNE ODALAMA SEKMELERİ */}
+          <div className="bg-stone-50 p-1.5 rounded-2xl border border-stone-200 grid grid-cols-2 gap-1.5">
+            <button
+              type="button"
+              onClick={() => setOdaSehir("mekke")}
+              className={`touch-manipulation flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl text-xs md:text-sm font-bold transition ${
+                odaSehir === "mekke"
+                  ? "bg-[#141416] text-[var(--ns-accent,#DFB468)] shadow-xs"
+                  : "text-stone-600 hover:bg-white"
+              }`}
+            >
+              <Building2 className="w-4 h-4 shrink-0" />
+              <span className="truncate">
+                Mekke Odalama ({(odaSehir === "mekke" ? odalar : kayitliOdalar ?? []).filter((o) => (o.uyeler || []).length > 0).length})
+              </span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setOdaSehir("medine")}
+              className={`touch-manipulation flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl text-xs md:text-sm font-bold transition ${
+                odaSehir === "medine"
+                  ? "ns-grad-btn shadow-xs"
+                  : "text-stone-600 hover:bg-white"
+              }`}
+            >
+              <Building2 className="w-4 h-4 shrink-0" />
+              <span className="truncate">
+                Medine Odalama ({(odaSehir === "medine" ? odalar : kayitliMedineOdalar ?? kayitliOdalar ?? []).filter((o) => (o.uyeler || []).length > 0).length})
+              </span>
+            </button>
+          </div>
+
           <div className="flex flex-wrap justify-between items-center gap-3 border-b border-stone-100 pb-4">
             <div>
               <h3 className="font-bold text-stone-800 text-base">
-                Otel Oda Yerleşimi &amp; Akıllı Odalama
+                {odaSehir === "mekke"
+                  ? `Mekke Oda Yerleşimi${tur.mekkeOtel ? ` — ${tur.mekkeOtel}` : ""}`
+                  : `Medine Oda Yerleşimi${tur.medineOtel ? ` — ${tur.medineOtel}` : ""}`}
               </h3>
               <p className="text-xs text-stone-500 mt-0.5">
-                Aynı soyadlı yolcular otomatik aynı odaya gruplanır; odaları kilitleyebilir
-                veya sürükleyip düzenleyebilirsiniz.
+                {odaSehir === "mekke"
+                  ? "Mekke'de yaptığınız tüm değişiklikler Medine odalamasına da otomatik yansır."
+                  : "Medine'de yaptığınız değişiklikler sadece Medine'yi etkiler, Mekke odalaması değişmez."}
               </p>
             </div>
 

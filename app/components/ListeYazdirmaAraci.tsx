@@ -107,6 +107,7 @@ export default function ListeYazdirmaAraci({
   const [yerelCiktiModu, setYerelCiktiModu] = useState<
     "yolcu-listesi" | "oda-dagilimi"
   >("yolcu-listesi");
+  const [odaSehirPdf, setOdaSehirPdf] = useState<"mekke" | "medine">("mekke");
   const ciktiModu = disCiktiModu ?? yerelCiktiModu;
 
   const setCiktiModu = (yeni: "yolcu-listesi" | "oda-dagilimi") => {
@@ -451,25 +452,46 @@ export default function ListeYazdirmaAraci({
   })();
 
   const seciliTurOdalari = ((): OdaGrubu[] => {
-    if (typeof window === "undefined" || !seciliTur) return [];
-    try {
-      const yeniKayit = localStorage.getItem(
-        `nurusiyah_odalar_v2_${seciliTur.id}`
-      );
-      if (yeniKayit) {
-        const parsed: {
-          odaNo: number;
-          tip: "2 Kişilik" | "3 Kişilik" | "4 Kişilik";
-          uyeler: Umreci[];
-        }[] = JSON.parse(yeniKayit);
-        return parsed.map((o) => ({
-          id: `oda-${seciliTur.id}-${o.odaNo}`,
+    if (!seciliTur) return [];
+    const bulutOdalar =
+      odaSehirPdf === "medine"
+        ? odalamaHaritasi?.[`${seciliTur.id}_medine`] ??
+          odalamaHaritasi?.[String(seciliTur.id)]
+        : odalamaHaritasi?.[String(seciliTur.id)];
+
+    if (Array.isArray(bulutOdalar)) {
+      return bulutOdalar
+        .filter((o) => Array.isArray(o.uyeler) && o.uyeler.length > 0)
+        .map((o) => ({
+          id: `oda-${seciliTur.id}-${odaSehirPdf}-${o.odaNo}`,
           turId: seciliTur.id,
           odaAdi: `Oda #${o.odaNo}`,
           kapasite: o.tip === "2 Kişilik" ? 2 : o.tip === "3 Kişilik" ? 3 : 4,
-          uyelerIds: (o.uyeler || []).map((u) => u.id),
+          uyelerIds: (o.uyeler || []).map((u) => Number(u.id)),
           kilitli: false,
         }));
+    }
+
+    if (typeof window === "undefined") return [];
+    try {
+      const yeniKayit =
+        odaSehirPdf === "medine"
+          ? localStorage.getItem(`nurusiyah_odalar_v2_${seciliTur.id}_medine`) ||
+            localStorage.getItem(`nurusiyah_odalar_v2_${seciliTur.id}`)
+          : localStorage.getItem(`nurusiyah_odalar_v2_${seciliTur.id}`);
+
+      if (yeniKayit) {
+        const parsed: OdaKarti[] = JSON.parse(yeniKayit);
+        return parsed
+          .filter((o) => Array.isArray(o.uyeler) && o.uyeler.length > 0)
+          .map((o) => ({
+            id: `oda-${seciliTur.id}-${odaSehirPdf}-${o.odaNo}`,
+            turId: seciliTur.id,
+            odaAdi: `Oda #${o.odaNo}`,
+            kapasite: o.tip === "2 Kişilik" ? 2 : o.tip === "3 Kişilik" ? 3 : 4,
+            uyelerIds: (o.uyeler || []).map((u) => Number(u.id)),
+            kilitli: false,
+          }));
       }
 
       const eskiKayit = localStorage.getItem("nurusiyah_odalar_dnd_v2");
@@ -2041,6 +2063,39 @@ export default function ListeYazdirmaAraci({
             onKapat={() => setSablonYonetimAcik(false)}
             butonGizle={true}
           />
+        </div>
+      )}
+
+      {anaSekme === "pdf" && ciktiModu === "oda-dagilimi" && (
+        <div className="bg-white p-1.5 rounded-2xl border border-stone-200 shadow-xs grid grid-cols-2 gap-1.5">
+          <button
+            type="button"
+            onClick={() => {
+              setOdaSehirPdf("mekke");
+              setBelgeBasligi("MEKKE OTEL ODA YERLEŞİM LİSTESİ");
+            }}
+            className={`touch-manipulation py-2 px-3 rounded-xl text-xs font-bold transition ${
+              odaSehirPdf === "mekke"
+                ? "bg-[#141416] text-[var(--ns-accent,#DFB468)] shadow-xs"
+                : "text-stone-600 hover:bg-stone-100"
+            }`}
+          >
+            Mekke Odalama
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setOdaSehirPdf("medine");
+              setBelgeBasligi("MEDİNE OTEL ODA YERLEŞİM LİSTESİ");
+            }}
+            className={`touch-manipulation py-2 px-3 rounded-xl text-xs font-bold transition ${
+              odaSehirPdf === "medine"
+                ? "ns-grad-btn shadow-xs"
+                : "text-stone-600 hover:bg-stone-100"
+            }`}
+          >
+            Medine Odalama
+          </button>
         </div>
       )}
 
