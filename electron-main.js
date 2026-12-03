@@ -227,6 +227,7 @@ async function createWindow() {
     height: 850,
     minWidth: 1024,
     minHeight: 700,
+    show: false,
     title: "Nurusiyah Panel",
     icon: path.join(__dirname, "public", "icon.png"),
     autoHideMenuBar: true,
@@ -234,6 +235,11 @@ async function createWindow() {
       nodeIntegration: false,
       contextIsolation: true,
     },
+  });
+
+  mainWindow.once("ready-to-show", () => {
+    mainWindow.maximize();
+    mainWindow.show();
   });
 
   mainWindow.loadURL(localUrl);

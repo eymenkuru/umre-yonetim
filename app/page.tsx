@@ -122,7 +122,7 @@ const yerelOdalariYaz = (
 const SUPABASE_URL = "https://qujpptzycjoiesrmuhmw.supabase.co";
 const SUPABASE_KEY = "sb_publishable_vHKonYCTIWcLekgvLi-RaA_0QvVtmJw";
 
-const MEVCUT_SURUM = "1.4.6";
+const MEVCUT_SURUM = "1.4.7";
 const SURUM_KONTROL_URL =
   "https://raw.githubusercontent.com/eymenkuru/umre-yonetim/main/public/version.json";
 
@@ -1466,6 +1466,96 @@ export default function UmreYonetimApp() {
       const uygunUrlVar = isElectron ? Boolean(veri?.exeUrl) : Boolean(veri?.apkUrl);
 
       if (veri?.version && yeniSurumVarMi(MEVCUT_SURUM, veri.version) && uygunUrlVar) {
+        // 1. GitHub Actions hâlâ derliyorsa (sarı dönüyorsa) veya son derleme başarısızsa pop-up açma
+        const runRes = await fetch(
+          "https://api.github.com/repos/eymenkuru/umre-yonetim/actions/runs?branch=main&per_page=5",
+          { cache: "no-store" }
+        );
+        if (runRes.ok) {
+          const runData: {
+            workflow_runs?: { status?: string; conclusion?: string | null }[];
+          } = await runRes.json();
+          const runs = Array.isArray(runData?.workflow_runs)
+            ? runData.workflow_runs
+            : [];
+          const derlemeDevamEdiyor = runs.some(
+            (r) => r.status === "queued" || r.status === "in_progress"
+          );
+          if (derlemeDevamEdiyor) {
+            if (manuelMi) {
+              setYedekMesaji(
+                `Yeni sürüm (v${veri.version}) şu an hazırlanıyor, birkaç dakika sonra tekrar deneyin.`
+              );
+              setTimeout(() => setYedekMesaji(""), 4000);
+            }
+            return;
+          }
+          if (runs[0] && runs[0].conclusion && runs[0].conclusion !== "success") {
+            if (manuelMi) {
+              setYedekMesaji(`Uygulamanız güncel (v${MEVCUT_SURUM}).`);
+              setTimeout(() => setYedekMesaji(""), 3500);
+            }
+            return;
+          }
+        }
+
+        // 2. GitHub Releases altında yeni sürüm dosyalarının gerçekten yüklendiğini doğrula
+        const hedefUrl = isElectron ? veri.exeUrl : veri.apkUrl;
+        const tagEslesme = String(hedefUrl || "").match(
+          /\/releases\/download\/([^/]+)\//
+        );
+        if (tagEslesme?.[1]) {
+          const relRes = await fetch(
+            `https://api.github.com/repos/eymenkuru/umre-yonetim/releases/tags/${tagEslesme[1]}`,
+            { cache: "no-store" }
+          );
+          if (!relRes.ok) {
+            if (manuelMi) {
+              setYedekMesaji(
+                `v${veri.version} kurulum paketi henüz yayınlanmadı, biraz sonra tekrar deneyin.`
+              );
+              setTimeout(() => setYedekMesaji(""), 4000);
+            }
+            return;
+          }
+          const relData: { assets?: { name?: string }[] } = await relRes.json();
+          const assetAdlari = new Set(
+            (relData?.assets || []).map((a) => String(a.name || ""))
+          );
+
+          const dosyaAdiBul = (u?: string) => {
+            if (!u) return "";
+            try {
+              return decodeURIComponent(
+                new URL(u).pathname.split("/").pop() || ""
+              );
+            } catch {
+              return "";
+            }
+          };
+
+          const hedefDosyaAdi = dosyaAdiBul(hedefUrl);
+          const exeDosyaAdi = dosyaAdiBul(veri.exeUrl);
+          const hedefVarMi = Boolean(
+            hedefDosyaAdi && assetAdlari.has(hedefDosyaAdi)
+          );
+          const surumDogrulamaGerekli =
+            !hedefDosyaAdi.includes(veri.version) &&
+            Boolean(exeDosyaAdi && exeDosyaAdi.includes(veri.version));
+          const surumDosyasiVarMi =
+            !surumDogrulamaGerekli || assetAdlari.has(exeDosyaAdi);
+
+          if (!hedefVarMi || !surumDosyasiVarMi) {
+            if (manuelMi) {
+              setYedekMesaji(
+                `v${veri.version} kurulum paketi henüz hazır değil, biraz sonra tekrar deneyin.`
+              );
+              setTimeout(() => setYedekMesaji(""), 4000);
+            }
+            return;
+          }
+        }
+
         setGuncellemeBilgisi(veri);
         setGuncellemeModaliAcik(true);
       } else if (manuelMi) {
