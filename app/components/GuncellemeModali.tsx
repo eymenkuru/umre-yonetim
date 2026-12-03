@@ -1,0 +1,424 @@
+"use client";
+
+import React, { useEffect, useState, useRef } from "react";
+import { createPortal } from "react-dom";
+import {
+  Download,
+  RefreshCw,
+  CheckCircle2,
+  AlertTriangle,
+  X,
+  Sparkles,
+  ExternalLink,
+  ShieldAlert,
+} from "lucide-react";
+
+export interface GuncellemeBilgisi {
+  version: string;
+  apkUrl?: string;
+  exeUrl?: string;
+  notes?: string;
+}
+
+interface Props {
+  bilgi: GuncellemeBilgisi;
+  mevcutSurum: string;
+  electronMu: boolean;
+  onKapat: () => void;
+}
+
+type Durum = "hazir" | "indiriliyor" | "indi" | "izin-gerekli" | "hata";
+
+interface NativeUpdaterPlugin {
+  downloadApk(options: { url: string }): Promise<{ path: string }>;
+  installApk(): Promise<{ installed: boolean; permissionRequired?: boolean }>;
+  addListener(
+    eventName: "downloadProgress",
+    listenerFunc: (data: {
+      percent: number;
+      downloadedBytes: number;
+      totalBytes: number;
+    }) => void
+  ): Promise<{ remove: () => Promise<void> }>;
+}
+
+const formatMb = (bytes: number): string => {
+  if (!bytes || bytes <= 0) return "0 MB";
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+};
+
+export default function GuncellemeModali({
+  bilgi,
+  mevcutSurum,
+  electronMu,
+  onKapat,
+}: Props) {
+  const [durum, setDurum] = useState<Durum>("hazir");
+  const [yuzde, setYuzde] = useState<number>(0);
+  const [indirilenByte, setIndirilenByte] = useState<number>(0);
+  const [toplamByte, setToplamByte] = useState<number>(0);
+  const [hataMesaji, setHataMesaji] = useState<string>("");
+  const [androidNativeMi, setAndroidNativeMi] = useState<boolean>(false);
+
+  const pluginRef = useRef<NativeUpdaterPlugin | null>(null);
+
+  useEffect(() => {
+    let iptal = false;
+    (async () => {
+      try {
+        const { Capacitor, registerPlugin } = await import("@capacitor/core");
+        if (
+          !iptal &&
+          Capacitor.isNativePlatform() &&
+          Capacitor.getPlatform() === "android"
+        ) {
+          pluginRef.current = registerPlugin<NativeUpdaterPlugin>("AppUpdater");
+          setAndroidNativeMi(true);
+        }
+      } catch {
+        // Web veya Electron
+      }
+    })();
+    return () => {
+      iptal = true;
+    };
+  }, []);
+
+  // Electron ana sürecinden gelen canlı indirme olaylarını dinle
+  useEffect(() => {
+    if (!electronMu) return;
+    const dinle = (e: Event) => {
+      const detail = (e as CustomEvent<{
+        type: "progress" | "ready" | "error";
+        percent?: number;
+        downloadedBytes?: number;
+        totalBytes?: number;
+        message?: string;
+      }>).detail;
+      if (!detail) return;
+
+      if (detail.type === "progress") {
+        setDurum("indiriliyor");
+        if (typeof detail.percent === "number") setYuzde(detail.percent);
+        if (typeof detail.downloadedBytes === "number") {
+          setIndirilenByte(detail.downloadedBytes);
+        }
+        if (typeof detail.totalBytes === "number") {
+          setToplamByte(detail.totalBytes);
+        }
+      } else if (detail.type === "ready") {
+        setYuzde(100);
+        setDurum("indi");
+      } else if (detail.type === "error") {
+        setHataMesaji(detail.message || "Güncelleme indirilirken hata oluştu.");
+        setDurum("hata");
+      }
+    };
+
+    window.addEventListener("ns:update-event", dinle);
+    return () => window.removeEventListener("ns:update-event", dinle);
+  }, [electronMu]);
+
+  const hedefUrl = electronMu ? bilgi.exeUrl || "" : bilgi.apkUrl || "";
+  const notSatirlari = (bilgi.notes || "")
+    .split("\n")
+    .map((s) => s.trim())
+    .filter(Boolean);
+
+  const indirmeyiBaslat = async () => {
+    if (!hedefUrl) {
+      setHataMesaji("Bu platform için indirme bağlantısı bulunamadı.");
+      setDurum("hata");
+      return;
+    }
+
+    setHataMesaji("");
+    setYuzde(0);
+    setIndirilenByte(0);
+    setToplamByte(0);
+
+    // 1. WINDOWS (ELECTRON)
+    if (electronMu) {
+      setDurum("indiriliyor");
+      console.log(
+        `__NS_UPDATE_START__${JSON.stringify({
+          url: hedefUrl,
+          version: bilgi.version,
+        })}`
+      );
+      return;
+    }
+
+    // 2. ANDROID (CAPACITOR NATIVE)
+    if (androidNativeMi && pluginRef.current) {
+      setDurum("indiriliyor");
+      let listenerHandle: { remove: () => Promise<void> } | null = null;
+      try {
+        listenerHandle = await pluginRef.current.addListener(
+          "downloadProgress",
+          (p) => {
+            setYuzde(p.percent ?? 0);
+            setIndirilenByte(p.downloadedBytes ?? 0);
+            setToplamByte(p.totalBytes ?? 0);
+          }
+        );
+        await pluginRef.current.downloadApk({ url: hedefUrl });
+        setYuzde(100);
+        setDurum("indi");
+      } catch (err) {
+        const mesaj =
+          err instanceof Error
+            ? err.message
+            : "APK indirilemedi. İnternet bağlantınızı kontrol edin.";
+        setHataMesaji(mesaj);
+        setDurum("hata");
+      } finally {
+        if (listenerHandle) {
+          listenerHandle.remove().catch(() => {});
+        }
+      }
+      return;
+    }
+
+    // 3. WEB TARAYICI YEDEĞİ
+    window.open(hedefUrl, "_blank", "noopener,noreferrer");
+  };
+
+  const kurulumuBaslat = async () => {
+    if (electronMu) {
+      console.log("__NS_UPDATE_INSTALL__");
+      return;
+    }
+
+    if (androidNativeMi && pluginRef.current) {
+      try {
+        const res = await pluginRef.current.installApk();
+        if (res?.permissionRequired) {
+          setDurum("izin-gerekli");
+        }
+      } catch (err) {
+        const mesaj =
+          err instanceof Error
+            ? err.message
+            : "Kurulum ekranı açılamadı.";
+        setHataMesaji(mesaj);
+        setDurum("hata");
+      }
+      return;
+    }
+
+    if (hedefUrl) {
+      window.open(hedefUrl, "_blank", "noopener,noreferrer");
+    }
+  };
+
+  if (typeof document === "undefined") return null;
+
+  return createPortal(
+    <div
+      onClick={() => {
+        if (durum !== "indiriliyor") onKapat();
+      }}
+      className="fixed inset-0 z-[1000] bg-black/65 backdrop-blur-xs flex items-center justify-center p-4"
+    >
+      <div
+        onClick={(e) => e.stopPropagation()}
+        className="w-full max-w-md bg-white rounded-3xl border border-stone-200 shadow-2xl overflow-hidden animate-ns-pop"
+      >
+        {/* ÜST BAŞLIK */}
+        <div className="bg-[#141416] text-white px-5 py-4 flex items-center justify-between gap-3">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="w-10 h-10 rounded-2xl bg-[var(--ns-accent,#DFB468)]/15 border border-[var(--ns-accent,#DFB468)]/40 flex items-center justify-center shrink-0">
+              <Sparkles className="w-5 h-5 text-[var(--ns-accent,#DFB468)]" />
+            </div>
+            <div className="min-w-0">
+              <p className="text-[10px] font-bold uppercase tracking-widest text-[var(--ns-accent,#DFB468)]">
+                {electronMu ? "Windows Uygulaması" : "Android Uygulaması"}
+              </p>
+              <h3 className="text-base font-bold text-white truncate">
+                {durum === "indi"
+                  ? "Güncelleme Kuruluma Hazır"
+                  : durum === "indiriliyor"
+                  ? "Güncelleme İndiriliyor..."
+                  : "Yeni Güncelleme Hazır"}
+              </h3>
+            </div>
+          </div>
+
+          {durum !== "indiriliyor" && (
+            <button
+              type="button"
+              onClick={onKapat}
+              className="p-1.5 rounded-xl bg-white/10 hover:bg-white/20 text-stone-300 hover:text-white transition"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          )}
+        </div>
+
+        {/* İÇERİK */}
+        <div className="p-5 space-y-4 text-xs sm:text-sm">
+          <div className="flex items-center justify-between p-3 rounded-2xl bg-stone-50 border border-stone-200/80">
+            <span className="text-xs font-semibold text-stone-500">Sürüm</span>
+            <div className="flex items-center gap-2 font-mono text-xs font-bold">
+              <span className="px-2 py-0.5 rounded-md bg-stone-200/80 text-stone-600">
+                v{mevcutSurum}
+              </span>
+              <span className="text-stone-400">→</span>
+              <span className="px-2.5 py-0.5 rounded-md bg-[#141416] text-[var(--ns-accent,#DFB468)]">
+                v{bilgi.version}
+              </span>
+            </div>
+          </div>
+
+          {notSatirlari.length > 0 && durum === "hazir" && (
+            <div className="p-3.5 rounded-2xl bg-stone-50 border border-stone-200/80 space-y-1.5">
+              <p className="text-[11px] font-bold uppercase tracking-wider text-stone-400">
+                Bu Sürümdeki Yenilikler
+              </p>
+              <ul className="space-y-1 text-xs text-stone-700 leading-relaxed max-h-36 overflow-y-auto">
+                {notSatirlari.map((satir, i) => (
+                  <li key={i} className="flex items-start gap-1.5">
+                    <span className="text-[var(--ns-accent-text,#9E7538)] font-bold">•</span>
+                    <span>{satir.replace(/^[-•*]\s*/, "")}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+
+          {durum === "indiriliyor" && (
+            <div className="p-4 rounded-2xl bg-stone-50 border border-stone-200 space-y-2.5">
+              <div className="flex items-center justify-between text-xs font-bold">
+                <span className="text-stone-700 flex items-center gap-1.5">
+                  <RefreshCw className="w-3.5 h-3.5 animate-spin text-[var(--ns-accent-text,#9E7538)]" />
+                  Paket indiriliyor...
+                </span>
+                <span className="text-[var(--ns-accent-text,#9E7538)] font-mono">
+                  %{yuzde}
+                </span>
+              </div>
+              <div className="w-full h-3 bg-stone-200 rounded-full overflow-hidden">
+                <div
+                  className="h-full bg-gradient-to-r from-[var(--ns-accent,#DFB468)] to-[var(--ns-accent-dark,#C59B52)] rounded-full transition-all duration-150"
+                  style={{ width: `${Math.max(4, Math.min(100, yuzde))}%` }}
+                />
+              </div>
+              <div className="flex items-center justify-between text-[11px] text-stone-500 font-mono">
+                <span>
+                  {toplamByte > 0
+                    ? `${formatMb(indirilenByte)} / ${formatMb(toplamByte)}`
+                    : indirilenByte > 0
+                    ? `${formatMb(indirilenByte)} indirildi`
+                    : "Sunucuya bağlanılıyor..."}
+                </span>
+                <span>Lütfen kapatmayın</span>
+              </div>
+            </div>
+          )}
+
+          {durum === "indi" && (
+            <div className="p-4 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-900 flex items-start gap-3 text-xs">
+              <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0 mt-0.5" />
+              <div className="space-y-0.5">
+                <p className="font-bold">İndirme tamamlandı!</p>
+                <p className="text-emerald-800/90 leading-relaxed">
+                  {electronMu
+                    ? "Yükle dediğinizde mevcut uygulama kapanır, yeni sürüm otomatik kurulup açılır."
+                    : "Yükle dediğinizde Android güncelleme onayı açılır; mevcut verileriniz silinmeden güncellenir."}
+                </p>
+              </div>
+            </div>
+          )}
+
+          {durum === "izin-gerekli" && (
+            <div className="p-4 rounded-2xl bg-amber-50 border border-amber-200 text-amber-900 flex items-start gap-3 text-xs">
+              <ShieldAlert className="w-5 h-5 text-amber-600 shrink-0 mt-0.5" />
+              <div className="space-y-0.5">
+                <p className="font-bold">Tek Seferlik Yükleme İzni Gerekli</p>
+                <p className="leading-relaxed">
+                  Açılan ayardan <strong>&quot;Bu kaynaktan izin ver&quot;</strong> seçeneğini açıp geri dönün, ardından aşağıdaki <strong>Yükle</strong> tuşuna dokunun.
+                </p>
+              </div>
+            </div>
+          )}
+
+          {durum === "hata" && (
+            <div className="p-3.5 rounded-2xl bg-red-50 border border-red-200 text-red-800 flex items-start gap-2.5 text-xs">
+              <AlertTriangle className="w-4 h-4 text-red-600 shrink-0 mt-0.5" />
+              <span>{hataMesaji || "Güncelleme işlemi başarısız oldu."}</span>
+            </div>
+          )}
+
+          {/* BUTONLAR */}
+          <div className="pt-1 flex flex-wrap items-center justify-end gap-2">
+            {durum === "hazir" && (
+              <>
+                <button
+                  type="button"
+                  onClick={onKapat}
+                  className="touch-manipulation px-4 py-2.5 rounded-xl border border-stone-200 bg-white hover:bg-stone-50 text-stone-600 text-xs font-bold transition"
+                >
+                  Daha Sonra
+                </button>
+                <button
+                  type="button"
+                  onClick={indirmeyiBaslat}
+                  className="touch-manipulation flex-1 sm:flex-none inline-flex items-center justify-center gap-2 bg-gradient-to-r from-[var(--ns-accent,#DFB468)] to-[var(--ns-accent-dark,#C59B52)] text-[var(--ns-accent-fg,#111113)] px-5 py-2.5 rounded-xl text-xs font-extrabold shadow-sm hover:opacity-95 transition"
+                >
+                  <Download className="w-4 h-4" />
+                  <span>Güncellemeyi İndir</span>
+                </button>
+              </>
+            )}
+
+            {(durum === "indi" || durum === "izin-gerekli") && (
+              <>
+                <button
+                  type="button"
+                  onClick={onKapat}
+                  className="touch-manipulation px-4 py-2.5 rounded-xl border border-stone-200 bg-white hover:bg-stone-50 text-stone-600 text-xs font-bold transition"
+                >
+                  Sonra
+                </button>
+                <button
+                  type="button"
+                  onClick={kurulumuBaslat}
+                  className="touch-manipulation flex-1 sm:flex-none inline-flex items-center justify-center gap-2 bg-[#141416] hover:bg-zinc-800 text-[var(--ns-accent,#DFB468)] px-5 py-2.5 rounded-xl text-xs font-extrabold shadow-sm transition"
+                >
+                  <CheckCircle2 className="w-4 h-4" />
+                  <span>Yükle ve Güncelle</span>
+                </button>
+              </>
+            )}
+
+            {durum === "hata" && (
+              <>
+                {hedefUrl && (
+                  <a
+                    href={hedefUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="touch-manipulation inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl border border-stone-200 bg-stone-50 hover:bg-stone-100 text-stone-700 text-xs font-bold transition"
+                  >
+                    <ExternalLink className="w-3.5 h-3.5" />
+                    Tarayıcıdan İndir
+                  </a>
+                )}
+                <button
+                  type="button"
+                  onClick={indirmeyiBaslat}
+                  className="touch-manipulation inline-flex items-center gap-1.5 bg-[#141416] text-[var(--ns-accent,#DFB468)] px-4 py-2.5 rounded-xl text-xs font-bold transition"
+                >
+                  <RefreshCw className="w-3.5 h-3.5" />
+                  Tekrar Dene
+                </button>
+              </>
+            )}
+          </div>
+        </div>
+      </div>
+    </div>,
+    document.body
+  );
+}

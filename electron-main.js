@@ -1,10 +1,12 @@
 const { app, BrowserWindow, shell, dialog } = require("electron");
-const { autoUpdater } = require("electron-updater");
+const { spawn } = require("child_process");
 const path = require("path");
 const http = require("http");
+const https = require("https");
 const fs = require("fs");
 
 const OUT_DIR = path.join(__dirname, "out");
+let indirilenGuncellemeYolu = null;
 
 const MIME_TYPES = {
   ".html": "text/html; charset=utf-8",
@@ -48,6 +50,131 @@ function startLocalServer(port = 45912) {
   });
 }
 
+function arayuzeGuncellemeDurumuGonder(mainWindow, payload) {
+  if (!mainWindow || mainWindow.isDestroyed()) return;
+  mainWindow.webContents
+    .executeJavaScript(
+      `window.dispatchEvent(new CustomEvent("ns:update-event", { detail: ${JSON.stringify(
+        payload
+      )} }));`
+    )
+    .catch(() => {});
+}
+
+function dosyayiYonlendirmeliIndir(
+  urlStr,
+  hedefYol,
+  mainWindow,
+  yonlendirmeSayisi = 0
+) {
+  if (yonlendirmeSayisi > 10) {
+    arayuzeGuncellemeDurumuGonder(mainWindow, {
+      type: "error",
+      message: "Çok fazla yönlendirme nedeniyle indirme başarısız oldu.",
+    });
+    return;
+  }
+
+  let parsedUrl;
+  try {
+    parsedUrl = new URL(encodeURI(urlStr));
+  } catch {
+    arayuzeGuncellemeDurumuGonder(mainWindow, {
+      type: "error",
+      message: "Geçersiz güncelleme bağlantısı.",
+    });
+    return;
+  }
+
+  const client = parsedUrl.protocol === "http:" ? http : https;
+  const req = client.get(
+    parsedUrl,
+    { headers: { "User-Agent": "NurusiyahPanel-Updater" } },
+    (res) => {
+      if (
+        res.statusCode &&
+        [301, 302, 303, 307, 308].includes(res.statusCode) &&
+        res.headers.location
+      ) {
+        const yeniUrl = new URL(res.headers.location, parsedUrl).toString();
+        res.resume();
+        dosyayiYonlendirmeliIndir(
+          yeniUrl,
+          hedefYol,
+          mainWindow,
+          yonlendirmeSayisi + 1
+        );
+        return;
+      }
+
+      if (res.statusCode !== 200) {
+        res.resume();
+        arayuzeGuncellemeDurumuGonder(mainWindow, {
+          type: "error",
+          message: `Dosya indirilemedi (HTTP ${res.statusCode}).`,
+        });
+        return;
+      }
+
+      const totalBytes = Number(res.headers["content-length"] || 0);
+      let downloadedBytes = 0;
+      let sonBildirim = 0;
+
+      try {
+        if (fs.existsSync(hedefYol)) fs.unlinkSync(hedefYol);
+      } catch {}
+
+      const fileStream = fs.createWriteStream(hedefYol);
+
+      res.on("data", (chunk) => {
+        downloadedBytes += chunk.length;
+        const simdi = Date.now();
+        if (simdi - sonBildirim > 120 || downloadedBytes === totalBytes) {
+          sonBildirim = simdi;
+          const percent =
+            totalBytes > 0
+              ? Math.min(99, Math.round((downloadedBytes / totalBytes) * 100))
+              : 0;
+          arayuzeGuncellemeDurumuGonder(mainWindow, {
+            type: "progress",
+            percent,
+            downloadedBytes,
+            totalBytes,
+          });
+        }
+      });
+
+      res.pipe(fileStream);
+
+      fileStream.on("finish", () => {
+        fileStream.close(() => {
+          indirilenGuncellemeYolu = hedefYol;
+          arayuzeGuncellemeDurumuGonder(mainWindow, {
+            type: "ready",
+            percent: 100,
+            downloadedBytes,
+            totalBytes,
+          });
+        });
+      });
+
+      fileStream.on("error", () => {
+        arayuzeGuncellemeDurumuGonder(mainWindow, {
+          type: "error",
+          message: "İndirilen kurulum dosyası diske yazılamadı.",
+        });
+      });
+    }
+  );
+
+  req.on("error", () => {
+    arayuzeGuncellemeDurumuGonder(mainWindow, {
+      type: "error",
+      message: "Sunucuya bağlanılamadı. İnternet bağlantınızı kontrol edin.",
+    });
+  });
+}
+
 async function createWindow() {
   const localUrl = await startLocalServer();
 
@@ -67,7 +194,6 @@ async function createWindow() {
 
   mainWindow.loadURL(localUrl);
 
-  // F11 veya ESC ile Tam Ekran açma / kapatma
   mainWindow.webContents.on("before-input-event", (event, input) => {
     if (input.type === "keyDown" && input.key === "F11") {
       mainWindow.setFullScreen(!mainWindow.isFullScreen());
@@ -82,10 +208,53 @@ async function createWindow() {
     }
   });
 
-  // Arayüzdeki "Tam Ekran Modu" ve "PDF Yazdır" isteklerini yakala
   mainWindow.webContents.on("console-message", async (_event, _level, message) => {
     if (message === "__NS_TOGGLE_FULLSCREEN__") {
       mainWindow.setFullScreen(!mainWindow.isFullScreen());
+      return;
+    }
+
+    if (message.startsWith("__NS_UPDATE_START__")) {
+      try {
+        const { url, version } = JSON.parse(
+          message.replace("__NS_UPDATE_START__", "")
+        );
+        const temizVer = String(version || "latest").replace(/[^0-9a-zA-Z._-]/g, "");
+        const hedefYol = path.join(
+          app.getPath("temp"),
+          `NurusiyahPanel-Setup-${temizVer}.exe`
+        );
+        dosyayiYonlendirmeliIndir(url, hedefYol, mainWindow);
+      } catch {
+        arayuzeGuncellemeDurumuGonder(mainWindow, {
+          type: "error",
+          message: "Güncelleme başlatılamadı.",
+        });
+      }
+      return;
+    }
+
+    if (message === "__NS_UPDATE_INSTALL__") {
+      if (!indirilenGuncellemeYolu || !fs.existsSync(indirilenGuncellemeYolu)) {
+        arayuzeGuncellemeDurumuGonder(mainWindow, {
+          type: "error",
+          message: "Kurulum dosyası bulunamadı, lütfen tekrar indirin.",
+        });
+        return;
+      }
+      try {
+        const child = spawn(indirilenGuncellemeYolu, [], {
+          detached: true,
+          stdio: "ignore",
+        });
+        child.unref();
+        setTimeout(() => app.quit(), 350);
+      } catch {
+        arayuzeGuncellemeDurumuGonder(mainWindow, {
+          type: "error",
+          message: "Kurulum dosyası başlatılamadı.",
+        });
+      }
       return;
     }
 
@@ -175,7 +344,6 @@ async function createWindow() {
     }
   });
 
-  // İç bağlantılara ve yazdırma/indirme pencerelerine izin ver, harici linkleri tarayıcıda aç
   mainWindow.webContents.setWindowOpenHandler(({ url }) => {
     if (
       url.startsWith("http://127.0.0.1") ||
@@ -187,30 +355,6 @@ async function createWindow() {
     shell.openExternal(url);
     return { action: "deny" };
   });
-
-  if (app.isPackaged) {
-    autoUpdater.autoDownload = true;
-    autoUpdater.autoInstallOnAppQuit = true;
-    autoUpdater.checkForUpdatesAndNotify();
-
-    autoUpdater.on("update-downloaded", (info) => {
-      dialog
-        .showMessageBox(mainWindow, {
-          type: "info",
-          title: "Güncelleme Hazır",
-          message: `Nurusiyah Panel v${info.version} indirildi ve kuruluma hazır.`,
-          detail:
-            "Uygulamayı şimdi yeniden başlatarak yeni sürüme geçmek ister misiniz?",
-          buttons: ["Şimdi Yeniden Başlat ve Güncelle", "Daha Sonra"],
-          defaultId: 0,
-        })
-        .then((result) => {
-          if (result.response === 0) {
-            autoUpdater.quitAndInstall(false, true);
-          }
-        });
-    });
-  }
 }
 
 app.whenReady().then(createWindow);
@@ -218,5 +362,3 @@ app.whenReady().then(createWindow);
 app.on("window-all-closed", () => {
   if (process.platform !== "darwin") app.quit();
 });
-
- 

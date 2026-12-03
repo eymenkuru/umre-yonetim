@@ -60,6 +60,7 @@ import KasaYonetimi, { Islem } from "./components/KasaYonetimi";
 import ListeYazdirmaAraci from "./components/ListeYazdirmaAraci";
 import OzelSecici from "./components/OzelSecici";
 import Logo from "./components/Logo";
+import GuncellemeModali, { GuncellemeBilgisi } from "./components/GuncellemeModali";
 import { dosyaIndir } from "./lib/dosyaIndir";
 
 const yerelOdalariOku = () => {
@@ -124,6 +125,25 @@ const SUPABASE_KEY = "sb_publishable_vHKonYCTIWcLekgvLi-RaA_0QvVtmJw";
 const MEVCUT_SURUM = "1.4.4";
 const SURUM_KONTROL_URL =
   "https://raw.githubusercontent.com/eymenkuru/umre-yonetim/main/public/version.json";
+
+const yeniSurumVarMi = (mevcut: string, gelen: string): boolean => {
+  const a = String(mevcut || "0")
+    .replace(/^v/i, "")
+    .split(".")
+    .map((n) => parseInt(n, 10) || 0);
+  const b = String(gelen || "0")
+    .replace(/^v/i, "")
+    .split(".")
+    .map((n) => parseInt(n, 10) || 0);
+  const len = Math.max(a.length, b.length);
+  for (let i = 0; i < len; i++) {
+    const va = a[i] ?? 0;
+    const vb = b[i] ?? 0;
+    if (vb > va) return true;
+    if (vb < va) return false;
+  }
+  return false;
+};
 
 const VARSAYILAN_TURLAR: TurPaketi[] = [
   {
@@ -585,12 +605,9 @@ export default function UmreYonetimApp() {
   const kilitliOdalarHaritasiRef = useRef<
     Record<string, Record<number, boolean>>
   >({});
-  const [guncellemeBilgisi, setGuncellemeBilgisi] = useState<{
-    version: string;
-    apkUrl: string;
-    exeUrl?: string;
-    notes?: string;
-  } | null>(null);
+  const [guncellemeBilgisi, setGuncellemeBilgisi] =
+    useState<GuncellemeBilgisi | null>(null);
+  const [guncellemeModaliAcik, setGuncellemeModaliAcik] = useState<boolean>(false);
   const [surumKontrolEdiliyor, setSurumKontrolEdiliyor] = useState<boolean>(false);
   const [ekranGenisligi, setEkranGenisligi] = useState<number>(1024);
 
@@ -1442,15 +1459,24 @@ export default function UmreYonetimApp() {
         cache: "no-store",
       });
       if (!res.ok) return;
-      const veri = await res.json();
-      if (veri && veri.version && veri.version !== MEVCUT_SURUM && veri.apkUrl) {
+      const veri: GuncellemeBilgisi = await res.json();
+      const ua =
+        typeof navigator !== "undefined" ? navigator.userAgent.toLowerCase() : "";
+      const isElectron = ua.includes("electron");
+      const uygunUrlVar = isElectron ? Boolean(veri?.exeUrl) : Boolean(veri?.apkUrl);
+
+      if (veri?.version && yeniSurumVarMi(MEVCUT_SURUM, veri.version) && uygunUrlVar) {
         setGuncellemeBilgisi(veri);
+        setGuncellemeModaliAcik(true);
       } else if (manuelMi) {
         setYedekMesaji(`Uygulamanız güncel (v${MEVCUT_SURUM}).`);
         setTimeout(() => setYedekMesaji(""), 3500);
       }
     } catch {
-      // Sessiz gec
+      if (manuelMi) {
+        setYedekMesaji("Güncelleme sunucusuna ulaşılamadı.");
+        setTimeout(() => setYedekMesaji(""), 3500);
+      }
     } finally {
       if (manuelMi) setSurumKontrolEdiliyor(false);
     }
@@ -2306,7 +2332,6 @@ export default function UmreYonetimApp() {
 
   const handleSablonGuncelle = (yeniSablonListesi: unknown[]) => {
     titresimVer(12);
-    kayitBekleyenOdalamaRef.current = true;
     sonKayitZamaniRef.current = Date.now();
     bulutaYaz(turlar, silinenTurlar, umreciler, undefined, yeniSablonListesi);
   };
@@ -2338,6 +2363,7 @@ export default function UmreYonetimApp() {
     }
     yerelOdalariYaz(guncelOdalama, guncelKilitler);
 
+    kayitBekleyenOdalamaRef.current = true;
     sonKayitZamaniRef.current = Date.now();
     bulutaYaz(
       turlar,
@@ -3743,24 +3769,17 @@ const handleYedekIndir = async () => {
         />
       )}
 
+      {guncellemeBilgisi && guncellemeModaliAcik && (
+        <GuncellemeModali
+          bilgi={guncellemeBilgisi}
+          mevcutSurum={MEVCUT_SURUM}
+          electronMu={electronMu}
+          onKapat={() => setGuncellemeModaliAcik(false)}
+        />
+      )}
+
       {/* ÜST PANEL (HEADER) + TEK EVRENSEL MİNİMAL GERİ OK UCU */}
       <div className="px-3 pt-1 md:px-6 md:pt-5 lg:px-8 max-w-7xl mx-auto w-full shrink-0">
-        {guncellemeBilgisi && !electronMu && (
-          <div className="mb-2.5 bg-gradient-to-r from-[#141416] to-zinc-800 text-white p-3 rounded-2xl border border-[var(--ns-accent,#DFB468)] shadow-sm flex flex-wrap items-center justify-between gap-2">
-            <p className="text-xs md:text-sm font-bold text-[var(--ns-accent,#DFB468)]">
-              Yeni Nurusiyah Panel Güncellemesi Mevcut (v{guncellemeBilgisi.version})
-            </p>
-            <a
-              href={guncellemeBilgisi.apkUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="flex items-center gap-1.5 bg-[var(--ns-accent,#DFB468)] text-[var(--ns-accent-fg,#111113)] px-3 py-1.5 rounded-xl text-xs font-bold"
-            >
-              <Download className="w-3.5 h-3.5" />
-              Güncelle
-            </a>
-          </div>
-        )}
 
         <div className="relative mb-3">
           {/* MASAÜSTÜ: BEYAZ KUTUNUN KONUMUNU HİÇ BOZMADAN HEMEN SOL DIŞINDA MİNİMAL GERİ OK UCU */}

@@ -1,5 +1,6 @@
 {
-  "version": "1.3.0",
-  "apkUrl": "https://github.com/eymenkuru/umre-yonetim/releases/download/latest-apk/NurusiyahTurizm.apk",
-  "notes": "v1.4.4"
+  "version": "1.4.4",
+  "apkUrl": "https://github.com/eymenkuru/umre-yonetim/releases/download/v1.4.4/NurusiyahTurizm.apk",
+  "exeUrl": "https://github.com/eymenkuru/umre-yonetim/releases/download/v1.4.4/NurusiyahPanel-Setup.exe",
+  "notes": "Odalama bulut senkronizasyonu iyileştirildi\nMobil PDF çıktıları masaüstü formatına eşitlendi"
 }
