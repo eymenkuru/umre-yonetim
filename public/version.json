@@ -1,6 +1,6 @@
 {
   "version": "1.4.5",
-  "apkUrl": "https://github.com/eymenkuru/umre-yonetim/releases/download/v1.4.4/NurusiyahTurizm.apk",
-  "exeUrl": "https://github.com/eymenkuru/umre-yonetim/releases/download/v1.4.4/NurusiyahPanel-Setup.exe",
-  "notes": "Odalama bulut senkronizasyonu iyileştirildi\nMobil PDF çıktıları masaüstü formatına eşitlendi"
+  "apkUrl": "https://github.com/eymenkuru/umre-yonetim/releases/download/latest-apk/NurusiyahTurizm.apk",
+  "exeUrl": "https://github.com/eymenkuru/umre-yonetim/releases/download/latest-apk/Nurusiyah.Panel.Setup.1.4.5.exe",
+  "notes": "Mekke ve Medine odalama ayrımı eklendi\nOda kilidi ve mobil PDF düzeni iyileştirildi"
 }
