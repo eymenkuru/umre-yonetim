@@ -77,7 +77,11 @@ function dosyayiYonlendirmeliIndir(
 
   let parsedUrl;
   try {
-    parsedUrl = new URL(encodeURI(urlStr));
+    const temizUrl =
+      yonlendirmeSayisi === 0
+        ? String(urlStr || "").trim().replace(/ /g, "%20")
+        : String(urlStr || "").trim();
+    parsedUrl = new URL(temizUrl);
   } catch {
     arayuzeGuncellemeDurumuGonder(mainWindow, {
       type: "error",
@@ -87,6 +91,25 @@ function dosyayiYonlendirmeliIndir(
   }
 
   const client = parsedUrl.protocol === "http:" ? http : https;
+  let bitti = false;
+  let aktifStream = null;
+  const geciciYol = `${hedefYol}.part`;
+
+  const hataBildir = (mesaj) => {
+    if (bitti) return;
+    bitti = true;
+    try {
+      if (aktifStream) aktifStream.destroy();
+    } catch {}
+    try {
+      if (fs.existsSync(geciciYol)) fs.unlinkSync(geciciYol);
+    } catch {}
+    arayuzeGuncellemeDurumuGonder(mainWindow, {
+      type: "error",
+      message: mesaj,
+    });
+  };
+
   const req = client.get(
     parsedUrl,
     { headers: { "User-Agent": "NurusiyahPanel-Updater" } },
@@ -97,6 +120,8 @@ function dosyayiYonlendirmeliIndir(
         res.headers.location
       ) {
         const yeniUrl = new URL(res.headers.location, parsedUrl).toString();
+        bitti = true;
+        req.setTimeout(0);
         res.resume();
         dosyayiYonlendirmeliIndir(
           yeniUrl,
@@ -109,10 +134,7 @@ function dosyayiYonlendirmeliIndir(
 
       if (res.statusCode !== 200) {
         res.resume();
-        arayuzeGuncellemeDurumuGonder(mainWindow, {
-          type: "error",
-          message: `Dosya indirilemedi (HTTP ${res.statusCode}).`,
-        });
+        hataBildir(`Dosya indirilemedi (HTTP ${res.statusCode}).`);
         return;
       }
 
@@ -121,10 +143,14 @@ function dosyayiYonlendirmeliIndir(
       let sonBildirim = 0;
 
       try {
+        if (fs.existsSync(geciciYol)) fs.unlinkSync(geciciYol);
         if (fs.existsSync(hedefYol)) fs.unlinkSync(hedefYol);
       } catch {}
 
-      const fileStream = fs.createWriteStream(hedefYol);
+      const fileStream = fs.createWriteStream(geciciYol);
+      aktifStream = fileStream;
+
+      res.pipe(fileStream);
 
       res.on("data", (chunk) => {
         downloadedBytes += chunk.length;
@@ -144,10 +170,29 @@ function dosyayiYonlendirmeliIndir(
         }
       });
 
-      res.pipe(fileStream);
+      res.on("aborted", () => {
+        hataBildir("İndirme yarıda kesildi. Tekrar deneyin.");
+      });
+
+      res.on("error", () => {
+        hataBildir("İndirme sırasında bağlantı koptu.");
+      });
 
       fileStream.on("finish", () => {
         fileStream.close(() => {
+          if (bitti) return;
+          if (totalBytes > 0 && downloadedBytes < totalBytes) {
+            hataBildir("Kurulum dosyası eksik indi. Tekrar deneyin.");
+            return;
+          }
+          try {
+            if (fs.existsSync(hedefYol)) fs.unlinkSync(hedefYol);
+            fs.renameSync(geciciYol, hedefYol);
+          } catch {
+            hataBildir("İndirilen kurulum dosyası hazırlanamadı.");
+            return;
+          }
+          bitti = true;
           indirilenGuncellemeYolu = hedefYol;
           arayuzeGuncellemeDurumuGonder(mainWindow, {
             type: "ready",
@@ -159,19 +204,18 @@ function dosyayiYonlendirmeliIndir(
       });
 
       fileStream.on("error", () => {
-        arayuzeGuncellemeDurumuGonder(mainWindow, {
-          type: "error",
-          message: "İndirilen kurulum dosyası diske yazılamadı.",
-        });
+        hataBildir("İndirilen kurulum dosyası diske yazılamadı.");
       });
     }
   );
 
+  req.setTimeout(30000, () => {
+    req.destroy();
+    hataBildir("İndirme zaman aşımına uğradı. Tekrar deneyin.");
+  });
+
   req.on("error", () => {
-    arayuzeGuncellemeDurumuGonder(mainWindow, {
-      type: "error",
-      message: "Sunucuya bağlanılamadı. İnternet bağlantınızı kontrol edin.",
-    });
+    hataBildir("Sunucuya bağlanılamadı. İnternet bağlantınızı kontrol edin.");
   });
 }
 
