@@ -647,7 +647,7 @@ export default function KasaYonetimi({
                   turSecimUyarisi && !tur ? "text-red-600" : "text-stone-600"
                 }`}
               >
-                İlgili Kafile / Tur *
+                İlgili Kafile / Tur
               </label>
               <div
                 className={
@@ -675,7 +675,7 @@ export default function KasaYonetimi({
 
             <div>
               <label className="block text-[11px] font-semibold text-stone-600 mb-1.5 leading-none">
-                Açıklama *
+                Açıklama
               </label>
               <input
                 type="text"
@@ -711,7 +711,7 @@ export default function KasaYonetimi({
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4 items-end">
             <div>
               <label className="block text-[11px] font-semibold text-stone-600 mb-1.5 leading-none">
-                Tutar &amp; Para Birimi *
+                Tutar &amp; Para Birimi
               </label>
               <div className="grid grid-cols-12 gap-1.5 items-center">
                 <input

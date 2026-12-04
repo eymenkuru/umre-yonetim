@@ -20,6 +20,7 @@ import {
 } from "lucide-react";
 import OzelSecici from "./OzelSecici";
 import OzelTarihSecici from "./OzelTarihSecici";
+import TurDuzenleModali from "./TurDuzenleModali";
 
 export interface SabitGiderKalemi {
   id: string;
@@ -203,7 +204,7 @@ export default function TurHesaplayici({
       return tarihB - tarihA;
     });
 
-  const [duzenlenenId, setDuzenlenenId] = useState<number | null>(null);
+  const [duzenlenenTur, setDuzenlenenTur] = useState<TurPaketi | null>(null);
   const [ekFiyatlarAcik, setEkFiyatlarAcik] = useState<boolean>(false);
 
   const [ad, setAd] = useState("");
@@ -374,7 +375,6 @@ export default function TurHesaplayici({
   };
 
   const formuSifirla = () => {
-    setDuzenlenenId(null);
     setAd("");
     setBaslangicTarihi("2026-11-25");
     setDonusTarihi("2026-12-09");
@@ -399,31 +399,7 @@ export default function TurHesaplayici({
 
   const duzenlemeBaslat = (tur: TurPaketi, e: React.MouseEvent) => {
     e.stopPropagation();
-    setDuzenlenenId(tur.id);
-    setAd(tur.ad);
-    setBaslangicTarihi(tur.baslangicTarihi);
-    setDonusTarihi(tur.donusTarihi || "");
-    setMekkeOtel(tur.mekkeOtel || "");
-    setMedineOtel(tur.medineOtel || "");
-    setMekkeGece(tur.mekkeGece);
-    setMedineGece(tur.medineGece);
-    setKontenjan(tur.kontenjan);
-    setUcakBiletiUsd(tur.ucakBiletiUsd);
-    setMekkeOdaGecelikSar(tur.mekkeOdaGecelikSar);
-    setMedineOdaGecelikSar(tur.medineOdaGecelikSar);
-    setFiyat2Li(tur.fiyat2Li);
-    setFiyat3Lu(tur.fiyat3Lu);
-    setFiyat4Lu(tur.fiyat4Lu);
-    setFiyatCocuk(tur.fiyatCocuk ?? Math.round(tur.fiyat4Lu * 0.75));
-    setFiyatBebek(tur.fiyatBebek ?? Math.round(tur.fiyat4Lu * 0.45));
-    setMaliyetCocuk(tur.maliyetCocuk ?? "");
-    setMaliyetBebek(tur.maliyetBebek ?? 220);
-    setEkstraGiderler(
-      tur.kilitliEkstraGiderler && tur.kilitliEkstraGiderler.length > 0
-        ? tur.kilitliEkstraGiderler
-        : sabitSablonuYukle()
-    );
-    setAltSekme("yeni");
+    setDuzenlenenTur(tur);
   };
 
   const kaydet = (e: React.FormEvent) => {
@@ -435,10 +411,8 @@ export default function TurHesaplayici({
       tutarUsd: Number(kalemKisiBasiUsdHesapla(k).toFixed(2)),
     }));
 
-    const yeniTurId = duzenlenenId ?? Date.now();
-
     const paket: TurPaketi = {
-      id: yeniTurId,
+      id: Date.now(),
       ad: ad.trim(),
       baslangicTarihi,
       donusTarihi: donusTarihi || undefined,
@@ -457,10 +431,11 @@ export default function TurHesaplayici({
       fiyatBebek: Number(fiyatBebek),
       maliyetCocuk: maliyetCocuk === "" ? Number(ucakBiletiUsd) + 120 : Number(maliyetCocuk),
       maliyetBebek: Number(maliyetBebek),
+      hocaPrimUsd: Number(ornekHocaPrimi) || 0,
       kilitliEkstraGiderler: hesaplanmisGiderler,
     };
 
-    onTurKaydet(paket, duzenlenenId !== null);
+    onTurKaydet(paket, false);
 
     formuSifirla();
     setAltSekme("aktif");
@@ -478,6 +453,17 @@ export default function TurHesaplayici({
 
   return (
     <div className="space-y-6 animate-ns-enter">
+      {duzenlenenTur && (
+        <TurDuzenleModali
+          tur={duzenlenenTur}
+          umreciler={umreciler}
+          usdKur={usdKur}
+          sarKur={sarKur}
+          onKaydet={(guncel) => onTurKaydet(guncel, true)}
+          onKapat={() => setDuzenlenenTur(null)}
+        />
+      )}
+
       {/* ÜST SEKME ÇUBUĞU: SİYAH → TEMA → SİYAH → TEMA DÜZENİ */}
       <div
         className={`bg-white p-1.5 rounded-2xl border border-stone-200 shadow-xs grid gap-1.5 ${sekmeGridSinifi}`}
@@ -497,10 +483,7 @@ export default function TurHesaplayici({
 
         <button
           type="button"
-          onClick={() => {
-            if (duzenlenenId) formuSifirla();
-            setAltSekme("yeni");
-          }}
+          onClick={() => setAltSekme("yeni")}
           className={`touch-manipulation flex items-center justify-center gap-1.5 py-3 px-3 rounded-xl text-xs md:text-sm font-bold transition ${
             altSekme === "yeni"
               ? "ns-grad-btn shadow-xs"
@@ -508,9 +491,7 @@ export default function TurHesaplayici({
           }`}
         >
           <Calculator className="w-4 h-4 shrink-0" />
-          <span className="truncate">
-            {duzenlenenId ? "Düzenle" : "+ Yeni Tur"}
-          </span>
+          <span className="truncate">+ Yeni Tur</span>
         </button>
 
         {gecmisVar && (
@@ -557,7 +538,11 @@ export default function TurHesaplayici({
           ) : (
             <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
               {aktifTurlarListesi.map((tur) => {
-                const kayitliSayisi = umreciler.filter((u) => u.turId === tur.id).length;
+                const turYolculari = umreciler.filter((u) => u.turId === tur.id);
+                const kayitliSayisi = turYolculari.length;
+                const baySayisi = turYolculari.filter((u) => u.cinsiyet === "Erkek").length;
+                const bayanSayisi = turYolculari.filter((u) => u.cinsiyet === "Kadın").length;
+                const belirlenmemisSayisi = kayitliSayisi - baySayisi - bayanSayisi;
                 const dolulukOrani = Math.min(
                   100,
                   Math.round((kayitliSayisi / Math.max(1, tur.kontenjan)) * 100)
@@ -692,7 +677,13 @@ export default function TurHesaplayici({
                       <div className="space-y-1.5">
                         <div className="flex justify-between text-xs font-semibold">
                           <span className="text-stone-700 flex items-center gap-1 font-bold">
-                            <Users className="w-3.5 h-3.5 text-[var(--ns-accent-text,#B88B4A)]" /> {kayitliSayisi} / {tur.kontenjan} Yolcu Kayıtlı
+                            <Users className="w-3.5 h-3.5 text-[var(--ns-accent-text,#B88B4A)]" /> {kayitliSayisi} / {tur.kontenjan} Yolcu
+                            {kayitliSayisi > 0 && (
+                              <span className="text-[11px] font-medium text-stone-400 ml-1">
+                                ({baySayisi} Bay • {bayanSayisi} Bayan
+                                {belirlenmemisSayisi > 0 && ` • ${belirlenmemisSayisi} Belirlenmemiş`})
+                              </span>
+                            )}
                           </span>
                           <span className="text-[var(--ns-accent-text,#9E7538)] font-bold">
                             {bosKoltuk > 0 ? `${bosKoltuk} Boş Koltuk (%${dolulukOrani})` : "Kontenjan Dolu (%100)"}
@@ -826,7 +817,7 @@ export default function TurHesaplayici({
             <div className="flex items-center gap-2">
               <Calculator className="w-4 h-4 text-[var(--ns-accent-text,#9E7538)] shrink-0" />
               <h3 className="font-bold text-stone-800 text-sm sm:text-base">
-                {duzenlenenId ? "Tur Paketi Düzenle" : "Yeni Tur & Maliyet Hesaplayıcı"}
+                Yeni Tur &amp; Maliyet Hesaplayıcı
               </h3>
             </div>
             <div className="inline-flex items-center gap-2 bg-white px-3 py-1.5 rounded-xl border border-stone-200/90 text-[11px] font-bold text-stone-600 shadow-2xs">
@@ -1269,8 +1260,17 @@ export default function TurHesaplayici({
                   },
                 ] as const
               ).map((oda) => {
-                const normalKar = oda.fiyat - oda.maliyet;
-                const referansliMaliyet = oda.maliyet + (Number(ornekHocaPrimi) || 0);
+                const ucretsizPayi =
+                  ornekUcretsizSayisi > 0 && aktifKontenjan > ornekUcretsizSayisi
+                    ? Math.round(
+                        (ornekUcretsizSayisi * maliyet2Li) /
+                          (aktifKontenjan - ornekUcretsizSayisi)
+                      )
+                    : 0;
+                const gercekMaliyet = oda.maliyet + ucretsizPayi;
+                const normalKar = oda.fiyat - gercekMaliyet;
+                const referansliMaliyet =
+                  gercekMaliyet + (Number(ornekHocaPrimi) || 0);
                 const referansliKar = oda.fiyat - referansliMaliyet;
                 const kisiBasiOtel = Math.round(toplamOdaUsd / oda.bolen);
 
@@ -1281,10 +1281,12 @@ export default function TurHesaplayici({
                   >
                     <div className="flex justify-between items-center text-xs font-bold text-stone-800">
                       <span>{oda.baslik}</span>
-                      <span className="text-stone-500">Baz Maliyet: {oda.maliyet}$</span>
+                      <span className="text-stone-500">
+                        {ucretsizPayi > 0 ? "Gerçek Maliyet" : "Baz Maliyet"}: {gercekMaliyet}$
+                      </span>
                     </div>
 
-                    <div className="text-[10px] text-stone-400 flex items-center justify-between bg-stone-50 px-2.5 py-1.5 rounded-lg border border-stone-100">
+                    <div className="text-[10px] text-stone-400 flex flex-wrap items-center justify-between gap-x-1 bg-stone-50 px-2.5 py-1.5 rounded-lg border border-stone-100">
                       <span>Uçak: {ucakBiletiUsd}$</span>
                       <span>•</span>
                       <span>
@@ -1292,6 +1294,14 @@ export default function TurHesaplayici({
                       </span>
                       <span>•</span>
                       <span>Ekstra: {Math.round(kisiBasiEkstraGiderUsd)}$</span>
+                      {ucretsizPayi > 0 && (
+                        <>
+                          <span>•</span>
+                          <span className="text-amber-700 font-semibold">
+                            Ücretsiz: +{ucretsizPayi}$
+                          </span>
+                        </>
+                      )}
                     </div>
 
                     <input
@@ -1453,11 +1463,7 @@ export default function TurHesaplayici({
               className="touch-manipulation flex-1 sm:flex-none justify-center bg-gradient-to-r from-[var(--ns-accent,#DFB468)] to-[var(--ns-accent-dark,#C59B52)] text-[var(--ns-accent-fg,#111113)] font-bold py-3 px-6 rounded-xl text-sm transition shadow-md flex items-center gap-2 hover:opacity-90"
             >
               <Plus className="w-4 h-4 shrink-0" />
-              <span>
-                {duzenlenenId
-                  ? "Değişiklikleri Kaydet"
-                  : "Turu Yayınla ve Kaydet"}
-              </span>
+              <span>Turu Yayınla ve Kaydet</span>
             </button>
           </div>
         </form>

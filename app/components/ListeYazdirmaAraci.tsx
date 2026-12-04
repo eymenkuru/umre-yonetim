@@ -359,7 +359,7 @@ export default function ListeYazdirmaAraci({
     if (anaSekme === "excel" && seciliSablon) {
       const temizAd = seciliSablon.ad
         .replace(
-          /(?:^|[\s_-])(?:şablon(?:\s*ismi)?(?:u|ü|ı|i|nın|nin|nun|nün)?|sablon(?:\s*ismi)?(?:u|ı|nın|nin)?|template)(?:$|[\s_-])/gi,
+          /(?:^|[\s_-])(?:şablon|sablon|template)[a-zğüşıöçĞÜŞİÖÇ_-]*(?=$|[\s_-])/gi,
           " "
         )
         .replace(/\s+/g, " ")
@@ -1989,7 +1989,10 @@ export default function ListeYazdirmaAraci({
           <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-stretch sm:items-center gap-1.5 flex-1 min-w-0">
             <button
               type="button"
-              onClick={() => setSeciliSablon(null)}
+              onClick={() => {
+                setSeciliSablon(null);
+                setOzelDosyaAdi(null);
+              }}
               className={`touch-manipulation w-full sm:w-auto inline-flex items-center justify-center sm:justify-start gap-1.5 py-2.5 px-3.5 rounded-xl text-xs font-bold min-w-0 transition ${
                 kayitliSablonlar.length === 0 ? "col-span-2 sm:col-span-1" : ""
               } ${
@@ -2013,6 +2016,7 @@ export default function ListeYazdirmaAraci({
                   type="button"
                   onClick={() => {
                     setSeciliSablon(tpl);
+                    setOzelDosyaAdi(null);
                     setBelgeBasligi(tpl.ad);
                   }}
                   className={`touch-manipulation w-full sm:w-auto inline-flex items-center justify-center sm:justify-start gap-1.5 py-2.5 px-3.5 rounded-xl text-xs font-bold min-w-0 transition ${
@@ -2053,6 +2057,7 @@ export default function ListeYazdirmaAraci({
             seciliSablon={seciliSablon}
             onSablonSec={(tpl) => {
               setSeciliSablon(tpl);
+              setOzelDosyaAdi(null);
               if (tpl) setBelgeBasligi(tpl.ad);
             }}
             onTetikHazir={(fn) => {
@@ -2063,39 +2068,6 @@ export default function ListeYazdirmaAraci({
             onKapat={() => setSablonYonetimAcik(false)}
             butonGizle={true}
           />
-        </div>
-      )}
-
-      {anaSekme === "pdf" && ciktiModu === "oda-dagilimi" && (
-        <div className="bg-white p-1.5 rounded-2xl border border-stone-200 shadow-xs grid grid-cols-2 gap-1.5">
-          <button
-            type="button"
-            onClick={() => {
-              setOdaSehirPdf("mekke");
-              setBelgeBasligi("MEKKE OTEL ODA YERLEŞİM LİSTESİ");
-            }}
-            className={`touch-manipulation py-2 px-3 rounded-xl text-xs font-bold transition ${
-              odaSehirPdf === "mekke"
-                ? "bg-[#141416] text-[var(--ns-accent,#DFB468)] shadow-xs"
-                : "text-stone-600 hover:bg-stone-100"
-            }`}
-          >
-            Mekke Odalama
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              setOdaSehirPdf("medine");
-              setBelgeBasligi("MEDİNE OTEL ODA YERLEŞİM LİSTESİ");
-            }}
-            className={`touch-manipulation py-2 px-3 rounded-xl text-xs font-bold transition ${
-              odaSehirPdf === "medine"
-                ? "ns-grad-btn shadow-xs"
-                : "text-stone-600 hover:bg-stone-100"
-            }`}
-          >
-            Medine Odalama
-          </button>
         </div>
       )}
 
@@ -2171,7 +2143,7 @@ export default function ListeYazdirmaAraci({
                 >
                   <FileSpreadsheet className="w-4 h-4 shrink-0" />
                   <span className="truncate">
-                    Çıktı Al ({kafileYolculari.length})
+                    Excel Al ({kafileYolculari.length})
                   </span>
                 </button>
               ) : (
@@ -2553,17 +2525,53 @@ export default function ListeYazdirmaAraci({
         </div>
       ) : anaSekme === "pdf" && ciktiModu === "oda-dagilimi" ? (
         <div className="bg-white p-4 md:p-5 rounded-2xl border border-stone-200 shadow-xs space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-stone-100 pb-3">
-            <div className="space-y-0.5">
+          <div className="flex flex-wrap items-center justify-between gap-2.5 border-b border-stone-100 pb-3">
+            <div className="space-y-0.5 min-w-0">
               <span className="text-xs font-bold uppercase tracking-wider text-stone-500 flex items-center gap-1.5">
-                <BedDouble className="w-4 h-4 text-[var(--ns-accent-text,#B88B4A)]" />{" "}
-                {belgeBasligi || "Oda Dağılımı"} ({aktifTurBasligi})
+                <BedDouble className="w-4 h-4 text-[var(--ns-accent-text,#B88B4A)] shrink-0" />
+                <span className="truncate">
+                  {belgeBasligi || "Oda Dağılımı"} ({aktifTurBasligi})
+                </span>
               </span>
               {altNot && <p className="text-xs text-stone-500">Not: {altNot}</p>}
             </div>
-            <span className="text-xs text-stone-400">
-              {seciliTurOdalari.length} Oda • {kafileYolculari.length} Yolcu
-            </span>
+
+            <div className="flex items-center justify-between sm:justify-end gap-3 w-full sm:w-auto shrink-0">
+              <span className="text-xs text-stone-400 whitespace-nowrap">
+                {seciliTurOdalari.length} Oda • {kafileYolculari.length} Yolcu
+              </span>
+
+              <div className="inline-flex items-center bg-stone-100 p-0.5 rounded-xl border border-stone-200/80 h-8">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setOdaSehirPdf("mekke");
+                    setBelgeBasligi("MEKKE OTEL ODA YERLEŞİM LİSTESİ");
+                  }}
+                  className={`touch-manipulation h-full px-3 rounded-lg text-[11px] font-bold transition whitespace-nowrap cursor-pointer ${
+                    odaSehirPdf === "mekke"
+                      ? "bg-[#141416] text-[var(--ns-accent,#DFB468)] shadow-2xs"
+                      : "text-stone-600 hover:text-stone-900"
+                  }`}
+                >
+                  Mekke
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setOdaSehirPdf("medine");
+                    setBelgeBasligi("MEDİNE OTEL ODA YERLEŞİM LİSTESİ");
+                  }}
+                  className={`touch-manipulation h-full px-3 rounded-lg text-[11px] font-bold transition whitespace-nowrap cursor-pointer ${
+                    odaSehirPdf === "medine"
+                      ? "ns-grad-btn shadow-2xs"
+                      : "text-stone-600 hover:text-stone-900"
+                  }`}
+                >
+                  Medine
+                </button>
+              </div>
+            </div>
           </div>
 
           {seciliTurOdalari.length === 0 ? (
@@ -2665,7 +2673,7 @@ export default function ListeYazdirmaAraci({
                     <th className="p-3 w-12 text-center">#</th>
                   )}
                   {sutunlar.adSoyad && (
-                    <th className="p-3">
+                    <th className="px-3 py-1.5 whitespace-nowrap">
                       <OzelSecici
                         sadeceYazi={true}
                         koyuBaslik={true}
@@ -2735,11 +2743,11 @@ export default function ListeYazdirmaAraci({
                     if (!sutun.goster) return null;
                     const aktif = siralama.alan === sutun.id;
                     return (
-                      <th key={sutun.id} className="p-3">
+                      <th key={sutun.id} className="p-3 whitespace-nowrap">
                         <button
                           type="button"
                           onClick={() => siralamaDegistir(sutun.id)}
-                          className={`inline-flex items-center gap-1 px-2 py-1 -ml-2 rounded-lg font-bold transition select-none cursor-pointer ${
+                          className={`inline-flex items-center gap-1 px-2 py-1 -ml-2 -my-1 rounded-lg font-bold transition select-none cursor-pointer ${
                             aktif
                               ? "bg-white/15 text-white"
                               : "hover:bg-white/10 hover:text-white"

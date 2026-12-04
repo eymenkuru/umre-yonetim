@@ -1,6 +1,6 @@
 {
-  "version": "1.4.7",
+  "version": "1.4.8",
   "apkUrl": "https://github.com/eymenkuru/umre-yonetim/releases/download/latest-apk/NurusiyahTurizm.apk",
-  "exeUrl": "https://github.com/eymenkuru/umre-yonetim/releases/download/latest-apk/Nurusiyah.Panel.Setup.1.4.7.exe",
-  "notes": "Mekke ve Medine odalama ayrımı eklendi\nOda kilidi ve mobil PDF düzeni iyileştirildi"
+  "exeUrl": "https://github.com/eymenkuru/umre-yonetim/releases/download/latest-apk/Nurusiyah.Panel.Setup.1.4.8.exe",
+  "notes": "İndirim alanı yerine doğrudan \"Anlaşılan Tutar\" sistemine geçildi; liste fiyatıyla aradaki fark indirim ve kâr analizine otomatik yansıtılıyor\nTur veya oda fiyatı güncellendiğinde özel/pazarlıklı yolcu fiyatları korunuyor; fiyatı veya odası belirsiz kayıtlar maliyet-kâr hesabından hariç tutuluyor\nExcel aktarımında fiyatı olmayan yolculara otomatik fiyat atanması kaldırıldı\nMekke ve Medine için ayrı oda yerleşimi ve doğrudan oda dağılımı PDF çıktısı eklendi"
 }

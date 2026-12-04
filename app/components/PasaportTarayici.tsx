@@ -20,8 +20,6 @@ import {
   UserCheck,
   FlaskConical,
   Terminal,
-  Wifi,
-  WifiOff,
 } from "lucide-react";
 import Tesseract, { PSM } from "tesseract.js";
 import { TurPaketi, Umreci } from "./TurHesaplayici";
@@ -46,8 +44,8 @@ export interface TarananKisi {
   pasaportVerilisTarihi: string;
   pasaportGecerlilikTarihi: string;
   telefon: string;
-  yolcuTipi: "Yetişkin" | "Çocuk" | "Bebek";
-  odaTipi: "2 Kişilik" | "3 Kişilik" | "4 Kişilik";
+  yolcuTipi: "Yetişkin" | "Çocuk" | "Bebek" | "";
+  odaTipi: "2 Kişilik" | "3 Kişilik" | "4 Kişilik" | "";
   hocaMi: boolean;
   referansKisiMi: boolean;
   hocaOzelPrimUsd?: number;
@@ -55,7 +53,7 @@ export interface TarananKisi {
   disReferansModu?: boolean;
   referansOzelPrimUsd?: number;
   ucretsizMi: boolean;
-  indirimUsd: number;
+  ozelTutarUsd: string;
   ozelAcik?: boolean;
   pasaportDogrulandi: boolean;
   pasaportManuelOnay?: boolean;
@@ -72,7 +70,7 @@ export interface TarananKisi {
     uyruk: string;
     pasaportVerilisTarihi: string;
     pasaportGecerlilikTarihi: string;
-    yolcuTipi: "Yetişkin" | "Çocuk" | "Bebek";
+    yolcuTipi: "Yetişkin" | "Çocuk" | "Bebek" | "";
     pasaportDogrulandi: boolean;
     caprazDogrulandi: boolean;
     compositeDogrulandi: boolean;
@@ -106,7 +104,7 @@ interface TaramaSonucu {
   pasaportVerilisTarihi: string;
   pasaportGecerlilikTarihi: string;
   bitisDogrulandi: boolean;
-  yolcuTipi: "Yetişkin" | "Çocuk" | "Bebek";
+  yolcuTipi: "Yetişkin" | "Çocuk" | "Bebek" | "";
   pasaportDogrulandi: boolean;
   caprazDogrulandi: boolean;
   compositeDogrulandi: boolean;
@@ -772,7 +770,7 @@ function bosSonuc(): TaramaSonucu {
     pasaportVerilisTarihi: "",
     pasaportGecerlilikTarihi: "",
     bitisDogrulandi: false,
-    yolcuTipi: "Yetişkin",
+    yolcuTipi: "",
     pasaportDogrulandi: false,
     caprazDogrulandi: false,
     compositeDogrulandi: false,
@@ -886,6 +884,19 @@ export default function PasaportTarayici({
     varsayilanTurId ?? ""
   );
   const [turSecimUyarisi, setTurSecimUyarisi] = useState<boolean>(false);
+  const [turUyariMesaji, setTurUyariMesaji] = useState<string>("");
+  const turUyariTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const turUyarisiTetikle = (
+    mesaj = "Pasaport yüklemeden önce hedef turu seçmelisiniz."
+  ) => {
+    setTurSecimUyarisi(true);
+    setTurUyariMesaji(mesaj);
+    if (turUyariTimerRef.current) clearTimeout(turUyariTimerRef.current);
+    turUyariTimerRef.current = setTimeout(() => {
+      setTurSecimUyarisi(false);
+    }, 3000);
+  };
   const [kaydediliyor, setKaydediliyor] = useState<boolean>(false);
   const [taslakListe, setTaslakListe] = useState<TarananKisi[]>(() => {
     if (typeof window === "undefined") return [];
@@ -1019,12 +1030,10 @@ export default function PasaportTarayici({
     const yeniId = yeniVal === "" ? "" : Number(yeniVal);
     setSeciliTurId(yeniId);
     setTurSecimUyarisi(false);
-    // Tur değiştiğinde başka tura ait eşleşmelerin kalıp yanlış turu güncellemesini engelle
+    if (yeniVal) setTurUyariMesaji("");
     setTaslakListe((prev) =>
-      soyadinaGoreOdaAta(
-        prev.map((item) =>
-          item.eslesenUmreciId !== "" ? hamTaramayaDon(item) : item
-        )
+      prev.map((item) =>
+        item.eslesenUmreciId !== "" ? hamTaramayaDon(item) : item
       )
     );
   };
@@ -1059,64 +1068,7 @@ export default function PasaportTarayici({
     ])
   ).filter(Boolean);
 
-  const soyadinaGoreOdaAta = (liste: TarananKisi[]): TarananKisi[] => {
-    const soyadGruplari: Record<string, number[]> = {};
-
-    liste.forEach((kisi, idx) => {
-      if (kisi.eslesenUmreciId !== "") return;
-      const parcalar = kisi.adSoyad.trim().toUpperCase().split(/\s+/);
-      const soyad = parcalar.length > 1 ? parcalar[parcalar.length - 1] : parcalar[0];
-      if (!soyad || soyad.length < 2) return;
-
-      if (!soyadGruplari[soyad]) soyadGruplari[soyad] = [];
-      soyadGruplari[soyad].push(idx);
-    });
-
-    const guncelListe = [...liste];
-
-    Object.values(soyadGruplari).forEach((indeksler) => {
-      const toplam = indeksler.length;
-      const dagilim: ("2 Kişilik" | "3 Kişilik" | "4 Kişilik")[] = [];
-
-      if (toplam <= 2) {
-        for (let i = 0; i < toplam; i++) dagilim.push("2 Kişilik");
-      } else if (toplam === 3) {
-        dagilim.push("3 Kişilik", "3 Kişilik", "3 Kişilik");
-      } else if (toplam === 4) {
-        dagilim.push("4 Kişilik", "4 Kişilik", "4 Kişilik", "4 Kişilik");
-      } else if (toplam === 5) {
-        dagilim.push("3 Kişilik", "3 Kişilik", "3 Kişilik", "2 Kişilik", "2 Kişilik");
-      } else {
-        let kalan = toplam;
-        while (kalan > 0) {
-          if (kalan === 5) {
-            dagilim.push("3 Kişilik", "3 Kişilik", "3 Kişilik", "2 Kişilik", "2 Kişilik");
-            kalan = 0;
-          } else if (kalan === 3) {
-            dagilim.push("3 Kişilik", "3 Kişilik", "3 Kişilik");
-            kalan = 0;
-          } else if (kalan <= 2) {
-            for (let i = 0; i < kalan; i++) dagilim.push("2 Kişilik");
-            kalan = 0;
-          } else {
-            dagilim.push("4 Kişilik", "4 Kişilik", "4 Kişilik", "4 Kişilik");
-            kalan -= 4;
-          }
-        }
-      }
-
-      indeksler.forEach((listeIndex, i) => {
-        if (dagilim[i]) {
-          guncelListe[listeIndex] = {
-            ...guncelListe[listeIndex],
-            odaTipi: dagilim[i],
-          };
-        }
-      });
-    });
-
-    return guncelListe;
-  };
+  const soyadinaGoreOdaAta = (liste: TarananKisi[]): TarananKisi[] => liste;
 
   const pasaportCanliDogrula = (
     pasaportNo: string,
@@ -1568,7 +1520,7 @@ export default function PasaportTarayici({
           sonuc.dogumDogrulandi = dobSonuc.dogrulandi;
           sonuc.yolcuTipi = dobSonuc.iso
             ? yasaGoreYolcuTipiBelirle(dobSonuc.iso, gidisTarihi)
-            : "Yetişkin";
+            : "";
           sonuc.cinsiyet = cinsiyet;
           sonuc.pasaportGecerlilikTarihi = expSonuc.iso;
           sonuc.bitisDogrulandi = expSonuc.dogrulandi;
@@ -2010,7 +1962,7 @@ export default function PasaportTarayici({
     pasaportGecerlilikTarihi:
       kisi.pasaportGecerlilikTarihi || mevcut.pasaportGecerlilikTarihi || "",
     telefon: mevcut.telefon || kisi.telefon || "",
-    yolcuTipi: mevcut.yolcuTipi || kisi.yolcuTipi || "Yetişkin",
+    yolcuTipi: mevcut.yolcuTipi || kisi.yolcuTipi || "",
     odaTipi:
       mevcut.odaTipi === "2 Kişilik" ||
       mevcut.odaTipi === "3 Kişilik" ||
@@ -2023,7 +1975,7 @@ export default function PasaportTarayici({
     referansHoca: mevcut.referansHoca || "",
     referansOzelPrimUsd: mevcut.referansOzelPrimUsd,
     ucretsizMi: Boolean(mevcut.ucretsizMi),
-    indirimUsd: Number(mevcut.indirimUsd || 0),
+    ozelTutarUsd: mevcut.toplamTutar > 0 ? String(mevcut.toplamTutar) : "",
   });
 
   const gorselKucultDataUrl = (kaynak: HTMLImageElement | HTMLCanvasElement): string => {
@@ -2124,7 +2076,7 @@ export default function PasaportTarayici({
       bitisDogrulandi: Boolean(pasaportGecerlilikTarihi),
       yolcuTipi: dogumTarihi
         ? yasaGoreYolcuTipiBelirle(dogumTarihi, gidisTarihi)
-        : "Yetişkin",
+        : "",
       pasaportDogrulandi: pasDog.gecerli || /^[USPD]\d{8}$/.test(pasaportNo),
       caprazDogrulandi: pasDog.capraz,
       compositeDogrulandi: pasDog.gecerli && tcDog,
@@ -2211,8 +2163,7 @@ export default function PasaportTarayici({
     if (dosyalar.length === 0) return;
 
     if (!hedefTurSeciliMi || !aktifTurObj) {
-      setTurSecimUyarisi(true);
-      bildirimGoster("Pasaport yüklemeden önce hedef turu seçmelisiniz.");
+      turUyarisiTetikle();
       e.target.value = "";
       return;
     }
@@ -2254,7 +2205,7 @@ export default function PasaportTarayici({
         pasaportGecerlilikTarihi: enIyiSonuc.pasaportGecerlilikTarihi,
         telefon: "",
         yolcuTipi: enIyiSonuc.yolcuTipi,
-        odaTipi: "2 Kişilik",
+        odaTipi: "",
         hocaMi: false,
         referansKisiMi: false,
         hocaOzelPrimUsd: undefined,
@@ -2262,7 +2213,7 @@ export default function PasaportTarayici({
         disReferansModu: false,
         referansOzelPrimUsd: undefined,
         ucretsizMi: false,
-        indirimUsd: 0,
+        ozelTutarUsd: "",
         ozelAcik: false,
         pasaportDogrulandi: enIyiSonuc.pasaportDogrulandi,
         caprazDogrulandi: enIyiSonuc.caprazDogrulandi,
@@ -2647,7 +2598,7 @@ export default function PasaportTarayici({
       tcDogrulandi: ham.tcDogrulandi,
       pasaportManuelOnay: false,
       telefon: "",
-      odaTipi: "2 Kişilik",
+      odaTipi: "",
       hocaMi: false,
       referansKisiMi: false,
       hocaOzelPrimUsd: undefined,
@@ -2655,7 +2606,7 @@ export default function PasaportTarayici({
       disReferansModu: false,
       referansOzelPrimUsd: undefined,
       ucretsizMi: false,
-      indirimUsd: 0,
+      ozelTutarUsd: "",
     };
   };
 
@@ -2740,7 +2691,9 @@ export default function PasaportTarayici({
         ? hedefTur.fiyat2Li
         : t.odaTipi === "3 Kişilik"
         ? hedefTur.fiyat3Lu
-        : hedefTur.fiyat4Lu;
+        : t.odaTipi === "4 Kişilik"
+        ? hedefTur.fiyat4Lu
+        : 0;
 
     if (t.yolcuTipi === "Bebek") {
       paketFiyati = hedefTur.fiyatBebek ?? Math.round(hedefTur.fiyat4Lu * 0.45);
@@ -2748,10 +2701,15 @@ export default function PasaportTarayici({
       paketFiyati = hedefTur.fiyatCocuk ?? Math.round(hedefTur.fiyat4Lu * 0.75);
     }
 
+    const ozelTutar =
+      (t.ozelTutarUsd || "").trim() !== "" && !isNaN(Number(t.ozelTutarUsd))
+        ? Math.max(0, Number(t.ozelTutarUsd))
+        : null;
+
     if (t.ucretsizMi) {
       paketFiyati = 0;
-    } else {
-      paketFiyati = Math.max(0, paketFiyati - Number(t.indirimUsd || 0));
+    } else if (ozelTutar !== null) {
+      paketFiyati = ozelTutar;
     }
 
     const rolSahibiMi = t.hocaMi || t.referansKisiMi;
@@ -2763,12 +2721,12 @@ export default function PasaportTarayici({
       telefon: t.telefon.trim(),
       turId: hedefTur.id,
       odaTipi: t.odaTipi,
-      yolcuTipi: t.yolcuTipi,
+      yolcuTipi: t.yolcuTipi || undefined,
       hocaMi: t.hocaMi,
       referansKisiMi: t.referansKisiMi,
       hocaOzelPrimUsd: rolSahibiMi ? t.hocaOzelPrimUsd : undefined,
       ucretsizMi: t.ucretsizMi,
-      indirimUsd: t.ucretsizMi ? 0 : Number(t.indirimUsd || 0),
+      indirimUsd: 0,
       referansHoca: t.hocaMi ? "" : t.referansHoca.trim().toLocaleUpperCase("tr-TR"),
       referansOzelPrimUsd:
         t.hocaMi || !t.referansHoca.trim() ? undefined : t.referansOzelPrimUsd,
@@ -2789,8 +2747,7 @@ export default function PasaportTarayici({
   const tekKisiKaydet = (kisi: TarananKisi) => {
     if (kaydediliyor) return;
     if (!aktifTurObj) {
-      setTurSecimUyarisi(true);
-      bildirimGoster("Kaydetmeden önce hedef turu seçmelisiniz.");
+      turUyarisiTetikle("Kaydetmeden önce hedef turu seçmelisiniz.");
       return;
     }
     if (kisi.eslesenUmreciId === "" && !kisi.adSoyad.trim()) return;
@@ -2829,8 +2786,8 @@ export default function PasaportTarayici({
               pasaportNo: kisi.pasaportNo.toUpperCase().trim(),
               tcNo: kisi.tcNo.trim(),
               telefon: kisi.telefon.trim(),
-              odaTipi: kisi.odaTipi,
-              yolcuTipi: kisi.yolcuTipi,
+              odaTipi: kisi.odaTipi || undefined,
+              yolcuTipi: kisi.yolcuTipi || undefined,
               dogumTarihi: kisi.dogumTarihi || undefined,
               cinsiyet: kisi.cinsiyet || undefined,
               uyruk: kisi.uyruk.toUpperCase().trim() || "TR",
@@ -2847,7 +2804,12 @@ export default function PasaportTarayici({
                   ? undefined
                   : kisi.referansOzelPrimUsd,
               ucretsizMi: kisi.ucretsizMi,
-              indirimUsd: kisi.ucretsizMi ? 0 : Number(kisi.indirimUsd || 0),
+              toplamTutar: kisi.ucretsizMi
+                ? 0
+                : (kisi.ozelTutarUsd || "").trim() !== "" &&
+                  !isNaN(Number(kisi.ozelTutarUsd))
+                ? Math.max(0, Number(kisi.ozelTutarUsd))
+                : undefined,
             },
           ]
         );
@@ -2865,8 +2827,7 @@ export default function PasaportTarayici({
   const tumunuKafileyeKaydet = () => {
     if (kaydediliyor) return;
     if (!aktifTurObj) {
-      setTurSecimUyarisi(true);
-      bildirimGoster("Kaydetmeden önce hedef turu seçmelisiniz.");
+      turUyarisiTetikle("Kaydetmeden önce hedef turu seçmelisiniz.");
       return;
     }
     if (taslakListe.length === 0) return;
@@ -2890,8 +2851,8 @@ export default function PasaportTarayici({
             pasaportNo: t.pasaportNo.toUpperCase().trim(),
             tcNo: t.tcNo.trim(),
             telefon: t.telefon.trim(),
-            odaTipi: t.odaTipi,
-            yolcuTipi: t.yolcuTipi,
+            odaTipi: t.odaTipi || undefined,
+            yolcuTipi: t.yolcuTipi || undefined,
             dogumTarihi: t.dogumTarihi || undefined,
             cinsiyet: t.cinsiyet || undefined,
             uyruk: t.uyruk.toUpperCase().trim() || "TR",
@@ -2906,7 +2867,12 @@ export default function PasaportTarayici({
             referansOzelPrimUsd:
               t.hocaMi || !t.referansHoca.trim() ? undefined : t.referansOzelPrimUsd,
             ucretsizMi: t.ucretsizMi,
-            indirimUsd: t.ucretsizMi ? 0 : Number(t.indirimUsd || 0),
+            toplamTutar: t.ucretsizMi
+              ? 0
+              : (t.ozelTutarUsd || "").trim() !== "" &&
+                !isNaN(Number(t.ozelTutarUsd))
+              ? Math.max(0, Number(t.ozelTutarUsd))
+              : undefined,
           });
         } else if (t.adSoyad.trim().length > 0) {
           yeniEklenecekler.push(taslakOgesiniUmreciyeCevir(t, aktifTurObj, index));
@@ -3213,7 +3179,11 @@ export default function PasaportTarayici({
                           key={tip}
                           type="button"
                           onClick={() =>
-                            taslakGuncelle(buyukKisi.geciciId, "yolcuTipi", tip)
+                            taslakGuncelle(
+                              buyukKisi.geciciId,
+                              "yolcuTipi",
+                              buyukKisi.yolcuTipi === tip ? "" : tip
+                            )
                           }
                           className={`touch-manipulation h-6.5 px-1 rounded-lg text-[10px] font-bold transition ${
                             buyukKisi.yolcuTipi === tip
@@ -3243,7 +3213,11 @@ export default function PasaportTarayici({
                           key={oda.val}
                           type="button"
                           onClick={() =>
-                            taslakGuncelle(buyukKisi.geciciId, "odaTipi", oda.val)
+                            taslakGuncelle(
+                              buyukKisi.geciciId,
+                              "odaTipi",
+                              buyukKisi.odaTipi === oda.val ? "" : oda.val
+                            )
                           }
                           className={`touch-manipulation h-6.5 px-1 rounded-lg text-[10px] font-bold transition ${
                             buyukKisi.odaTipi === oda.val
@@ -3281,9 +3255,7 @@ export default function PasaportTarayici({
       <div className="bg-white p-4 sm:p-5 rounded-2xl border border-stone-200/90 shadow-xs space-y-3.5">
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
           <div className="flex items-start sm:items-center gap-3 min-w-0 flex-1">
-            <div className="w-10 h-10 rounded-2xl bg-[#141416] text-[var(--ns-accent,#DFB468)] flex items-center justify-center shrink-0 shadow-xs">
-              <ScanLine className="w-5 h-5" />
-            </div>
+            <ScanLine className="w-7 h-7 text-[var(--ns-accent-text,#9E7538)] shrink-0" strokeWidth={1.75} />
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-2">
                 <h4 className="text-xs sm:text-sm font-bold text-stone-800 leading-snug">
@@ -3295,20 +3267,14 @@ export default function PasaportTarayici({
                       ? "İnternet bağlantısı aktif — yüksek doğruluklu bulut tarama kullanılır"
                       : "İnternet yok — pasaportlar cihaz içi yerel tarayıcı ile okunur"
                   }
-                  className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold border ${
-                    cevrimiciMi
-                      ? "bg-emerald-50 text-emerald-700 border-emerald-200"
-                      : "bg-amber-50 text-amber-800 border-amber-200"
-                  }`}
+                  className="inline-flex items-center gap-1.5 text-[11px] font-medium text-stone-400"
                 >
-                  {cevrimiciMi ? (
-                    <Wifi className="w-2.5 h-2.5 shrink-0" />
-                  ) : (
-                    <WifiOff className="w-2.5 h-2.5 shrink-0" />
-                  )}
-                  <span>
-                    {cevrimiciMi ? "Bulut Tarama Hazır" : "Çevrimdışı • Yerel Mod"}
-                  </span>
+                  <span
+                    className={`w-1.5 h-1.5 rounded-full shrink-0 ${
+                      cevrimiciMi ? "bg-emerald-500" : "bg-amber-500"
+                    }`}
+                  />
+                  <span>{cevrimiciMi ? "Bulut" : "Yerel mod"}</span>
                 </span>
               </div>
               <p className="text-[11px] text-stone-500 leading-relaxed mt-0.5">
@@ -3324,6 +3290,7 @@ export default function PasaportTarayici({
           <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 shrink-0">
             {!varsayilanTurId && (
               <div
+                onMouseDown={() => setTurSecimUyarisi(false)}
                 className={`w-full sm:w-64 rounded-xl transition ${
                   turSecimUyarisi && !hedefTurSeciliMi
                     ? "ring-2 ring-red-400"
@@ -3348,14 +3315,16 @@ export default function PasaportTarayici({
             )}
 
             {hedefTurSeciliMi ? (
-              <label className="touch-manipulation cursor-pointer h-9 inline-flex items-center justify-center gap-2 ns-grad-btn font-bold px-4 rounded-xl text-xs transition shrink-0 shadow-xs">
+              <label className="touch-manipulation cursor-pointer w-full sm:w-44 h-9 inline-flex items-center justify-center gap-2 ns-grad-btn font-bold px-3 rounded-xl text-xs whitespace-nowrap transition shrink-0 shadow-xs">
                 {taraniyor ? (
                   <>
-                    <Loader2 className="w-4 h-4 animate-spin" /> {ilerleme}
+                    <Loader2 className="w-4 h-4 animate-spin shrink-0" />
+                    <span className="truncate">{ilerleme}</span>
                   </>
                 ) : (
                   <>
-                    <Upload className="w-4 h-4" /> Pasaport Seç
+                    <Upload className="w-4 h-4 shrink-0" />
+                    <span>Pasaport Seç</span>
                   </>
                 )}
                 <input
@@ -3371,23 +3340,30 @@ export default function PasaportTarayici({
             ) : (
               <button
                 type="button"
-                onClick={() => {
-                  setTurSecimUyarisi(true);
-                  bildirimGoster("Önce pasaportların kaydedileceği hedef turu seçin.");
-                }}
-                className="touch-manipulation h-9 inline-flex items-center justify-center gap-2 bg-stone-100 hover:bg-stone-200 text-stone-500 border border-stone-200 font-bold px-4 rounded-xl text-xs transition shrink-0 cursor-not-allowed"
+                onClick={() => turUyarisiTetikle()}
+                className="touch-manipulation w-full sm:w-44 h-9 inline-flex items-center justify-center gap-2 bg-stone-100 hover:bg-stone-200 text-stone-500 border border-stone-200 font-bold px-3 rounded-xl text-xs whitespace-nowrap transition shrink-0 cursor-not-allowed"
               >
-                <Upload className="w-4 h-4" /> Pasaport Seç
+                <Upload className="w-4 h-4 shrink-0" />
+                <span>Pasaport Seç</span>
               </button>
             )}
           </div>
         </div>
 
-        {turSecimUyarisi && !hedefTurSeciliMi && !varsayilanTurId && (
-          <p className="text-[11px] font-semibold text-red-600 flex items-center gap-1.5 bg-red-50 border border-red-200 px-3 py-1.5 rounded-xl">
-            <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
-            Pasaport yükleyebilmek için önce sağdaki listeden hedef turu seçmelisiniz.
-          </p>
+        {turUyariMesaji && !hedefTurSeciliMi && !varsayilanTurId && (
+          <div className="flex items-center justify-between gap-2 text-xs font-semibold text-red-700 bg-red-50 border border-red-200 px-3.5 py-2.5 rounded-xl">
+            <span>{turUyariMesaji}</span>
+            <button
+              type="button"
+              onClick={() => {
+                setTurUyariMesaji("");
+                setTurSecimUyarisi(false);
+              }}
+              className="text-red-600 hover:text-red-900 transition cursor-pointer"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          </div>
         )}
       </div>
 
@@ -3548,7 +3524,7 @@ export default function PasaportTarayici({
                 kisi.hocaMi ||
                 kisi.referansKisiMi ||
                 kisi.ucretsizMi ||
-                (kisi.indirimUsd || 0) > 0 ||
+                Boolean((kisi.ozelTutarUsd || "").trim()) ||
                 Boolean(kisi.referansHoca) ||
                 Boolean(kisi.telefon);
 
@@ -3790,16 +3766,18 @@ export default function PasaportTarayici({
                           {!kisi.ucretsizMi && (
                             <input
                               type="number"
-                              placeholder="İnd. $"
-                              value={kisi.indirimUsd || ""}
+                              min={0}
+                              placeholder="Tutar $"
+                              title="Anlaşılan Toplam Tutar ($)"
+                              value={kisi.ozelTutarUsd || ""}
                               onChange={(e) =>
                                 taslakGuncelle(
                                   kisi.geciciId,
-                                  "indirimUsd",
-                                  e.target.value === "" ? 0 : Number(e.target.value)
+                                  "ozelTutarUsd",
+                                  e.target.value
                                 )
                               }
-                              className="w-14 h-5.5 border border-stone-300 rounded-md px-1 bg-white text-[10px] font-bold text-center shrink-0"
+                              className="w-16 h-5.5 border border-stone-300 rounded-md px-1 bg-white text-[10px] font-bold text-center shrink-0"
                             />
                           )}
                         </div>
@@ -4108,7 +4086,11 @@ export default function PasaportTarayici({
                                 key={tip}
                                 type="button"
                                 onClick={() =>
-                                  taslakGuncelle(kisi.geciciId, "yolcuTipi", tip)
+                                  taslakGuncelle(
+                                    kisi.geciciId,
+                                    "yolcuTipi",
+                                    kisi.yolcuTipi === tip ? "" : tip
+                                  )
                                 }
                                 className={`touch-manipulation h-6.5 px-1 rounded-lg text-[10px] font-bold transition ${
                                   secili
@@ -4141,7 +4123,11 @@ export default function PasaportTarayici({
                                 key={oda.val}
                                 type="button"
                                 onClick={() =>
-                                  taslakGuncelle(kisi.geciciId, "odaTipi", oda.val)
+                                  taslakGuncelle(
+                                    kisi.geciciId,
+                                    "odaTipi",
+                                    kisi.odaTipi === oda.val ? "" : oda.val
+                                  )
                                 }
                                 className={`touch-manipulation h-6.5 px-1 rounded-lg text-[10px] font-bold transition ${
                                   secili

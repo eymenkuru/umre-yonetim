@@ -271,7 +271,8 @@ export default function GuncellemeModali({
             </div>
           </div>
 
-          {notSatirlari.length > 0 && durum === "hazir" && (
+          {notSatirlari.length > 0 &&
+            (durum === "hazir" || durum === "indiriliyor" || durum === "indi") && (
             <div className="p-3.5 rounded-2xl bg-stone-50 border border-stone-200/80 space-y-1.5">
               <p className="text-[11px] font-bold uppercase tracking-wider text-stone-400">
                 Bu Sürümdeki Yenilikler

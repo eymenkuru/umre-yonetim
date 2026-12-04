@@ -805,9 +805,16 @@ select:focus {
 }
 
 .ns-odeme-kutu > div:first-child {
-  flex: 0 0 auto !important;
-  width: max-content;
-  min-width: 0;
+  flex: 0 0 5.6rem !important;
+  width: 5.6rem;
+  min-width: 5.6rem;
+  max-width: 5.6rem;
+}
+
+.ns-odeme-kutu > div:first-child > div:first-child {
+  text-align: center;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .ns-font-buyuk td.p-3\.5,
@@ -859,4 +866,38 @@ select:focus {
 
 .ns-font-rahat .ns-duzenle-modal .h-9 {
   height: 1.9rem;
+}
+@keyframes ns-splash-glide {
+  0% {
+    transform: translate3d(0, 6px, 0) scale(0.965);
+  }
+  100% {
+    transform: translate3d(0, -4px, 0) scale(1.02);
+  }
+}
+
+@keyframes ns-splash-fade-out {
+  0% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+.ns-splash-logo {
+  transform: translate3d(0, 6px, 0) scale(0.965);
+  opacity: 1;
+  backface-visibility: hidden;
+  will-change: transform, opacity;
+}
+
+.ns-splash-logo-run {
+  animation:
+    ns-splash-glide 780ms cubic-bezier(0.25, 0.8, 0.25, 1) 120ms both,
+    ns-splash-fade-out 360ms cubic-bezier(0.4, 0, 0.2, 1) 500ms both;
+}
+
+.ns-splash-backdrop-run {
+  animation: ns-splash-fade-out 380ms cubic-bezier(0.4, 0, 0.2, 1) 540ms both;
 }
