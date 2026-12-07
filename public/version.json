@@ -1,6 +1,6 @@
 {
-  "version": "1.4.8",
+  "version": "1.4.9",
   "apkUrl": "https://github.com/eymenkuru/umre-yonetim/releases/download/latest-apk/NurusiyahTurizm.apk",
-  "exeUrl": "https://github.com/eymenkuru/umre-yonetim/releases/download/latest-apk/Nurusiyah.Panel.Setup.1.4.8.exe",
-  "notes": "İndirim alanı yerine doğrudan \"Anlaşılan Tutar\" sistemine geçildi; liste fiyatıyla aradaki fark indirim ve kâr analizine otomatik yansıtılıyor\nTur veya oda fiyatı güncellendiğinde özel/pazarlıklı yolcu fiyatları korunuyor; fiyatı veya odası belirsiz kayıtlar maliyet-kâr hesabından hariç tutuluyor\nExcel aktarımında fiyatı olmayan yolculara otomatik fiyat atanması kaldırıldı\nMekke ve Medine için ayrı oda yerleşimi ve doğrudan oda dağılımı PDF çıktısı eklendi"
+  "exeUrl": "https://github.com/eymenkuru/umre-yonetim/releases/download/latest-apk/Nurusiyah.Panel.Setup.1.4.9.exe",
+  "notes": "Akıllı Kasa Gider Sistemi: Tur seçildiğinde otel (gece × oda), uçak, ekstra giderler ve hoca/referans primleri otomatik hesaplanıp tek tıkla dolduruluyor; ödenen/kalan takibi, oda-kişi adedi ayarı ve 0 tutarla önceden ödenmiş kapatma desteği eklendi\nKişi Bazlı Maliyet Muafiyeti: Yolcular için Uçak, Otel, Vize, Çanta ve Yemek muafiyetleri (Çocuk ve Bebek için hazır muafiyetlerle) eklendi; muaf alanlar listede \"Muaf\" olarak görünür ve maliyet hesabından otomatik düşülür\nHer Tura Özel Checklist: Tur kartlarına ve tur detayına yeni madde ve not eklenebilen, ilerleme çubuklu kontrol listesi eklendi\nKasa & Tur Finans Geliştirmeleri: Kalem bazlı açılır planlanan/girilen gider kıyaslaması, kasa hareketlerini düzenleme, tahsilat/fiyat değişikliklerinin kasadaki mevcut kaydı yerinde güncellemesi, hesap tutarsızlığı uyarı sistemi ve Gelir/Gider filtresi eklendi\nYan panel altından hızlı mod geçişi, yolcu düzenleme penceresinden yeni referans/temsilci ekleme, Excel aktarım onay bildirimi ve kasa/prim senkronizasyon hataları giderildi"
 }

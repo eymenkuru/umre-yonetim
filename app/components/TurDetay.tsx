@@ -30,6 +30,7 @@ import {
   Receipt,
   Tag,
   Briefcase,
+  ClipboardCheck,
 } from "lucide-react";
 import { TurPaketi, Umreci, TaksitKalemi } from "./TurHesaplayici";
 import TurSecici from "./TurSecici";
@@ -38,6 +39,7 @@ import SilOnayBalonu from "./SilOnayBalonu";
 import OzelTarihSecici from "./OzelTarihSecici";
 import HizliOdaSecici from "./HizliOdaSecici";
 import TurDuzenleModali from "./TurDuzenleModali";
+import TurChecklistModali, { turChecklistOzet } from "./TurChecklistModali";
 
 interface Props {
   tur: TurPaketi;
@@ -78,6 +80,22 @@ export interface OdaKarti {
   tip: "2 Kişilik" | "3 Kişilik" | "4 Kişilik";
   uyeler: Umreci[];
 }
+
+const MUAFIYET_SECENEKLERI = [
+  { id: "ucak", etiket: "Uçak" },
+  { id: "otel", etiket: "Otel" },
+  { id: "vize", etiket: "Vize" },
+  { id: "canta", etiket: "Çanta" },
+  { id: "yemek", etiket: "Yemek" },
+] as const;
+
+const yasTipiVarsayilanMuafiyet = (
+  tip?: "Yetişkin" | "Çocuk" | "Bebek" | ""
+): string[] => {
+  if (tip === "Bebek") return ["otel", "canta", "yemek"];
+  if (tip === "Çocuk") return ["otel", "canta"];
+  return [];
+};
 
 export default function TurDetay({
   tur,
@@ -128,6 +146,7 @@ export default function TurDetay({
   >("Tümü");
   const [silmeOnayiAcik, setSilmeOnayiAcik] = useState<boolean>(false);
   const [turDuzenleAcik, setTurDuzenleAcik] = useState<boolean>(false);
+  const [checklistAcik, setChecklistAcik] = useState<boolean>(false);
 
   const ggAaYyyyFormatla = (tarihStr?: string): string => {
     if (!tarihStr) return "";
@@ -313,6 +332,7 @@ export default function TurDetay({
 
   const [duzenlenenId, setDuzenlenenId] = useState<number | null>(null);
   const [editForm, setEditForm] = useState<Umreci | null>(null);
+  const [editDisReferansModu, setEditDisReferansModu] = useState<boolean>(false);
 
   useEffect(() => {
     if (duzenlenenId === null) return;
@@ -387,11 +407,17 @@ export default function TurDetay({
       ? yeniStandart
       : mevcutTutar;
 
+    const tipDegisti = yeniTip !== editForm.yolcuTipi;
+    const yeniMuaf = tipDegisti
+      ? yasTipiVarsayilanMuafiyet(yeniTip)
+      : editForm.muafGiderler || [];
+
     setEditForm({
       ...editForm,
       turId: yeniTurId,
       odaTipi: yeniOda,
       yolcuTipi: yeniTip,
+      muafGiderler: yeniMuaf.length > 0 ? yeniMuaf : undefined,
       toplamTutar: yeniToplam,
     });
   };
@@ -436,17 +462,35 @@ export default function TurDetay({
       : Math.max(0, Number(editForm.toplamTutar || 0));
 
     const editRolSahibi = Boolean(editForm.hocaMi || editForm.referansKisiMi);
+    const temizRef = editForm.hocaMi
+      ? ""
+      : (editForm.referansHoca || "").trim().toLocaleUpperCase("tr-TR");
+
+    if (temizRef && editDisReferansModu && typeof window !== "undefined") {
+      try {
+        const mevcut = JSON.parse(
+          localStorage.getItem("nurusiyah_sabit_temsilciler_v1") || "[]"
+        );
+        const guncel = Array.from(
+          new Set([
+            ...(Array.isArray(mevcut) ? mevcut : []),
+            temizRef,
+          ])
+        );
+        localStorage.setItem(
+          "nurusiyah_sabit_temsilciler_v1",
+          JSON.stringify(guncel)
+        );
+      } catch {}
+    }
+
     onUmreciGuncelle({
       ...editForm,
       adSoyad: editForm.adSoyad.toLocaleUpperCase("tr-TR"),
       hocaOzelPrimUsd: editRolSahibi ? editForm.hocaOzelPrimUsd : undefined,
-      referansHoca: editForm.hocaMi
-        ? ""
-        : (editForm.referansHoca || "").trim().toLocaleUpperCase("tr-TR"),
+      referansHoca: temizRef,
       referansOzelPrimUsd:
-        editForm.hocaMi || !(editForm.referansHoca || "").trim()
-          ? undefined
-          : editForm.referansOzelPrimUsd,
+        editForm.hocaMi || !temizRef ? undefined : editForm.referansOzelPrimUsd,
       pasaportNo: editForm.pasaportNo.toUpperCase(),
       pasaportTeslim: editForm.pasaportNo.trim().length > 0 || editForm.pasaportTeslim,
       indirimUsd: 0,
@@ -458,6 +502,7 @@ export default function TurDetay({
           ? 0
           : Math.max(0, Number(editForm.odenenTutar)),
     });
+    setEditDisReferansModu(false);
     setDuzenlenenId(null);
     setEditForm(null);
   };
@@ -468,10 +513,52 @@ export default function TurDetay({
   const [yeniTaksitSayisi, setYeniTaksitSayisi] = useState<number>(3);
 
   const [varsayilanPrimUsd, setVarsayilanPrimUsd] = useState<number>(
-    Number(tur.hocaPrimUsd) || 50
+    tur.hocaPrimUsd !== undefined ? Number(tur.hocaPrimUsd) : 50
   );
+
+  useEffect(() => {
+    setVarsayilanPrimUsd(
+      tur.hocaPrimUsd !== undefined ? Number(tur.hocaPrimUsd) : 50
+    );
+  }, [tur.id, tur.hocaPrimUsd]);
   const [odenenPrimler, setOdenenPrimler] = useState<Record<string, boolean>>({});
   const [primKasaMesaji, setPrimKasaMesaji] = useState<string>("");
+
+  useEffect(() => {
+    const kasaKontrolEt = () => {
+      if (typeof window === "undefined") return;
+      try {
+        const mevcut = JSON.parse(
+          localStorage.getItem("nurusiyah_kasa_v2") || "[]"
+        );
+        if (!Array.isArray(mevcut)) return;
+        const hedefTurNorm = (tur.ad || "").trim().toLocaleLowerCase("tr-TR");
+        const odenenMap: Record<string, boolean> = {};
+        mevcut.forEach(
+          (item: { tip?: string; tur?: string; aciklama?: string }) => {
+            if (
+              item?.tip === "Gider" &&
+              (item.tur || "").trim().toLocaleLowerCase("tr-TR") ===
+                hedefTurNorm &&
+              (item.aciklama || "").includes("Referans Primi")
+            ) {
+              const ad = (item.aciklama || "")
+                .split("Referans Primi")[0]
+                .trim()
+                .toLocaleUpperCase("tr-TR");
+              if (ad) odenenMap[ad] = true;
+            }
+          }
+        );
+        setOdenenPrimler(odenenMap);
+      } catch {}
+    };
+
+    kasaKontrolEt();
+    window.addEventListener("nurusiyah:kasa-guncellendi", kasaKontrolEt);
+    return () =>
+      window.removeEventListener("nurusiyah:kasa-guncellendi", kasaKontrolEt);
+  }, [tur.ad]);
 
   const [siralama, setSiralama] = useState<{
     alan:
@@ -1056,18 +1143,48 @@ export default function TurDetay({
     kisiSayisi: number
   ) => {
     if (tutarUsd <= 0) return;
-    const mevcutKasa = JSON.parse(localStorage.getItem("nurusiyah_kasa_v2") || "[]");
+    const temizHoca = hocaAdi.trim().toLocaleUpperCase("tr-TR");
+    let mevcutKasa: unknown[] = [];
+    try {
+      const parsed = JSON.parse(
+        localStorage.getItem("nurusiyah_kasa_v2") || "[]"
+      );
+      if (Array.isArray(parsed)) mevcutKasa = parsed;
+    } catch {
+      mevcutKasa = [];
+    }
+
+    const hedefTurNorm = (tur.ad || "").trim().toLocaleLowerCase("tr-TR");
+    const zatenVar = mevcutKasa.some((k) => {
+      const item = k as { tip?: string; tur?: string; aciklama?: string };
+      return (
+        item?.tip === "Gider" &&
+        (item.tur || "").trim().toLocaleLowerCase("tr-TR") === hedefTurNorm &&
+        (item.aciklama || "")
+          .toLocaleUpperCase("tr-TR")
+          .startsWith(`${temizHoca} REFERANS PRİMİ`)
+      );
+    });
+
+    if (zatenVar) {
+      setOdenenPrimler((prev) => ({ ...prev, [temizHoca]: true }));
+      setPrimKasaMesaji(`${temizHoca} primi zaten kasaya işlenmiş.`);
+      setTimeout(() => setPrimKasaMesaji(""), 3500);
+      return;
+    }
+
     const yeniGider = {
       // eslint-disable-next-line react-hooks/purity -- This ID is generated only after a user action.
       id: Date.now(),
       tarih: new Date().toLocaleDateString("tr-TR"),
       tip: "Gider",
-      kategori: "Transfer & Rehberlik",
-      aciklama: `${hocaAdi} Referans Primi (${kisiSayisi} Yolcu)`,
+      kategori: "Hoca & Referans Primleri",
+      aciklama: temizHoca + " Referans Primi (" + kisiSayisi + " Yolcu)",
       tur: tur.ad,
       tutar: tutarUsd,
       doviz: "USD",
       yontem: "Nakit",
+      kalemId: "hoca-prim",
       arsivlendi: false,
     };
     const guncelKasa = [yeniGider, ...mevcutKasa];
@@ -1075,9 +1192,9 @@ export default function TurDetay({
     window.dispatchEvent(
       new CustomEvent("nurusiyah:kasa-guncellendi", { detail: guncelKasa })
     );
-    setOdenenPrimler((prev) => ({ ...prev, [hocaAdi]: true }));
+    setOdenenPrimler((prev) => ({ ...prev, [temizHoca]: true }));
     setPrimKasaMesaji(
-      `${hocaAdi} için ${tutarUsd} $ prim ödemesi Kasa Gideri olarak işlendi.`
+      `${temizHoca} için ${tutarUsd.toLocaleString("tr-TR")} $ prim ödemesi Kasa Gideri olarak işlendi ✓`
     );
     setTimeout(() => setPrimKasaMesaji(""), 4000);
   };
@@ -1095,14 +1212,31 @@ return (
         />
       )}
 
+      {checklistAcik && (
+        <TurChecklistModali
+          tur={tur}
+          onTurGuncelle={onTurGuncelle}
+          onKapat={() => setChecklistAcik(false)}
+        />
+      )}
+
       {duzenlenenId !== null &&
         editForm &&
         typeof document !== "undefined" &&
         createPortal(
           <div
-            onClick={() => {
-              setDuzenlenenId(null);
-              setEditForm(null);
+            onPointerDown={(e) => {
+              e.currentTarget.dataset.backdropDown =
+                e.target === e.currentTarget ? "1" : "0";
+            }}
+            onClick={(e) => {
+              const disardanBasildi = e.currentTarget.dataset.backdropDown === "1";
+              e.currentTarget.dataset.backdropDown = "0";
+              if (e.target === e.currentTarget && (disardanBasildi || e.detail === 0)) {
+                setEditDisReferansModu(false);
+                setDuzenlenenId(null);
+                setEditForm(null);
+              }
             }}
             className="fixed inset-0 z-[999] bg-black/55 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4"
           >
@@ -1419,37 +1553,95 @@ return (
                     </div>
                   </div>
 
-                  {!editForm.hocaMi && (
-                    <div>
-                      <label className="block text-[11px] font-semibold text-stone-500 mb-1">
-                        {editForm.referansKisiMi
-                          ? "Prim Alıcısı / Bağlı Temsilci (Örn: Enver Süğlün)"
-                          : "Referans Kişi / Temsilci"}
-                      </label>
-                      <OzelSecici
-                        compact={true}
-                        secenekler={[
-                          {
-                            value: "",
-                            label: editForm.referansKisiMi
-                              ? "Primi Kendisi Alır"
-                              : "Referans Yok",
-                          },
-                          ...editReferansAdaylari
-                            .filter(
-                              (h) =>
-                                h.toLocaleLowerCase("tr-TR") !==
-                                editForm.adSoyad.trim().toLocaleLowerCase("tr-TR")
-                            )
-                            .map((h) => ({ value: h, label: h })),
-                        ]}
-                        seciliDeger={editForm.referansHoca || ""}
-                        onDegistir={(val) =>
-                          setEditForm({ ...editForm, referansHoca: val })
-                        }
-                      />
-                    </div>
-                  )}
+                  {!editForm.hocaMi && (() => {
+                    const mevcutAdaylar = Array.from(
+                      new Set([
+                        ...editReferansAdaylari,
+                        ...(!editDisReferansModu && (editForm.referansHoca || "").trim()
+                          ? [(editForm.referansHoca || "").trim()]
+                          : []),
+                      ])
+                    ).filter(
+                      (h) =>
+                        h.toLocaleLowerCase("tr-TR") !==
+                        editForm.adSoyad.trim().toLocaleLowerCase("tr-TR")
+                    );
+
+                    return (
+                      <div>
+                        <label className="block text-[11px] font-semibold text-stone-500 mb-1">
+                          {editForm.referansKisiMi
+                            ? "Prim Alıcısı / Bağlı Temsilci (Örn: Enver Süğlün)"
+                            : "Referans Kişi / Temsilci"}
+                        </label>
+                        <OzelSecici
+                          compact={true}
+                          secenekler={[
+                            {
+                              value: "",
+                              label: editForm.referansKisiMi
+                                ? "Primi Kendisi Alır"
+                                : "Referans Yok",
+                            },
+                            ...mevcutAdaylar.map((h) => ({ value: h, label: h })),
+                            {
+                              value: "__DIS_REFERANS__",
+                              label: "+ Yeni Referans / Temsilci Ekle",
+                            },
+                          ]}
+                          seciliDeger={
+                            editDisReferansModu
+                              ? "__DIS_REFERANS__"
+                              : editForm.referansHoca || ""
+                          }
+                          onDegistir={(val) => {
+                            if (val === "__DIS_REFERANS__") {
+                              setEditDisReferansModu(true);
+                              setEditForm({ ...editForm, referansHoca: "" });
+                            } else {
+                              setEditDisReferansModu(false);
+                              setEditForm({ ...editForm, referansHoca: val });
+                            }
+                          }}
+                        />
+
+                        {editDisReferansModu && (
+                          <div className="flex gap-2 mt-2">
+                            <input
+                              type="text"
+                              autoFocus
+                              placeholder="Referans / Temsilci Adı..."
+                              value={editForm.referansHoca || ""}
+                              onChange={(e) =>
+                                setEditForm({
+                                  ...editForm,
+                                  referansHoca: e.target.value,
+                                })
+                              }
+                              className="flex-1 min-w-0 h-9 border border-stone-300 rounded-xl px-3 bg-white text-xs font-semibold uppercase focus:outline-none focus:border-[var(--ns-accent,#DFB468)] transition"
+                            />
+                            <input
+                              type="number"
+                              min={0}
+                              placeholder="Prim ($)"
+                              title="Bu yolcu için referans kişiye verilecek prim ($)"
+                              value={editForm.referansOzelPrimUsd ?? ""}
+                              onChange={(e) =>
+                                setEditForm({
+                                  ...editForm,
+                                  referansOzelPrimUsd:
+                                    e.target.value === ""
+                                      ? undefined
+                                      : Math.max(0, Number(e.target.value)),
+                                })
+                              }
+                              className="w-24 h-9 border border-stone-300 rounded-xl px-2.5 bg-white text-xs font-bold text-center focus:outline-none focus:border-[var(--ns-accent,#DFB468)] transition"
+                            />
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })()}
 
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1">
                     <button
@@ -1514,6 +1706,42 @@ return (
                       );
                     })()}
                   </div>
+
+                  {/* MALİYET MUAFİYETLERİ */}
+                  <div className="pt-1.5 space-y-1.5">
+                    <label className="block text-[11px] font-semibold text-stone-500">
+                      Maliyet Muafiyetleri (Ödenmeyecek Giderler)
+                    </label>
+                    <div className="grid grid-cols-5 gap-1">
+                      {MUAFIYET_SECENEKLERI.map((m) => {
+                        const secili = (editForm.muafGiderler || []).includes(m.id);
+                        return (
+                          <button
+                            key={m.id}
+                            type="button"
+                            onClick={() => {
+                              const mevcut = editForm.muafGiderler || [];
+                              const guncel = secili
+                                ? mevcut.filter((x) => x !== m.id)
+                                : [...mevcut, m.id];
+                              setEditForm({
+                                ...editForm,
+                                muafGiderler: guncel.length > 0 ? guncel : undefined,
+                              });
+                            }}
+                            className={
+                              "touch-manipulation h-8 rounded-xl text-[11px] font-bold border transition " +
+                              (secili
+                                ? "bg-[#141416] text-[var(--ns-accent,#DFB468)] border-[#141416]"
+                                : "bg-white text-stone-600 border-stone-200 hover:bg-stone-50")
+                            }
+                          >
+                            {m.etiket}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
                 </div>
               </div>
 
@@ -1560,6 +1788,21 @@ return (
                   <span>Turu Düzenle</span>
                 </button>
               )}
+              {(() => {
+                const ozet = turChecklistOzet(tur);
+                return (
+                  <button
+                    type="button"
+                    onClick={() => setChecklistAcik(true)}
+                    className="touch-manipulation inline-flex items-center gap-1 px-2.5 py-0.5 rounded-md bg-white/[0.06] hover:bg-white/[0.14] text-stone-300 hover:text-[var(--ns-accent,#DFB468)] border border-white/10 hover:border-[var(--ns-accent,#DFB468)]/50 text-[11px] font-semibold transition"
+                  >
+                    <ClipboardCheck className="w-3 h-3" />
+                    <span>
+                      Checklist ({ozet.tamamlanan}/{ozet.toplam})
+                    </span>
+                  </button>
+                );
+              })()}
               {onTurSil && (
                 <button
                   type="button"
@@ -1838,6 +2081,21 @@ return (
                                 {kisaCinsiyet(u.cinsiyet)}
                               </span>
                             )}
+                            {(u.muafGiderler || [])
+                              .filter((m) => m !== "vize" && m !== "canta")
+                              .map((m) => {
+                                const etiket =
+                                  MUAFIYET_SECENEKLERI.find((s) => s.id === m)
+                                    ?.etiket || m;
+                                return (
+                                  <span
+                                    key={m}
+                                    className="px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 border border-slate-200/80 text-[10px] font-semibold"
+                                  >
+                                    {etiket} Muaf
+                                  </span>
+                                );
+                              })}
                           </div>
                           <div className="text-[11px] text-stone-500 flex flex-wrap items-center gap-x-2.5 gap-y-0.5 mt-1">
                             {u.telefon && (
@@ -1902,34 +2160,54 @@ return (
                           </button>
                         </td>
                         <td className="px-2.5 py-3.5 whitespace-nowrap">
-                          <button
-                            type="button"
-                            onClick={() => onVizeDegistir(u.id)}
-                            className={`touch-manipulation w-[118px] inline-flex items-center justify-center gap-1.5 px-2 py-1 rounded-lg text-xs font-semibold border ${
-                              u.vizeDurumu === "Onaylandı"
-                                ? "bg-emerald-50 text-emerald-700 border-emerald-200"
-                                : u.vizeDurumu === "Bekliyor"
-                                ? "bg-amber-50 text-amber-800 border-amber-200"
-                                : "bg-stone-100 text-stone-600 border-stone-200"
-                            }`}
-                          >
-                            <Clock className="w-3.5 h-3.5 shrink-0" />
-                            <span className="truncate">{u.vizeDurumu}</span>
-                          </button>
+                          {(u.muafGiderler || []).includes("vize") ? (
+                            <span
+                              title="Vizeden muaf"
+                              className="w-[118px] inline-flex items-center justify-center gap-1 px-2 py-1 rounded-lg text-xs font-semibold border bg-slate-100 text-slate-600 border-slate-200"
+                            >
+                              Muaf
+                            </span>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => onVizeDegistir(u.id)}
+                              className={
+                                "touch-manipulation w-[118px] inline-flex items-center justify-center gap-1.5 px-2 py-1 rounded-lg text-xs font-semibold border " +
+                                (u.vizeDurumu === "Onaylandı"
+                                  ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+                                  : u.vizeDurumu === "Bekliyor"
+                                  ? "bg-amber-50 text-amber-800 border-amber-200"
+                                  : "bg-stone-100 text-stone-600 border-stone-200")
+                              }
+                            >
+                              <Clock className="w-3.5 h-3.5 shrink-0" />
+                              <span className="truncate">{u.vizeDurumu}</span>
+                            </button>
+                          )}
                         </td>
                         <td className="px-2.5 py-3.5 whitespace-nowrap">
-                          <button
-                            type="button"
-                            onClick={() => onCantaToggle?.(u.id)}
-                            className={`touch-manipulation w-[84px] inline-flex items-center justify-center gap-1 px-2 py-1 rounded-lg text-xs font-semibold border transition ${
-                              u.cantaTeslim
-                                ? "bg-emerald-50 text-emerald-700 border-emerald-200"
-                                : "bg-stone-100 text-stone-500 border-stone-200 hover:bg-stone-200/70"
-                            }`}
-                          >
-                            <Briefcase className="w-3.5 h-3.5 shrink-0" />
-                            <span>{u.cantaTeslim ? "Aldı" : "Almadı"}</span>
-                          </button>
+                          {(u.muafGiderler || []).includes("canta") ? (
+                            <span
+                              title="Çantadan muaf"
+                              className="w-[84px] inline-flex items-center justify-center gap-1 px-2 py-1 rounded-lg text-xs font-semibold border bg-slate-100 text-slate-600 border-slate-200"
+                            >
+                              Muaf
+                            </span>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => onCantaToggle?.(u.id)}
+                              className={
+                                "touch-manipulation w-[84px] inline-flex items-center justify-center gap-1 px-2 py-1 rounded-lg text-xs font-semibold border transition " +
+                                (u.cantaTeslim
+                                  ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+                                  : "bg-stone-100 text-stone-500 border-stone-200 hover:bg-stone-200/70")
+                              }
+                            >
+                              <Briefcase className="w-3.5 h-3.5 shrink-0" />
+                              <span>{u.cantaTeslim ? "Aldı" : "Almadı"}</span>
+                            </button>
+                          )}
                         </td>
                         <td className="px-2.5 py-3.5">
                           {u.ucretsizMi ? (
@@ -2134,6 +2412,7 @@ return (
                               <button
                                 type="button"
                                 onClick={() => {
+                                  setEditDisReferansModu(false);
                                   setDuzenlenenId(u.id);
                                   setEditForm({ ...u });
                                 }}
@@ -2303,6 +2582,7 @@ return (
                           <button
                             type="button"
                             onClick={() => {
+                              setEditDisReferansModu(false);
                               setDuzenlenenId(u.id);
                               setEditForm({ ...u });
                             }}
@@ -2342,35 +2622,49 @@ return (
                         )}
                       </button>
 
-                      <button
-                        type="button"
-                        onClick={() => onVizeDegistir(u.id)}
-                        className={`touch-manipulation flex items-center justify-center gap-1 py-2 px-1.5 rounded-xl text-[10px] font-bold border transition truncate ${
-                          u.vizeDurumu === "Onaylandı"
-                            ? "bg-emerald-50 text-emerald-700 border-emerald-200"
-                            : u.vizeDurumu === "Bekliyor"
-                            ? "bg-amber-50 text-amber-800 border-amber-200"
-                            : "bg-stone-100 text-stone-600 border-stone-200"
-                        }`}
-                      >
-                        <Clock className="w-3 h-3 shrink-0" />
-                        <span className="truncate">{u.vizeDurumu}</span>
-                      </button>
-
-                      <button
-                        type="button"
-                        onClick={() => onCantaToggle?.(u.id)}
-                        className={`touch-manipulation flex items-center justify-center gap-1 py-2 px-1.5 rounded-xl text-[10px] font-bold border transition truncate ${
-                          u.cantaTeslim
-                            ? "bg-emerald-50 text-emerald-800 border-emerald-200"
-                            : "bg-stone-50 text-stone-500 border-stone-200"
-                        }`}
-                      >
-                        <Briefcase className="w-3 h-3 shrink-0" />
-                        <span className="truncate">
-                          {u.cantaTeslim ? "Çanta ✓" : "Çanta Yok"}
+                      {(u.muafGiderler || []).includes("vize") ? (
+                        <span className="flex items-center justify-center py-2 px-1.5 rounded-xl text-[10px] font-bold border bg-slate-100 text-slate-600 border-slate-200 truncate">
+                          Vize Muaf
                         </span>
-                      </button>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => onVizeDegistir(u.id)}
+                          className={
+                            "touch-manipulation flex items-center justify-center gap-1 py-2 px-1.5 rounded-xl text-[10px] font-bold border transition truncate " +
+                            (u.vizeDurumu === "Onaylandı"
+                              ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+                              : u.vizeDurumu === "Bekliyor"
+                              ? "bg-amber-50 text-amber-800 border-amber-200"
+                              : "bg-stone-100 text-stone-600 border-stone-200")
+                          }
+                        >
+                          <Clock className="w-3 h-3 shrink-0" />
+                          <span className="truncate">{u.vizeDurumu}</span>
+                        </button>
+                      )}
+
+                      {(u.muafGiderler || []).includes("canta") ? (
+                        <span className="flex items-center justify-center py-2 px-1.5 rounded-xl text-[10px] font-bold border bg-slate-100 text-slate-600 border-slate-200 truncate">
+                          Çanta Muaf
+                        </span>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => onCantaToggle?.(u.id)}
+                          className={
+                            "touch-manipulation flex items-center justify-center gap-1 py-2 px-1.5 rounded-xl text-[10px] font-bold border transition truncate " +
+                            (u.cantaTeslim
+                              ? "bg-emerald-50 text-emerald-800 border-emerald-200"
+                              : "bg-stone-50 text-stone-500 border-stone-200")
+                          }
+                        >
+                          <Briefcase className="w-3 h-3 shrink-0" />
+                          <span className="truncate">
+                            {u.cantaTeslim ? "Çanta ✓" : "Çanta Yok"}
+                          </span>
+                        </button>
+                      )}
                     </div>
 
                     {(u.dogumTarihi ||
@@ -2991,7 +3285,21 @@ return (
             typeof document !== "undefined" &&
             createPortal(
               <div
-                onClick={() => setOdaDuzenleModal(null)}
+                onPointerDown={(e) => {
+                  e.currentTarget.dataset.backdropDown =
+                    e.target === e.currentTarget ? "1" : "0";
+                }}
+                onClick={(e) => {
+                  const disardanBasildi =
+                    e.currentTarget.dataset.backdropDown === "1";
+                  e.currentTarget.dataset.backdropDown = "0";
+                  if (
+                    e.target === e.currentTarget &&
+                    (disardanBasildi || e.detail === 0)
+                  ) {
+                    setOdaDuzenleModal(null);
+                  }
+                }}
                 className="fixed inset-0 z-[999] bg-black/55 backdrop-blur-xs flex items-center justify-center p-4"
               >
                 <div
@@ -3119,7 +3427,14 @@ return (
                   type="number"
                   min={0}
                   value={varsayilanPrimUsd}
-                  onChange={(e) => setVarsayilanPrimUsd(Number(e.target.value))}
+                  onChange={(e) => {
+                    const yeniPrim =
+                      e.target.value === ""
+                        ? 0
+                        : Math.max(0, Number(e.target.value));
+                    setVarsayilanPrimUsd(yeniPrim);
+                    onTurGuncelle?.({ ...tur, hocaPrimUsd: yeniPrim });
+                  }}
                   className="w-24 mt-1 border border-stone-300 rounded-lg px-2.5 py-1 text-sm font-bold bg-white"
                 />
               </div>
@@ -3255,18 +3570,54 @@ return (
           0
         );
 
+        const ekstraNorm = (s: string) =>
+          (s || "")
+            .replace(/[İIı]/g, "i")
+            .replace(/[Ğğ]/g, "g")
+            .replace(/[Üü]/g, "u")
+            .replace(/[Şş]/g, "s")
+            .replace(/[Öö]/g, "o")
+            .replace(/[Çç]/g, "c")
+            .toLowerCase();
+
         const kisiBazMaliyet = (u: Umreci) => {
           if (!u.ucretsizMi && (!u.odaTipi || Number(u.toplamTutar || 0) <= 0)) {
             return 0;
           }
+          const muaf = new Set(
+            u.muafGiderler && u.muafGiderler.length > 0
+              ? u.muafGiderler
+              : yasTipiVarsayilanMuafiyet(u.yolcuTipi)
+          );
+          const bolen =
+            u.odaTipi === "2 Kişilik" ? 2 : u.odaTipi === "4 Kişilik" ? 4 : 3;
+
           if (u.yolcuTipi === "Bebek") {
-            return tur.maliyetBebek ?? 220;
+            const bebekUcak = Math.max(0, (tur.maliyetBebek ?? 220) - 120);
+            const ucakPay = muaf.has("ucak") ? 0 : bebekUcak;
+            const vizePay = muaf.has("vize") ? 0 : 120;
+            const otelPay = muaf.has("otel") ? 0 : toplamOdaUsd / bolen;
+            return ucakPay + vizePay + otelPay;
           }
-          if (u.yolcuTipi === "Çocuk") {
-            return tur.maliyetCocuk ?? Number(tur.ucakBiletiUsd || 0) + 120;
-          }
-          const bolen = u.odaTipi === "2 Kişilik" ? 2 : u.odaTipi === "4 Kişilik" ? 4 : 3;
-          return tur.ucakBiletiUsd + toplamOdaUsd / bolen + kisiBasiEkstraUsd;
+
+          const ucakPay = muaf.has("ucak") ? 0 : tur.ucakBiletiUsd;
+          const otelPay = muaf.has("otel") ? 0 : toplamOdaUsd / bolen;
+          const ekstraPay = ekstraKalemler
+            .filter((k) => {
+              const n = ekstraNorm(k.ad);
+              if (muaf.has("vize") && (n.includes("vize") || n.includes("sigorta")))
+                return false;
+              if (
+                muaf.has("canta") &&
+                (n.includes("canta") || n.includes("valiz") || n.includes("bagaj"))
+              )
+                return false;
+              if (muaf.has("yemek") && n.includes("yemek")) return false;
+              return true;
+            })
+            .reduce((acc, k) => acc + Number(k.tutarUsd || 0), 0);
+
+          return ucakPay + otelPay + ekstraPay;
         };
 
         const belirsizler = turYolculari.filter(
@@ -3322,7 +3673,11 @@ return (
             : 0;
 
         const pasaportTeslimSayi = turYolculari.filter((u) => u.pasaportTeslim).length;
-        const vizeOnayliSayi = turYolculari.filter((u) => u.vizeDurumu === "Onaylandı").length;
+        const vizeOnayliSayi = turYolculari.filter(
+          (u) =>
+            u.vizeDurumu === "Onaylandı" ||
+            (u.muafGiderler || []).includes("vize")
+        ).length;
 
         const odaOzetleri = (
           [

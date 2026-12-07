@@ -216,8 +216,20 @@ export default function GuncellemeModali({
 
   return createPortal(
     <div
-      onClick={() => {
-        if (durum !== "indiriliyor") onKapat();
+      onPointerDown={(e) => {
+        e.currentTarget.dataset.backdropDown =
+          e.target === e.currentTarget ? "1" : "0";
+      }}
+      onClick={(e) => {
+        const disardanBasildi = e.currentTarget.dataset.backdropDown === "1";
+        e.currentTarget.dataset.backdropDown = "0";
+        if (
+          durum !== "indiriliyor" &&
+          e.target === e.currentTarget &&
+          (disardanBasildi || e.detail === 0)
+        ) {
+          onKapat();
+        }
       }}
       className="fixed inset-0 z-[1000] bg-black/65 backdrop-blur-xs flex items-center justify-center p-4"
     >

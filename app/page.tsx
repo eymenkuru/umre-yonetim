@@ -122,7 +122,7 @@ const yerelOdalariYaz = (
 const SUPABASE_URL = "https://qujpptzycjoiesrmuhmw.supabase.co";
 const SUPABASE_KEY = "sb_publishable_vHKonYCTIWcLekgvLi-RaA_0QvVtmJw";
 
-const MEVCUT_SURUM = "1.4.8";
+const MEVCUT_SURUM = "1.4.9";
 const SURUM_KONTROL_URL =
   "https://raw.githubusercontent.com/eymenkuru/umre-yonetim/main/public/version.json";
 
@@ -592,7 +592,6 @@ export default function UmreYonetimApp() {
   const [umreciler, setUmreciler] = useState<Umreci[]>([]);
 
   const [bulutDurumu, setBulutDurumu] = useState<string>("Bağlanıyor...");
-  const [kasaYenileKey, setKasaYenileKey] = useState<number>(0);
   const [sablonYenileKey, setSablonYenileKey] = useState<number>(0);
   const [odalamaHaritasi, setOdalamaHaritasi] = useState<
     Record<string, OdaKarti[]>
@@ -1706,7 +1705,9 @@ export default function UmreYonetimApp() {
           const yeniKasaStr = JSON.stringify(d.kasa);
           if (mevcutKasaStr !== yeniKasaStr) {
             localStorage.setItem("nurusiyah_kasa_v2", yeniKasaStr);
-            setKasaYenileKey((prev) => prev + 1);
+            window.dispatchEvent(
+              new CustomEvent("nurusiyah:kasa-senkron", { detail: d.kasa })
+            );
           }
           setKasaAramaListesi(d.kasa);
         }
@@ -2257,21 +2258,31 @@ export default function UmreYonetimApp() {
         return Math.max(0, taban);
       };
 
-      setUmreciler((prev) =>
-        prev.map((u) => {
-          if (u.turId !== paket.id || u.ucretsizMi) return u;
-          const eskiStandart = standartFiyatBul(eskiTur, u);
-          const yeniStandart = standartFiyatBul(paket, u);
-          // Sadece eski standart liste fiyatıyla birebir eşleşenleri güncelle; pazarlıklı veya boş (0) fiyatları koru
-          if (eskiStandart <= 0 || u.toplamTutar !== eskiStandart) return u;
-          return {
-            ...u,
-            toplamTutar: yeniStandart,
-            odenenTutar:
-              yeniStandart > 0 ? Math.min(yeniStandart, u.odenenTutar) : u.odenenTutar,
-          };
-        })
-      );
+      const guncelUmreciler = umreciler.map((u) => {
+        if (u.turId !== paket.id || u.ucretsizMi) return u;
+        const eskiStandart = standartFiyatBul(eskiTur, u);
+        const yeniStandart = standartFiyatBul(paket, u);
+        // Sadece eski standart liste fiyatıyla birebir eşleşenleri güncelle; pazarlıklı veya boş (0) fiyatları koru
+        if (eskiStandart <= 0 || u.toplamTutar !== eskiStandart) return u;
+        const yeniOdenen =
+          yeniStandart > 0 ? Math.min(yeniStandart, u.odenenTutar) : u.odenenTutar;
+        const guncelU = {
+          ...u,
+          toplamTutar: yeniStandart,
+          odenenTutar: yeniOdenen,
+        };
+        if (yeniOdenen < u.odenenTutar) {
+          kasaTahsilatKaydiniEsitle(
+            u,
+            guncelU,
+            yeniOdenen - u.odenenTutar,
+            yeniOdenen,
+            false
+          );
+        }
+        return guncelU;
+      });
+      setUmreciler(guncelUmreciler);
     } else {
       setTurlar([paket, ...turlar]);
     }
@@ -2395,16 +2406,178 @@ export default function UmreYonetimApp() {
     });
   };
 
+  const kasaMetinNorm = (s: string) =>
+    (s || "")
+      .replace(/[İIı]/g, "i")
+      .replace(/[Ğğ]/g, "g")
+      .replace(/[Üü]/g, "u")
+      .replace(/[Şş]/g, "s")
+      .replace(/[Öö]/g, "o")
+      .replace(/[Çç]/g, "c")
+      .toLowerCase()
+      .trim();
+
+  const kasaTahsilatKaydiniEsitle = (
+    eskiYolcu: Umreci,
+    yeniYolcu: Umreci,
+    farkUsd: number,
+    yeniOdenenUsd: number,
+    yoksaOlustur: boolean
+  ): Islem[] | null => {
+    let mevcutKasa: Islem[] = [];
+    try {
+      const parsed = JSON.parse(localStorage.getItem("nurusiyah_kasa_v2") || "[]");
+      if (Array.isArray(parsed)) mevcutKasa = parsed;
+    } catch {
+      mevcutKasa = [];
+    }
+
+    const eskiTurAdi =
+      turlar.find((t) => t.id === eskiYolcu.turId)?.ad || "Umre Turu";
+    const yeniTurAdi =
+      turlar.find((t) => t.id === yeniYolcu.turId)?.ad || eskiTurAdi;
+
+    const eskiAdNorm = kasaMetinNorm(eskiYolcu.adSoyad);
+    const yeniAdNorm = kasaMetinNorm(yeniYolcu.adSoyad);
+    const eskiTurNorm = kasaMetinNorm(eskiTurAdi);
+    const yeniTurNorm = kasaMetinNorm(yeniTurAdi);
+
+    const adCikar = (aciklamaMetin: string) =>
+      kasaMetinNorm(
+        (aciklamaMetin || "")
+          .replace(/\s+Tur Ödemesi$/i, "")
+          .replace(/\s+Ödeme Düzeltme \/ İade$/i, "")
+      );
+
+    const yolcuyaAitTahsilatMi = (item: Islem) => {
+      const tahsilatTuru =
+        item.yontem === "Tahsilat" || item.kategori === "Ödeme İadesi";
+      if (!tahsilatTuru) return false;
+      if (item.umreciId !== undefined) return item.umreciId === eskiYolcu.id;
+      const itemAd = adCikar(item.aciklama);
+      const itemTur = kasaMetinNorm(item.tur);
+      return (
+        (itemAd === eskiAdNorm || itemAd === yeniAdNorm) &&
+        (itemTur === eskiTurNorm || itemTur === yeniTurNorm)
+      );
+    };
+
+    const eslesenler = mevcutKasa.filter(yolcuyaAitTahsilatMi);
+
+    if (eslesenler.length === 0) {
+      if (!yoksaOlustur || farkUsd <= 0) return null;
+      const yeniKayit: Islem = {
+        id: Date.now(),
+        tarih: new Date().toLocaleDateString("tr-TR"),
+        tip: "Gelir",
+        kategori: "Umreci Tur Tahsilatı",
+        aciklama: yeniYolcu.adSoyad + " Tur Ödemesi",
+        tur: yeniTurAdi,
+        tutar: Math.abs(farkUsd),
+        doviz: "USD",
+        yontem: "Tahsilat",
+        umreciId: yeniYolcu.id,
+        arsivlendi: false,
+      };
+      const yeniListe = [yeniKayit, ...mevcutKasa];
+      localStorage.setItem("nurusiyah_kasa_v2", JSON.stringify(yeniListe));
+      window.dispatchEvent(
+        new CustomEvent("nurusiyah:kasa-senkron", { detail: yeniListe })
+      );
+      setKasaAramaListesi(yeniListe);
+      return yeniListe;
+    }
+
+    const mevcutNetUsd = eslesenler.reduce((acc, item) => {
+      const tutarUsd =
+        item.doviz === "TL"
+          ? usdKur > 0
+            ? item.tutar / usdKur
+            : item.tutar
+          : item.doviz === "SAR"
+          ? usdKur > 0
+            ? (item.tutar * sarKur) / usdKur
+            : item.tutar
+          : item.tutar;
+      return acc + (item.tip === "Gelir" ? tutarUsd : -tutarUsd);
+    }, 0);
+
+    const hedefTutarUsd =
+      farkUsd !== 0
+        ? Math.max(0, Number((mevcutNetUsd + farkUsd).toFixed(2)))
+        : Math.max(0, Number(mevcutNetUsd.toFixed(2)));
+    const sinirliHedefUsd =
+      farkUsd < 0 ? Math.min(yeniOdenenUsd, hedefTutarUsd) : hedefTutarUsd;
+
+    const eslesenIdSet = new Set(eslesenler.map((x) => x.id));
+    const anaKayit = eslesenler[0];
+    const digerleri = mevcutKasa.filter((x) => !eslesenIdSet.has(x.id));
+
+    let yeniListe: Islem[];
+    if (sinirliHedefUsd <= 0) {
+      yeniListe = digerleri;
+    } else {
+      const guncelKayit: Islem = {
+        ...anaKayit,
+        tarih:
+          farkUsd !== 0
+            ? new Date().toLocaleDateString("tr-TR")
+            : anaKayit.tarih,
+        tip: "Gelir",
+        kategori: "Umreci Tur Tahsilatı",
+        aciklama: yeniYolcu.adSoyad + " Tur Ödemesi",
+        tur: yeniTurAdi,
+        tutar: sinirliHedefUsd,
+        doviz: "USD",
+        yontem: "Tahsilat",
+        umreciId: yeniYolcu.id,
+      };
+      const ilkIndex = mevcutKasa.findIndex((x) => x.id === anaKayit.id);
+      const eklemeYeri = Math.min(Math.max(0, ilkIndex), digerleri.length);
+      yeniListe = [
+        ...digerleri.slice(0, eklemeYeri),
+        guncelKayit,
+        ...digerleri.slice(eklemeYeri),
+      ];
+    }
+
+    localStorage.setItem("nurusiyah_kasa_v2", JSON.stringify(yeniListe));
+    window.dispatchEvent(
+      new CustomEvent("nurusiyah:kasa-senkron", { detail: yeniListe })
+    );
+    setKasaAramaListesi(yeniListe);
+    return yeniListe;
+  };
+
   const handleUmreciGuncelle = (guncel: Umreci) => {
     const sinirliOdenen = guncel.ucretsizMi
       ? 0
       : guncel.toplamTutar > 0
       ? Math.min(guncel.toplamTutar, Math.max(0, Number(guncel.odenenTutar)))
       : Math.max(0, Number(guncel.odenenTutar));
+
+    const eskiYolcu = umreciler.find((u) => u.id === guncel.id);
+    const guncelYolcu = { ...guncel, odenenTutar: sinirliOdenen };
+
+    if (eskiYolcu) {
+      const odenenDustuMu = sinirliOdenen < eskiYolcu.odenenTutar;
+      const kimlikVeyaTurDegistiMi =
+        eskiYolcu.adSoyad !== guncelYolcu.adSoyad ||
+        eskiYolcu.turId !== guncelYolcu.turId;
+
+      if (odenenDustuMu || kimlikVeyaTurDegistiMi) {
+        kasaTahsilatKaydiniEsitle(
+          eskiYolcu,
+          guncelYolcu,
+          odenenDustuMu ? sinirliOdenen - eskiYolcu.odenenTutar : 0,
+          sinirliOdenen,
+          false
+        );
+      }
+    }
+
     setUmreciler((prev) =>
-      prev.map((u) =>
-        u.id === guncel.id ? { ...guncel, odenenTutar: sinirliOdenen } : u
-      )
+      prev.map((u) => (u.id === guncel.id ? guncelYolcu : u))
     );
   };
 
@@ -2420,40 +2593,35 @@ export default function UmreYonetimApp() {
     const yolcu = umreciler.find((u) => u.id === umreciId);
     if (!yolcu || tutarUsd === 0) return;
 
-    const yeniOdenen = Math.min(
-      yolcu.toplamTutar,
-      Math.max(0, yolcu.odenenTutar + tutarUsd)
-    );
+    const yeniOdenen =
+      yolcu.toplamTutar > 0
+        ? Math.min(yolcu.toplamTutar, Math.max(0, yolcu.odenenTutar + tutarUsd))
+        : Math.max(0, yolcu.odenenTutar + tutarUsd);
     const gercekFark = yeniOdenen - yolcu.odenenTutar;
 
     if (gercekFark === 0) return;
 
     titresimVer([15, 25, 15]);
+    const guncelYolcu = { ...yolcu, odenenTutar: yeniOdenen };
     const guncelUmreciler = umreciler.map((u) =>
-      u.id === umreciId ? { ...u, odenenTutar: yeniOdenen } : u
+      u.id === umreciId ? guncelYolcu : u
     );
 
-    const turBilgisi = turlar.find((t) => t.id === yolcu.turId);
-    const mevcutKasa = JSON.parse(localStorage.getItem("nurusiyah_kasa_v2") || "[]");
-    const yeniKasaHareketi = {
-      id: Date.now(),
-      tarih: new Date().toLocaleDateString("tr-TR"),
-      tip: gercekFark > 0 ? "Gelir" : "Gider",
-      kategori: gercekFark > 0 ? "Umreci Tur Tahsilatı" : "Ödeme İadesi",
-      aciklama:
-        gercekFark > 0
-          ? `${yolcu.adSoyad} Tur Ödemesi`
-          : `${yolcu.adSoyad} Ödeme Düzeltme / İade`,
-      tur: turBilgisi?.ad || "Umre Turu",
-      tutar: Math.abs(gercekFark),
-      doviz: "USD",
-      yontem: "Tahsilat",
-    };
-    const yeniKasaListesi = [yeniKasaHareketi, ...mevcutKasa];
-    localStorage.setItem("nurusiyah_kasa_v2", JSON.stringify(yeniKasaListesi));
-    setKasaAramaListesi(yeniKasaListesi);
+    const yeniKasaListesi = kasaTahsilatKaydiniEsitle(
+      yolcu,
+      guncelYolcu,
+      gercekFark,
+      yeniOdenen,
+      true
+    );
+
     setUmreciler(guncelUmreciler);
-    bulutaYaz(turlar, silinenTurlar, guncelUmreciler, yeniKasaListesi);
+    bulutaYaz(
+      turlar,
+      silinenTurlar,
+      guncelUmreciler,
+      yeniKasaListesi ?? undefined
+    );
   };
 
   const handleKasaGuncelle = (yeniKasaListesi: Islem[]) => {
@@ -2570,8 +2738,10 @@ export default function UmreYonetimApp() {
     setUmreciler(veriPaketi.umreciler);
     if (Array.isArray(veriPaketi.kasa)) {
       localStorage.setItem("nurusiyah_kasa_v2", JSON.stringify(veriPaketi.kasa));
+      window.dispatchEvent(
+        new CustomEvent("nurusiyah:kasa-senkron", { detail: veriPaketi.kasa })
+      );
       setKasaAramaListesi(veriPaketi.kasa as Islem[]);
-      setKasaYenileKey((p) => p + 1);
     }
     if (Array.isArray(veriPaketi.excelSablonlar)) {
       localStorage.setItem(
@@ -2781,8 +2951,10 @@ const handleYedekIndir = async () => {
       };
       guncelKasa = [devirKaydi, ...guncelKasa];
       localStorage.setItem("nurusiyah_kasa_v2", JSON.stringify(guncelKasa));
+      window.dispatchEvent(
+        new CustomEvent("nurusiyah:kasa-senkron", { detail: guncelKasa })
+      );
       setKasaAramaListesi(guncelKasa);
-      setKasaYenileKey((p) => p + 1);
     }
 
     const guncelUmreciler = umreciler.map((u) => {
@@ -3900,20 +4072,55 @@ const handleYedekIndir = async () => {
               )}
             </div>
 
-            <div className="relative z-10 bg-white/[0.04] p-3.5 rounded-2xl text-xs space-y-1.5 border border-white/10">
-              <div className="flex items-center justify-between text-[11px]">
-                <span className="text-stone-400">Bulut:</span>
-                <button
-                  type="button"
-                  onClick={() => buluttanCek(false)}
-                  className="font-semibold text-emerald-400 hover:underline"
-                >
-                  {bulutDurumu}
-                </button>
+            <div className="relative z-10 space-y-2.5">
+              <div className="grid grid-cols-5 gap-1 p-1 rounded-2xl bg-white/[0.04] border border-white/10">
+                {(
+                  [
+                    { id: "doviz", ad: "Döviz", ikon: ArrowLeftRight },
+                    { id: "hesap", ad: "Hesap", ikon: Calculator },
+                    { id: "notlar", ad: "Not", ikon: StickyNote },
+                    { id: "rehber", ad: "Otel", ikon: Building2 },
+                    { id: "menu", ad: "Menü", ikon: LayoutDashboard },
+                  ] as const
+                ).map((item) => {
+                  const Ikon = item.ikon;
+                  const aktif = yanPanelModu === item.id;
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onClick={() => yanPanelModuDegistir(item.id)}
+                      title={item.ad}
+                      className={`touch-manipulation flex flex-col items-center justify-center gap-0.5 py-1.5 px-1 rounded-xl text-[9.5px] font-bold transition ${
+                        aktif
+                          ? "bg-[var(--ns-accent,#DFB468)] text-[var(--ns-accent-fg,#111113)] shadow-xs"
+                          : "text-stone-400 hover:bg-white/[0.07] hover:text-stone-100"
+                      }`}
+                    >
+                      <Ikon className="w-3.5 h-3.5 shrink-0" />
+                      <span className="truncate max-w-full leading-none">
+                        {item.ad}
+                      </span>
+                    </button>
+                  );
+                })}
               </div>
-              <div className="flex justify-between text-stone-300 text-[11px]">
-                <span>1 USD: {usdKur.toFixed(2)}₺</span>
-                <span>1 SAR: {sarKur.toFixed(2)}₺</span>
+
+              <div className="bg-white/[0.04] p-3.5 rounded-2xl text-xs space-y-1.5 border border-white/10">
+                <div className="flex items-center justify-between text-[11px]">
+                  <span className="text-stone-400">Bulut:</span>
+                  <button
+                    type="button"
+                    onClick={() => buluttanCek(false)}
+                    className="font-semibold text-emerald-400 hover:underline"
+                  >
+                    {bulutDurumu}
+                  </button>
+                </div>
+                <div className="flex justify-between text-stone-300 text-[11px]">
+                  <span>1 USD: {usdKur.toFixed(2)}₺</span>
+                  <span>1 SAR: {sarKur.toFixed(2)}₺</span>
+                </div>
               </div>
             </div>
           </aside>
@@ -5491,7 +5698,6 @@ const handleYedekIndir = async () => {
             <div className="max-w-7xl mx-auto w-full pt-1">
               {yuklendi && (!acilisGoster || aktifSekme === "kasa") && (
                 <KasaYonetimi
-                  key={kasaYenileKey}
                   turlar={turlar}
                   umreciler={umreciler}
                   varsayilanDoviz={varsayilanDoviz}

@@ -314,7 +314,17 @@ export default function TurDuzenleModali({
 
   return createPortal(
     <div
-      onClick={onKapat}
+      onPointerDown={(e) => {
+        e.currentTarget.dataset.backdropDown =
+          e.target === e.currentTarget ? "1" : "0";
+      }}
+      onClick={(e) => {
+        const disardanBasildi = e.currentTarget.dataset.backdropDown === "1";
+        e.currentTarget.dataset.backdropDown = "0";
+        if (e.target === e.currentTarget && (disardanBasildi || e.detail === 0)) {
+          onKapat();
+        }
+      }}
       className="fixed inset-0 z-[999] bg-black/55 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4"
     >
       <div

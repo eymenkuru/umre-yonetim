@@ -17,10 +17,15 @@ import {
   ChevronDown,
   ChevronUp,
   Receipt,
+  ClipboardCheck,
 } from "lucide-react";
 import OzelSecici from "./OzelSecici";
 import OzelTarihSecici from "./OzelTarihSecici";
 import TurDuzenleModali from "./TurDuzenleModali";
+import TurChecklistModali, {
+  TurChecklistMaddesi,
+  turChecklistOzet,
+} from "./TurChecklistModali";
 
 export interface SabitGiderKalemi {
   id: string;
@@ -53,6 +58,7 @@ export interface TurPaketi {
   maliyetBebek?: number;
   hocaPrimUsd?: number;
   kilitliEkstraGiderler?: SabitGiderKalemi[];
+  checklist?: TurChecklistMaddesi[];
 }
 
 export interface TaksitKalemi {
@@ -87,6 +93,7 @@ export interface Umreci {
   pasaportTeslim: boolean;
   vizeDurumu: "Başvurulmadı" | "Bekliyor" | "Onaylandı";
   cantaTeslim?: boolean;
+  muafGiderler?: string[];
   pnrKodu: string;
   toplamTutar: number;
   odenenTutar: number;
@@ -205,6 +212,7 @@ export default function TurHesaplayici({
     });
 
   const [duzenlenenTur, setDuzenlenenTur] = useState<TurPaketi | null>(null);
+  const [checklistTur, setChecklistTur] = useState<TurPaketi | null>(null);
   const [ekFiyatlarAcik, setEkFiyatlarAcik] = useState<boolean>(false);
 
   const [ad, setAd] = useState("");
@@ -464,6 +472,17 @@ export default function TurHesaplayici({
         />
       )}
 
+      {checklistTur && (
+        <TurChecklistModali
+          tur={checklistTur}
+          onTurGuncelle={(guncel) => {
+            onTurKaydet(guncel, true);
+            setChecklistTur(guncel);
+          }}
+          onKapat={() => setChecklistTur(null)}
+        />
+      )}
+
       {/* ÜST SEKME ÇUBUĞU: SİYAH → TEMA → SİYAH → TEMA DÜZENİ */}
       <div
         className={`bg-white p-1.5 rounded-2xl border border-stone-200 shadow-xs grid gap-1.5 ${sekmeGridSinifi}`}
@@ -581,7 +600,7 @@ export default function TurHesaplayici({
                       </div>
 
                       <div
-                        className="flex items-center gap-2 shrink-0"
+                        className="flex items-center gap-1.5 shrink-0"
                         onClick={(e) => e.stopPropagation()}
                       >
                         <div
@@ -606,6 +625,32 @@ export default function TurHesaplayici({
                             </span>
                           )}
                         </div>
+
+                        {(() => {
+                          const ozet = turChecklistOzet(tur);
+                          const tamam =
+                            ozet.toplam > 0 && ozet.tamamlanan === ozet.toplam;
+                          return (
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setChecklistTur(tur);
+                              }}
+                              title="Tur Checklist"
+                              className={`touch-manipulation inline-flex items-center gap-1 px-2 py-2 rounded-xl text-[11px] font-bold transition ${
+                                tamam
+                                  ? "bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-100"
+                                  : "bg-stone-100 hover:bg-stone-200 text-stone-600"
+                              }`}
+                            >
+                              <ClipboardCheck className="w-3.5 h-3.5 shrink-0" />
+                              <span>
+                                {ozet.tamamlanan}/{ozet.toplam}
+                              </span>
+                            </button>
+                          );
+                        })()}
 
                         <button
                           type="button"
@@ -781,6 +826,31 @@ export default function TurHesaplayici({
                       className="flex items-center gap-1.5 shrink-0"
                       onClick={(e) => e.stopPropagation()}
                     >
+                      {(() => {
+                        const ozet = turChecklistOzet(tur);
+                        const tamam =
+                          ozet.toplam > 0 && ozet.tamamlanan === ozet.toplam;
+                        return (
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setChecklistTur(tur);
+                            }}
+                            title="Tur Checklist"
+                            className={`touch-manipulation inline-flex items-center gap-1 px-2 py-2 rounded-xl text-[11px] font-bold transition ${
+                              tamam
+                                ? "bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-100"
+                                : "bg-stone-100 hover:bg-stone-200 text-stone-700"
+                            }`}
+                          >
+                            <ClipboardCheck className="w-3.5 h-3.5 shrink-0" />
+                            <span>
+                              {ozet.tamamlanan}/{ozet.toplam}
+                            </span>
+                          </button>
+                        );
+                      })()}
                       <button
                         type="button"
                         onClick={(e) => duzenlemeBaslat(tur, e)}
