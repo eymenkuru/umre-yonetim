@@ -122,7 +122,7 @@ const yerelOdalariYaz = (
 const SUPABASE_URL = "https://qujpptzycjoiesrmuhmw.supabase.co";
 const SUPABASE_KEY = "sb_publishable_vHKonYCTIWcLekgvLi-RaA_0QvVtmJw";
 
-const MEVCUT_SURUM = "1.5.1";
+const MEVCUT_SURUM = "1.5.2";
 const SURUM_KONTROL_URL =
   "https://raw.githubusercontent.com/eymenkuru/umre-yonetim/main/public/version.json";
 
@@ -1482,11 +1482,32 @@ export default function UmreYonetimApp() {
   const surumKontrolEt = useCallback(async (manuelMi = false) => {
     if (manuelMi) setSurumKontrolEdiliyor(true);
     try {
-      const res = await fetch(`${SURUM_KONTROL_URL}?t=${Date.now()}`, {
-        cache: "no-store",
-      });
-      if (!res.ok) return;
-      const veri: GuncellemeBilgisi = await res.json();
+      // 1. Önbelleksiz anlık GitHub Contents API (0 saniye gecikme), sorun olursa raw yedek
+      let veri: GuncellemeBilgisi | null = null;
+      try {
+        const apiRes = await fetch(
+          "https://api.github.com/repos/eymenkuru/umre-yonetim/contents/public/version.json?ref=main",
+          { cache: "no-store" }
+        );
+        if (apiRes.ok) {
+          const apiData: { content?: string } = await apiRes.json();
+          if (apiData?.content) {
+            const b64 = apiData.content.replace(/\s/g, "");
+            const bytes = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
+            const jsonText = new TextDecoder("utf-8").decode(bytes);
+            veri = JSON.parse(jsonText) as GuncellemeBilgisi;
+          }
+        }
+      } catch {}
+
+      if (!veri) {
+        const rawRes = await fetch(`${SURUM_KONTROL_URL}?t=${Date.now()}`, {
+          cache: "no-store",
+        });
+        if (!rawRes.ok) return;
+        veri = (await rawRes.json()) as GuncellemeBilgisi;
+      }
+
       const ua =
         typeof navigator !== "undefined" ? navigator.userAgent.toLowerCase() : "";
       const isElectron = ua.includes("electron");
@@ -1499,7 +1520,7 @@ export default function UmreYonetimApp() {
         return;
       }
 
-      // 1. Cihazın mevcut kabuk (native) sürümünü ve OTA desteğini oku
+      // 2. Cihazın mevcut kabuk (native) sürümünü ve OTA desteğini oku
       let nativeVersion = MEVCUT_SURUM;
       let otaDestekli = false;
 
@@ -1535,33 +1556,7 @@ export default function UmreYonetimApp() {
       const minNative = veri.minNativeVersion || "0.0.0";
       const kabukYeterli = !yeniSurumVarMi(nativeVersion, minNative);
 
-      // 2. GitHub Actions hâlâ derliyorsa beklet
-      const runRes = await fetch(
-        "https://api.github.com/repos/eymenkuru/umre-yonetim/actions/runs?branch=main&per_page=5",
-        { cache: "no-store" }
-      );
-      if (runRes.ok) {
-        const runData: {
-          workflow_runs?: { status?: string; conclusion?: string | null }[];
-        } = await runRes.json();
-        const runs = Array.isArray(runData?.workflow_runs)
-          ? runData.workflow_runs
-          : [];
-        const derlemeDevamEdiyor = runs.some(
-          (r) => r.status === "queued" || r.status === "in_progress"
-        );
-        if (derlemeDevamEdiyor) {
-          if (manuelMi) {
-            setYedekMesaji(
-              `Yeni sürüm (v${veri.version}) şu an hazırlanıyor, birkaç dakika sonra tekrar deneyin.`
-            );
-            setTimeout(() => setYedekMesaji(""), 4000);
-          }
-          return;
-        }
-      }
-
-      // 3. GitHub Releases altındaki dosyaları doğrula (Hızlı Web Bundle vs Tam Paket)
+      // 3. GitHub Releases altındaki dosyaları doğrudan kontrol et
       const relRes = await fetch(
         "https://api.github.com/repos/eymenkuru/umre-yonetim/releases/tags/latest-apk",
         { cache: "no-store" }
@@ -1589,6 +1584,7 @@ export default function UmreYonetimApp() {
       const bundleAdi = `web-bundle-${veri.version}.zip`;
       const bundleAsset = assets.find((a) => a.name === bundleAdi);
 
+      // Hızlı güncelleme paketi hazırsa beklemeden hemen aç
       if (otaDestekli && kabukYeterli && bundleAsset) {
         const apiSha =
           typeof bundleAsset.digest === "string" &&
@@ -1607,6 +1603,43 @@ export default function UmreYonetimApp() {
           bundleSha256: veri.bundleSha256 || apiSha || "",
         });
         setGuncellemeModaliAcik(true);
+        return;
+      }
+
+      // Paket henüz Release'e düşmediyse veya tam paket gerekiyorsa Actions durumunu kontrol et
+      const runRes = await fetch(
+        "https://api.github.com/repos/eymenkuru/umre-yonetim/actions/runs?branch=main&per_page=5",
+        { cache: "no-store" }
+      );
+      if (runRes.ok) {
+        const runData: {
+          workflow_runs?: { status?: string; conclusion?: string | null }[];
+        } = await runRes.json();
+        const runs = Array.isArray(runData?.workflow_runs)
+          ? runData.workflow_runs
+          : [];
+        const derlemeDevamEdiyor = runs.some(
+          (r) => r.status === "queued" || r.status === "in_progress"
+        );
+        if (derlemeDevamEdiyor) {
+          if (manuelMi) {
+            setYedekMesaji(
+              `Yeni sürüm (v${veri.version}) şu an hazırlanıyor, biraz sonra tekrar deneyin.`
+            );
+            setTimeout(() => setYedekMesaji(""), 4000);
+          }
+          return;
+        }
+      }
+
+      // Hızlı paket bekleniyordu ama henüz oluşmamışsa
+      if (otaDestekli && kabukYeterli && !bundleAsset) {
+        if (manuelMi) {
+          setYedekMesaji(
+            `v${veri.version} hızlı güncelleme paketi henüz hazır değil, biraz sonra tekrar deneyin.`
+          );
+          setTimeout(() => setYedekMesaji(""), 4000);
+        }
         return;
       }
 

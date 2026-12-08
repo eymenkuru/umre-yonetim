@@ -1,7 +1,7 @@
 {
-  "version": "1.5.1",
+  "version": "1.5.2",
   "minNativeVersion": "1.5.0",
   "apkUrl": "https://github.com/eymenkuru/umre-yonetim/releases/download/latest-apk/NurusiyahTurizm.apk",
   "exeUrl": "https://github.com/eymenkuru/umre-yonetim/releases/download/latest-apk/Nurusiyah.Panel.Setup.1.5.0.exe",
-  "notes": "Kasa & Döviz Kuru Bulut Eşitlemesi: Sabit/canlı kur ayarları ve kasa kalem adetleri artık tüm cihazlar arasında otomatik eşitlenir; cihazlar arası kâr ve maliyet farkı giderildi\nSAR-USD dönüşümlerindeki TL yuvarlama sapması kaldırıldı\nMobilde yan paneldeki Operasyon Not Defteri ekranında oluşan yatay kayma sorunu giderildi"
+  "notes": "Anlık Güncelleme Algılama: Yeni sürümler artık 5 dakika beklemeden yayınlandığı saniyede algılanır\nKasa & Döviz Kuru Bulut Eşitlemesi: Sabit/canlı kur ayarları ve kasa kalem adetleri cihazlar arasında otomatik eşitlenir\nMobilde yan paneldeki Operasyon Not Defteri yatay taşma sorunu giderildi"
 }
