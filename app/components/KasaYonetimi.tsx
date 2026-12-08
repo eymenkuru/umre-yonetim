@@ -55,9 +55,12 @@ interface Props {
   varsayilanDoviz?: "USD" | "SAR" | "TL";
   usdKur?: number;
   sarKur?: number;
+  usdSarKur?: number;
+  sarTrySabit?: boolean;
   disAltSekme?: "rapor" | "hareketler" | "islem-ekle";
   onAltSekmeDegistir?: (sekme: "rapor" | "hareketler" | "islem-ekle") => void;
   onKasaGuncelle?: (guncelListe: Islem[]) => void;
+  onKalemAdetGuncelle?: (guncel: Record<string, number>) => void;
 }
 
 interface TurMaliyetKalemi {
@@ -177,9 +180,12 @@ export default function KasaYonetimi({
   varsayilanDoviz = "USD",
   usdKur = 34.5,
   sarKur = 9.2,
+  usdSarKur = 3.75,
+  sarTrySabit = false,
   disAltSekme,
   onAltSekmeDegistir,
   onKasaGuncelle,
+  onKalemAdetGuncelle,
 }: Props) {
   const [yerelAltSekme, setYerelAltSekme] = useState<
     "rapor" | "hareketler" | "islem-ekle"
@@ -389,11 +395,23 @@ export default function KasaYonetimi({
       }
     };
 
+    const kalemAdetSenkronDinle = (e: Event) => {
+      const detay = (e as CustomEvent<Record<string, number>>).detail;
+      if (detay && typeof detay === "object") {
+        setKalemAdetOverride(detay);
+      }
+    };
+
     window.addEventListener("nurusiyah:kasa-guncellendi", kasaDinle);
     window.addEventListener("nurusiyah:kasa-senkron", kasaSenkronDinle);
+    window.addEventListener("nurusiyah:kalem-adet-senkron", kalemAdetSenkronDinle);
     return () => {
       window.removeEventListener("nurusiyah:kasa-guncellendi", kasaDinle);
       window.removeEventListener("nurusiyah:kasa-senkron", kasaSenkronDinle);
+      window.removeEventListener(
+        "nurusiyah:kalem-adet-senkron",
+        kalemAdetSenkronDinle
+      );
     };
   }, []);
 
@@ -416,6 +434,10 @@ export default function KasaYonetimi({
     hedef: "USD" | "SAR" | "TL"
   ): number => {
     if (kaynak === hedef) return miktar;
+    if (!sarTrySabit && usdSarKur > 0) {
+      if (kaynak === "SAR" && hedef === "USD") return miktar / usdSarKur;
+      if (kaynak === "USD" && hedef === "SAR") return miktar * usdSarKur;
+    }
     const tlDeger =
       kaynak === "USD"
         ? miktar * usdKur
@@ -786,16 +808,12 @@ export default function KasaYonetimi({
     const temizAdet = Math.max(0, Math.round(yeniAdet || 0));
     if (seciliTurObj) {
       const anahtar = seciliTurObj.id + "_" + kalem.id;
-      setKalemAdetOverride((prev) => {
-        const guncel = { ...prev, [anahtar]: temizAdet };
-        try {
-          localStorage.setItem(
-            "nurusiyah_kalem_adet_v1",
-            JSON.stringify(guncel)
-          );
-        } catch {}
-        return guncel;
-      });
+      const guncel = { ...kalemAdetOverride, [anahtar]: temizAdet };
+      setKalemAdetOverride(guncel);
+      try {
+        localStorage.setItem("nurusiyah_kalem_adet_v1", JSON.stringify(guncel));
+      } catch {}
+      onKalemAdetGuncelle?.(guncel);
     }
     kalemUygula(kalem, temizAdet);
   };

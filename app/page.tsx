@@ -122,7 +122,7 @@ const yerelOdalariYaz = (
 const SUPABASE_URL = "https://qujpptzycjoiesrmuhmw.supabase.co";
 const SUPABASE_KEY = "sb_publishable_vHKonYCTIWcLekgvLi-RaA_0QvVtmJw";
 
-const MEVCUT_SURUM = "1.5.0";
+const MEVCUT_SURUM = "1.5.1";
 const SURUM_KONTROL_URL =
   "https://raw.githubusercontent.com/eymenkuru/umre-yonetim/main/public/version.json";
 
@@ -613,6 +613,7 @@ export default function UmreYonetimApp() {
   const uzaktanGuncelleniyorRef = useRef<boolean>(false);
   const sonKayitZamaniRef = useRef<number>(0);
   const kayitBekleyenOdalamaRef = useRef<boolean>(false);
+  const kurKayitZamanlayiciRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const aktifHexRenk =
     vurguRengi === "emerald"
@@ -1688,6 +1689,34 @@ export default function UmreYonetimApp() {
     const sablonVerisi =
       gSablonlar ??
       JSON.parse(localStorage.getItem("nurusiyah_excel_sablonlar_v1") || "[]");
+
+    let kurModlariVerisi = {
+      usdTrySabit: false,
+      sarTrySabit: false,
+      usdSarSabit: false,
+    };
+    let sabitKurlarVerisi: {
+      usdKur?: number;
+      sarKur?: number;
+      usdSarKur?: number;
+    } = {};
+    let kalemAdetVerisi: Record<string, number> = {};
+    try {
+      const hamMod = localStorage.getItem("nurusiyah_kur_modlari_v2");
+      if (hamMod) {
+        kurModlariVerisi = { ...kurModlariVerisi, ...JSON.parse(hamMod) };
+      }
+      const hamSabit = localStorage.getItem("nurusiyah_sabit_kurlar_v2");
+      if (hamSabit) sabitKurlarVerisi = JSON.parse(hamSabit);
+      const hamAdet = localStorage.getItem("nurusiyah_kalem_adet_v1");
+      if (hamAdet) {
+        const parsedAdet = JSON.parse(hamAdet);
+        if (parsedAdet && typeof parsedAdet === "object") {
+          kalemAdetVerisi = parsedAdet;
+        }
+      }
+    } catch {}
+
     const hamOdalama = gOdalama ?? odalamaHaritasiRef.current;
     const odalamaVerisi: Record<string, OdaKarti[]> = {};
     Object.entries(hamOdalama || {}).forEach(([turIdKey, liste]) => {
@@ -1730,6 +1759,11 @@ export default function UmreYonetimApp() {
             odalamaV2: odalamaVerisi,
             kilitliOdalarV2: kilitVerisi,
             odalamaSenkronV3: true,
+            kurAyarlari: {
+              modlar: kurModlariVerisi,
+              sabit: sabitKurlarVerisi,
+            },
+            kalemAdetV1: kalemAdetVerisi,
           },
           updated_at: new Date().toISOString(),
         }),
@@ -1862,6 +1896,122 @@ export default function UmreYonetimApp() {
             if (Array.isArray(yerelSablonlar) && yerelSablonlar.length > 0) {
               yerelVeriyiBulutaIt = true;
               itilecekSablonlar = yerelSablonlar;
+            }
+          } catch {}
+        }
+
+        if (d.kurAyarlari && typeof d.kurAyarlari === "object") {
+          const bm = d.kurAyarlari.modlar || {};
+          const bs = d.kurAyarlari.sabit || {};
+          const yeniMod = {
+            usdTrySabit: Boolean(bm.usdTrySabit),
+            sarTrySabit: Boolean(bm.sarTrySabit),
+            usdSarSabit: Boolean(bm.usdSarSabit),
+          };
+          let mevcutMod = {
+            usdTrySabit: false,
+            sarTrySabit: false,
+            usdSarSabit: false,
+          };
+          let mevcutSabit: {
+            usdKur?: number;
+            sarKur?: number;
+            usdSarKur?: number;
+          } = {};
+          try {
+            const hm = localStorage.getItem("nurusiyah_kur_modlari_v2");
+            if (hm) mevcutMod = { ...mevcutMod, ...JSON.parse(hm) };
+            const hs = localStorage.getItem("nurusiyah_sabit_kurlar_v2");
+            if (hs) mevcutSabit = JSON.parse(hs);
+          } catch {}
+
+          const modDegisti =
+            mevcutMod.usdTrySabit !== yeniMod.usdTrySabit ||
+            mevcutMod.sarTrySabit !== yeniMod.sarTrySabit ||
+            mevcutMod.usdSarSabit !== yeniMod.usdSarSabit;
+          const sabitDegisti =
+            (bs.usdKur !== undefined &&
+              Number(mevcutSabit.usdKur) !== Number(bs.usdKur)) ||
+            (bs.sarKur !== undefined &&
+              Number(mevcutSabit.sarKur) !== Number(bs.sarKur)) ||
+            (bs.usdSarKur !== undefined &&
+              Number(mevcutSabit.usdSarKur) !== Number(bs.usdSarKur));
+
+          if (modDegisti || sabitDegisti) {
+            const guncelSabit = {
+              usdKur:
+                bs.usdKur !== undefined
+                  ? Number(bs.usdKur)
+                  : mevcutSabit.usdKur,
+              sarKur:
+                bs.sarKur !== undefined
+                  ? Number(bs.sarKur)
+                  : mevcutSabit.sarKur,
+              usdSarKur:
+                bs.usdSarKur !== undefined
+                  ? Number(bs.usdSarKur)
+                  : mevcutSabit.usdSarKur,
+            };
+            localStorage.setItem(
+              "nurusiyah_kur_modlari_v2",
+              JSON.stringify(yeniMod)
+            );
+            localStorage.setItem(
+              "nurusiyah_sabit_kurlar_v2",
+              JSON.stringify(guncelSabit)
+            );
+            setKurModlari(yeniMod);
+            if (yeniMod.usdTrySabit && guncelSabit.usdKur) {
+              setUsdKur(guncelSabit.usdKur);
+            }
+            if (yeniMod.usdSarSabit && guncelSabit.usdSarKur) {
+              setUsdSarKur(guncelSabit.usdSarKur);
+            }
+            if (yeniMod.sarTrySabit && guncelSabit.sarKur) {
+              setSarKur(guncelSabit.sarKur);
+            }
+          }
+        } else if (
+          ilkAcilis &&
+          (localStorage.getItem("nurusiyah_kur_modlari_v2") ||
+            localStorage.getItem("nurusiyah_sabit_kurlar_v2"))
+        ) {
+          yerelVeriyiBulutaIt = true;
+        }
+
+        if (d.kalemAdetV1 && typeof d.kalemAdetV1 === "object") {
+          const bulutAdet = d.kalemAdetV1 as Record<string, number>;
+          let mevcutAdet: Record<string, number> = {};
+          try {
+            const ha = localStorage.getItem("nurusiyah_kalem_adet_v1");
+            if (ha) mevcutAdet = JSON.parse(ha) || {};
+          } catch {}
+          const anahtarlar = new Set([
+            ...Object.keys(bulutAdet),
+            ...Object.keys(mevcutAdet),
+          ]);
+          let adetDegisti = false;
+          anahtarlar.forEach((k) => {
+            if (bulutAdet[k] !== mevcutAdet[k]) adetDegisti = true;
+          });
+          if (adetDegisti) {
+            localStorage.setItem(
+              "nurusiyah_kalem_adet_v1",
+              JSON.stringify(bulutAdet)
+            );
+            window.dispatchEvent(
+              new CustomEvent("nurusiyah:kalem-adet-senkron", {
+                detail: bulutAdet,
+              })
+            );
+          }
+        } else if (ilkAcilis) {
+          try {
+            const yerelAdet = JSON.parse(
+              localStorage.getItem("nurusiyah_kalem_adet_v1") || "{}"
+            );
+            if (yerelAdet && Object.keys(yerelAdet).length > 0) {
+              yerelVeriyiBulutaIt = true;
             }
           } catch {}
         }
@@ -2727,6 +2877,29 @@ export default function UmreYonetimApp() {
     titresimVer(12);
     sonKayitZamaniRef.current = Date.now();
     bulutaYaz(turlar, silinenTurlar, umreciler, undefined, yeniSablonListesi);
+  };
+
+  const handleKalemAdetGuncelle = (yeniAdetler: Record<string, number>) => {
+    sonKayitZamaniRef.current = Date.now();
+    localStorage.setItem(
+      "nurusiyah_kalem_adet_v1",
+      JSON.stringify(yeniAdetler)
+    );
+    bulutaYaz(turlar, silinenTurlar, umreciler);
+  };
+
+  const kurAyariniBulutaIsle = (gecikmeli = false) => {
+    sonKayitZamaniRef.current = Date.now();
+    if (kurKayitZamanlayiciRef.current) {
+      clearTimeout(kurKayitZamanlayiciRef.current);
+    }
+    if (gecikmeli) {
+      kurKayitZamanlayiciRef.current = setTimeout(() => {
+        bulutaYaz(turlar, silinenTurlar, umreciler);
+      }, 600);
+    } else {
+      bulutaYaz(turlar, silinenTurlar, umreciler);
+    }
   };
 
   const handleOdalamaGuncelle = (
@@ -3862,11 +4035,11 @@ const handleYedekIndir = async () => {
               paddingTop: "max(env(safe-area-inset-top), 24px)",
               transform: `translate3d(${menuAcik ? 0 : -PANEL_GENISLIK}px, 0, 0)`,
             }}
-            className={`fixed inset-y-2 left-0 z-50 rounded-r-3xl bg-gradient-to-b from-[#1A1A20] via-[#131317] to-[#0D0D10] text-stone-100 flex flex-col justify-between gap-4 overflow-y-auto border-y border-r border-zinc-700/80 px-5 pb-5 pt-7 md:pt-5 will-change-transform ${
+            className={`fixed inset-y-2 left-0 z-50 rounded-r-3xl bg-gradient-to-b from-[#1A1A20] via-[#131317] to-[#0D0D10] text-stone-100 flex flex-col justify-between gap-4 overflow-y-auto overflow-x-hidden border-y border-r border-zinc-700/80 px-5 pb-5 pt-7 md:pt-5 will-change-transform ${
               menuAcik ? "shadow-2xl pointer-events-auto" : "pointer-events-none"
             }`}
           >
-            <div className="relative z-10 space-y-4">
+            <div className="relative z-10 space-y-4 min-w-0">
               <div className="mb-2 border-b border-zinc-800/90 pb-4 flex items-center justify-center">
                 <div
                   onClick={() => {
@@ -3913,11 +4086,14 @@ const handleYedekIndir = async () => {
               )}
 
               {yanPanelModu === "notlar" && (
-                <div className="space-y-3">
+                <div className="space-y-3 min-w-0">
                   <div className="flex items-center gap-2 text-xs font-bold text-[var(--ns-accent,#DFB468)]">
-                    <StickyNote className="w-4 h-4" /> Operasyon Not Defteri
+                    <StickyNote className="w-4 h-4 shrink-0" /> Operasyon Not Defteri
                   </div>
-                  <form onSubmit={operasyonNotuEkle} className="flex gap-1.5">
+                  <form
+                    onSubmit={operasyonNotuEkle}
+                    className="flex items-center gap-1.5 w-full min-w-0"
+                  >
                     <input
                       type="text"
                       placeholder="Hızlı not ekle..."
@@ -3928,17 +4104,17 @@ const handleYedekIndir = async () => {
                         color: "#f7f6f2",
                         borderColor: "#32323e",
                       }}
-                      className="flex-1 h-9 px-3 rounded-xl border text-xs placeholder:text-stone-400 focus:outline-none"
+                      className="flex-1 min-w-0 w-full h-9 px-3 rounded-xl border text-xs placeholder:text-stone-400 focus:outline-none"
                     />
                     <button
                       type="submit"
-                      className="touch-manipulation h-9 px-3.5 rounded-xl bg-[var(--ns-accent,#DFB468)] text-[var(--ns-accent-fg,#111113)] text-xs font-bold shrink-0 transition hover:opacity-90"
+                      className="touch-manipulation h-9 w-9 rounded-xl bg-[var(--ns-accent,#DFB468)] text-[var(--ns-accent-fg,#111113)] text-sm font-bold shrink-0 flex items-center justify-center transition hover:opacity-90"
                     >
                       +
                     </button>
                   </form>
 
-                  <div className="space-y-1.5 max-h-72 overflow-y-auto">
+                  <div className="space-y-1.5 max-h-72 overflow-y-auto overflow-x-hidden">
                     {operasyonNotlari.length === 0 ? (
                       <p className="text-[11px] text-stone-400 text-center py-4">
                         Henüz saha notu eklenmemiş.
@@ -3947,7 +4123,7 @@ const handleYedekIndir = async () => {
                       operasyonNotlari.map((not) => (
                         <div
                           key={not.id}
-                          className="flex items-center justify-between gap-2 p-2.5 rounded-xl bg-white/[0.05] border border-white/10 text-xs"
+                          className="flex items-center justify-between gap-2 p-2.5 rounded-xl bg-white/[0.05] border border-white/10 text-xs min-w-0"
                         >
                           <button
                             type="button"
@@ -3970,7 +4146,7 @@ const handleYedekIndir = async () => {
                           <button
                             type="button"
                             onClick={() => operasyonNotuSil(not.id)}
-                            className="text-stone-500 hover:text-red-400 p-0.5"
+                            className="text-stone-500 hover:text-red-400 p-0.5 shrink-0"
                           >
                             <Trash2 className="w-3.5 h-3.5" />
                           </button>
@@ -5795,9 +5971,12 @@ const handleYedekIndir = async () => {
                   varsayilanDoviz={varsayilanDoviz}
                   usdKur={usdKur}
                   sarKur={sarKur}
+                  usdSarKur={usdSarKur}
+                  sarTrySabit={kurModlari.sarTrySabit}
                   disAltSekme={kasaAltSekme}
                   onAltSekmeDegistir={(alt) => navigasyonKaydet({ kasaAlt: alt })}
                   onKasaGuncelle={handleKasaGuncelle}
+                  onKalemAdetGuncelle={handleKalemAdetGuncelle}
                 />
               )}
             </div>
@@ -6304,10 +6483,22 @@ const handleYedekIndir = async () => {
                               deger: usdKur,
                               degistir: (v: number) => {
                                 setUsdKur(v);
+                                const yeniSar =
+                                  !kurModlari.sarTrySabit && usdSarKur > 0
+                                    ? Number((v / usdSarKur).toFixed(2))
+                                    : sarKur;
+                                if (!kurModlari.sarTrySabit && usdSarKur > 0) {
+                                  setSarKur(yeniSar);
+                                }
                                 localStorage.setItem(
                                   "nurusiyah_sabit_kurlar_v2",
-                                  JSON.stringify({ usdKur: v, sarKur, usdSarKur })
+                                  JSON.stringify({
+                                    usdKur: v,
+                                    sarKur: yeniSar,
+                                    usdSarKur,
+                                  })
                                 );
+                                kurAyariniBulutaIsle(true);
                               },
                             },
                             {
@@ -6320,6 +6511,7 @@ const handleYedekIndir = async () => {
                                   "nurusiyah_sabit_kurlar_v2",
                                   JSON.stringify({ usdKur, sarKur: v, usdSarKur })
                                 );
+                                kurAyariniBulutaIsle(true);
                               },
                             },
                             {
@@ -6328,13 +6520,22 @@ const handleYedekIndir = async () => {
                               deger: usdSarKur,
                               degistir: (v: number) => {
                                 setUsdSarKur(v);
+                                const yeniSar =
+                                  v > 0 && !kurModlari.sarTrySabit
+                                    ? Number((usdKur / v).toFixed(2))
+                                    : sarKur;
                                 if (v > 0 && !kurModlari.sarTrySabit) {
-                                  setSarKur(Number((usdKur / v).toFixed(2)));
+                                  setSarKur(yeniSar);
                                 }
                                 localStorage.setItem(
                                   "nurusiyah_sabit_kurlar_v2",
-                                  JSON.stringify({ usdKur, sarKur, usdSarKur: v })
+                                  JSON.stringify({
+                                    usdKur,
+                                    sarKur: yeniSar,
+                                    usdSarKur: v,
+                                  })
                                 );
+                                kurAyariniBulutaIsle(true);
                               },
                             },
                           ] as const
@@ -6362,12 +6563,11 @@ const handleYedekIndir = async () => {
                                       "nurusiyah_kur_modlari_v2",
                                       JSON.stringify(guncel)
                                     );
-                                    if (yeniSabit) {
-                                      localStorage.setItem(
-                                        "nurusiyah_sabit_kurlar_v2",
-                                        JSON.stringify({ usdKur, sarKur, usdSarKur })
-                                      );
-                                    }
+                                    localStorage.setItem(
+                                      "nurusiyah_sabit_kurlar_v2",
+                                      JSON.stringify({ usdKur, sarKur, usdSarKur })
+                                    );
+                                    kurAyariniBulutaIsle(false);
                                   }}
                                   className={`touch-manipulation px-2.5 py-1 rounded-lg text-[10px] font-bold transition ${
                                     sabit

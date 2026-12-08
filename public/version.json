@@ -1,7 +1,7 @@
 {
-  "version": "1.5.0",
+  "version": "1.5.1",
   "minNativeVersion": "1.5.0",
   "apkUrl": "https://github.com/eymenkuru/umre-yonetim/releases/download/latest-apk/NurusiyahTurizm.apk",
   "exeUrl": "https://github.com/eymenkuru/umre-yonetim/releases/download/latest-apk/Nurusiyah.Panel.Setup.1.5.0.exe",
-  "notes": "Hızlı Güncelleme Altyapısı (Windows & Android): Artık normal güncellemelerde uygulamanın tamamı yerine yalnızca ~2-3 MB'lık değişen paket indirilir ve kurulum ekranı açılmadan 1-2 saniyede uygulanır\nGüvenli Güncelleme Koruması: Paket bütünlük doğrulaması ve olası bir hatada otomatik eski sürüme dönme mekanizması eklendi\nTur Checklist Otomasyonu: Pasaport, vize ve çanta maddeleri ilgili turdaki tüm yolcular tamamlandığında otomatik tiklenir\nKasa & Tur Finans düzenlemeleri, önceden ödenen gider gösterimi ve modal sürükleme düzeltmeleri"
+  "notes": "Kasa & Döviz Kuru Bulut Eşitlemesi: Sabit/canlı kur ayarları ve kasa kalem adetleri artık tüm cihazlar arasında otomatik eşitlenir; cihazlar arası kâr ve maliyet farkı giderildi\nSAR-USD dönüşümlerindeki TL yuvarlama sapması kaldırıldı\nMobilde yan paneldeki Operasyon Not Defteri ekranında oluşan yatay kayma sorunu giderildi"
 }
