@@ -122,7 +122,7 @@ const yerelOdalariYaz = (
 const SUPABASE_URL = "https://qujpptzycjoiesrmuhmw.supabase.co";
 const SUPABASE_KEY = "sb_publishable_vHKonYCTIWcLekgvLi-RaA_0QvVtmJw";
 
-const MEVCUT_SURUM = "1.5.3";
+const MEVCUT_SURUM = "1.5.4";
 const SURUM_KONTROL_URL =
   "https://raw.githubusercontent.com/eymenkuru/umre-yonetim/main/public/version.json";
 
@@ -344,6 +344,7 @@ export default function UmreYonetimApp() {
 
   const touchStartXRef = useRef<number | null>(null);
   const touchStartYRef = useRef<number | null>(null);
+  const touchStartTimeRef = useRef<number>(0);
   const yatayKaydirmaKilitRef = useRef<boolean | null>(null);
   const pagerDeltaXRef = useRef<number>(0);
   const rafIdRef = useRef<number | null>(null);
@@ -2357,6 +2358,7 @@ export default function UmreYonetimApp() {
     }
     touchStartXRef.current = e.touches[0].clientX;
     touchStartYRef.current = e.touches[0].clientY;
+    touchStartTimeRef.current = Date.now();
     yatayKaydirmaKilitRef.current = null;
     pagerDeltaXRef.current = 0;
   };
@@ -2380,8 +2382,8 @@ export default function UmreYonetimApp() {
     const deltaY = e.touches[0].clientY - touchStartYRef.current;
 
     if (yatayKaydirmaKilitRef.current === null) {
-      if (Math.abs(deltaX) > 10 || Math.abs(deltaY) > 10) {
-        yatayKaydirmaKilitRef.current = Math.abs(deltaX) > Math.abs(deltaY) * 1.1;
+      if (Math.abs(deltaX) > 8 || Math.abs(deltaY) > 8) {
+        yatayKaydirmaKilitRef.current = Math.abs(deltaX) > Math.abs(deltaY) * 1.05;
       }
     }
 
@@ -2446,16 +2448,25 @@ export default function UmreYonetimApp() {
       return;
     }
 
-    const gecisEsigi = Math.min(95, ekranGenisligi * 0.22);
+    const deltaY = e.changedTouches[0].clientY - touchStartYRef.current;
+    const yatayKaydirmaMi =
+      yatayKaydirmaKilitRef.current ??
+      (Math.abs(deltaX) > 18 && Math.abs(deltaX) > Math.abs(deltaY) * 1.1);
+
+    const gecenSureMs = Math.max(1, Date.now() - touchStartTimeRef.current);
+    const kaydirmaHizi = Math.abs(deltaX) / gecenSureMs;
+    const hizliKaydirma = kaydirmaHizi > 0.22 && Math.abs(deltaX) > 22;
+    const gecisEsigi = Math.min(52, ekranGenisligi * 0.13);
+    const gecisYeterli = Math.abs(deltaX) > gecisEsigi || hizliKaydirma;
 
     if (
-      yatayKaydirmaKilitRef.current &&
+      yatayKaydirmaMi &&
       !menuAcik &&
       !(aktifSekme === "turlar" && seciliTurDetayId)
     ) {
-      if (deltaX < -gecisEsigi && suAnkiSekmeIndex < SEKME_SIRASI.length - 1) {
+      if (deltaX < 0 && gecisYeterli && suAnkiSekmeIndex < SEKME_SIRASI.length - 1) {
         sekmeyeGec(SEKME_SIRASI[suAnkiSekmeIndex + 1]);
-      } else if (deltaX > gecisEsigi && suAnkiSekmeIndex > 0) {
+      } else if (deltaX > 0 && gecisYeterli && suAnkiSekmeIndex > 0) {
         sekmeyeGec(SEKME_SIRASI[suAnkiSekmeIndex - 1]);
       } else {
         pagerPozisyonuUygula(0, true);
