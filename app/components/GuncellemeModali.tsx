@@ -14,6 +14,11 @@ import {
   Zap,
 } from "lucide-react";
 
+export interface SurumNotuKaydi {
+  version: string;
+  notes: string[];
+}
+
 export interface GuncellemeBilgisi {
   version: string;
   minNativeVersion?: string;
@@ -24,7 +29,27 @@ export interface GuncellemeBilgisi {
   apkUrl?: string;
   exeUrl?: string;
   notes?: string;
+  changelog?: SurumNotuKaydi[];
 }
+
+const surumKarsilastir = (a: string, b: string): number => {
+  const pa = String(a || "0")
+    .replace(/^v/i, "")
+    .split(".")
+    .map((n) => parseInt(n, 10) || 0);
+  const pb = String(b || "0")
+    .replace(/^v/i, "")
+    .split(".")
+    .map((n) => parseInt(n, 10) || 0);
+  const len = Math.max(pa.length, pb.length);
+  for (let i = 0; i < len; i++) {
+    const va = pa[i] ?? 0;
+    const vb = pb[i] ?? 0;
+    if (va > vb) return 1;
+    if (va < vb) return -1;
+  }
+  return 0;
+};
 
 interface Props {
   bilgi: GuncellemeBilgisi;
@@ -143,10 +168,29 @@ export default function GuncellemeModali({
 
   const tarayiciYedekUrl = electronMu ? bilgi.exeUrl || "" : bilgi.apkUrl || "";
 
-  const notSatirlari = (bilgi.notes || "")
-    .split("\n")
-    .map((s) => s.trim())
-    .filter(Boolean);
+  const surumNotGruplari: SurumNotuKaydi[] = (() => {
+    if (Array.isArray(bilgi.changelog) && bilgi.changelog.length > 0) {
+      const aralik = bilgi.changelog
+        .filter(
+          (kayit) =>
+            kayit?.version &&
+            Array.isArray(kayit.notes) &&
+            kayit.notes.length > 0 &&
+            surumKarsilastir(kayit.version, mevcutSurum) > 0 &&
+            surumKarsilastir(kayit.version, bilgi.version) <= 0
+        )
+        .sort((a, b) => surumKarsilastir(b.version, a.version));
+      if (aralik.length > 0) return aralik;
+    }
+
+    const satirlar = (bilgi.notes || "")
+      .split("\n")
+      .map((s) => s.trim())
+      .filter(Boolean);
+    return satirlar.length > 0
+      ? [{ version: bilgi.version, notes: satirlar }]
+      : [];
+  })();
 
   const indirmeyiBaslat = async () => {
     if (!hedefUrl) {
@@ -341,24 +385,41 @@ export default function GuncellemeModali({
             </div>
           </div>
 
-          {notSatirlari.length > 0 &&
+          {surumNotGruplari.length > 0 &&
             (durum === "hazir" ||
               durum === "indiriliyor" ||
               durum === "indi") && (
-              <div className="p-3.5 rounded-2xl bg-stone-50 border border-stone-200/80 space-y-1.5">
+              <div className="p-3.5 rounded-2xl bg-stone-50 border border-stone-200/80 space-y-2">
                 <p className="text-[11px] font-bold uppercase tracking-wider text-stone-400">
-                  Bu Sürümdeki Yenilikler
+                  {surumNotGruplari.length > 1
+                    ? "Güncelleme Notları (v" +
+                      mevcutSurum +
+                      " → v" +
+                      bilgi.version +
+                      ")"
+                    : "Bu Sürümdeki Yenilikler"}
                 </p>
-                <ul className="space-y-1 text-xs text-stone-700 leading-relaxed max-h-36 overflow-y-auto">
-                  {notSatirlari.map((satir, i) => (
-                    <li key={i} className="flex items-start gap-1.5">
-                      <span className="text-[var(--ns-accent-text,#9E7538)] font-bold">
-                        •
-                      </span>
-                      <span>{satir.replace(/^[-•*]\s*/, "")}</span>
-                    </li>
+                <div className="space-y-2.5 max-h-48 overflow-y-auto pr-1">
+                  {surumNotGruplari.map((grup) => (
+                    <div key={grup.version} className="space-y-1">
+                      {surumNotGruplari.length > 1 && (
+                        <span className="inline-block px-2 py-0.5 rounded-md bg-[#141416] text-[var(--ns-accent,#DFB468)] font-mono text-[10px] font-bold">
+                          v{grup.version}
+                        </span>
+                      )}
+                      <ul className="space-y-1 text-xs text-stone-700 leading-relaxed">
+                        {grup.notes.map((satir, i) => (
+                          <li key={i} className="flex items-start gap-1.5">
+                            <span className="text-[var(--ns-accent-text,#9E7538)] font-bold">
+                              •
+                            </span>
+                            <span>{satir.replace(/^[-•*]\s*/, "")}</span>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
                   ))}
-                </ul>
+                </div>
               </div>
             )}
 

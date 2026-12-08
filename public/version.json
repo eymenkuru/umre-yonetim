@@ -1,7 +1,39 @@
 {
-  "version": "1.5.2",
+  "version": "1.5.3",
   "minNativeVersion": "1.5.0",
   "apkUrl": "https://github.com/eymenkuru/umre-yonetim/releases/download/latest-apk/NurusiyahTurizm.apk",
   "exeUrl": "https://github.com/eymenkuru/umre-yonetim/releases/download/latest-apk/Nurusiyah.Panel.Setup.1.5.0.exe",
-  "notes": "Anlık Güncelleme Algılama: Yeni sürümler artık 5 dakika beklemeden yayınlandığı saniyede algılanır\nKasa & Döviz Kuru Bulut Eşitlemesi: Sabit/canlı kur ayarları ve kasa kalem adetleri cihazlar arasında otomatik eşitlenir\nMobilde yan paneldeki Operasyon Not Defteri yatay taşma sorunu giderildi"
+  "notes": "[v1.5.3] Sistem, Bulut ve Sürüm Kontrolü kartı Veri Yedekleme ekranının en üstüne taşındı; birden fazla sürüm atlayan kullanıcılar için birleşik güncelleme notları eklendi\n[v1.5.2] Anlık Güncelleme Algılama: Yeni sürümler 5 dakika beklemeden yayınlandığı saniyede algılanır\n[v1.5.1] Kasa & Döviz Kuru Bulut Eşitlemesi: Sabit/canlı kur ayarları ve kasa kalem adetleri cihazlar arasında otomatik eşitlenir; SAR-USD yuvarlama farkı ve mobil yan panel not defteri kayması giderildi\n[v1.5.0] Hızlı Güncelleme Altyapısı (Windows & Android): Normal güncellemelerde yalnızca ~2-3 MB paket indirilir ve kurulum ekranı açılmadan 1-2 saniyede uygulanır; tur checklist pasaport/vize/çanta otomasyonu ve önceden ödenen gider gösterimi eklendi",
+  "changelog": [
+    {
+      "version": "1.5.3",
+      "notes": [
+        "Veri Yedekleme ekranında Sistem, Bulut ve Sürüm Kontrolü bölümü en üste alındı",
+        "Birden fazla sürüm atlanarak yapılan güncellemelerde aradaki tüm sürümlerin notları tek ekranda birleşik olarak gösterilir"
+      ]
+    },
+    {
+      "version": "1.5.2",
+      "notes": [
+        "Anlık Güncelleme Algılama: Yeni sürümler 5 dakika önbellek beklemeden yayınlandığı saniyede algılanır"
+      ]
+    },
+    {
+      "version": "1.5.1",
+      "notes": [
+        "Kasa & Döviz Kuru Bulut Eşitlemesi: Sabit/canlı kur ayarları ve kasa kalem adetleri tüm cihazlar arasında otomatik eşitlenir; cihazlar arası kâr farkı giderildi",
+        "SAR-USD dönüşümlerindeki TL yuvarlama sapması kaldırıldı",
+        "Mobilde yan paneldeki Operasyon Not Defteri yatay kayma sorunu giderildi"
+      ]
+    },
+    {
+      "version": "1.5.0",
+      "notes": [
+        "Hızlı Güncelleme Altyapısı (Windows & Android): Normal güncellemelerde tam kurulum yerine yalnızca ~2-3 MB'lık değişen paket indirilir ve 1-2 saniyede uygulanır",
+        "Güvenli Güncelleme Koruması: SHA-256 doğrulaması ve olası hatada otomatik eski sürüme dönme mekanizması eklendi",
+        "Tur Checklist Otomasyonu: Pasaport, vize ve çanta maddeleri ilgili turdaki tüm yolcular tamamlandığında otomatik tiklenir",
+        "Kasa & Tur Finans düzenlemeleri, önceden ödenen gider notu ve modal sürükleme düzeltmeleri"
+      ]
+    }
+  ]
 }

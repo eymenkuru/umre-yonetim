@@ -122,7 +122,7 @@ const yerelOdalariYaz = (
 const SUPABASE_URL = "https://qujpptzycjoiesrmuhmw.supabase.co";
 const SUPABASE_KEY = "sb_publishable_vHKonYCTIWcLekgvLi-RaA_0QvVtmJw";
 
-const MEVCUT_SURUM = "1.5.2";
+const MEVCUT_SURUM = "1.5.3";
 const SURUM_KONTROL_URL =
   "https://raw.githubusercontent.com/eymenkuru/umre-yonetim/main/public/version.json";
 
@@ -6747,42 +6747,6 @@ const handleYedekIndir = async () => {
                   <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
                     <div className="bg-white p-6 rounded-2xl border border-stone-200 shadow-xs space-y-4">
                       <div className="flex items-center gap-2.5 border-b border-stone-100 pb-3">
-                        <Database className="w-5 h-5 text-[var(--ns-accent-text,#9E7538)]" />
-                        <h3 className="font-bold text-stone-800">
-                          Dosya Yedekleme &amp; Geri Yükleme
-                        </h3>
-                      </div>
-
-                      <p className="text-xs text-stone-500 leading-relaxed">
-                        Tüm turlarınızı, umrecilerinizi ve kasa hareketlerinizi cihazınıza
-                        tek bir dosya halinde indirebilir veya yedekten geri yükleyebilirsiniz.
-                      </p>
-
-                      <div className="space-y-2.5 pt-1">
-                        <button
-                          type="button"
-                          onClick={handleYedekIndir}
-                          className="touch-manipulation w-full flex items-center justify-center gap-2 bg-[#141416] hover:bg-zinc-800 text-[var(--ns-accent,#DFB468)] px-4 py-3 rounded-xl text-xs md:text-sm font-semibold transition"
-                        >
-                          <Download className="w-4 h-4" />
-                          Tam Sistem Yedeği İndir (.json)
-                        </button>
-
-                        <label className="touch-manipulation w-full flex items-center justify-center gap-2 bg-stone-100 hover:bg-stone-200 text-stone-800 px-4 py-3 rounded-xl text-xs md:text-sm font-semibold cursor-pointer transition">
-                          <Upload className="w-4 h-4" />
-                          Yedek Dosyasından (.json) Geri Yükle
-                          <input
-                            type="file"
-                            accept=".json"
-                            onChange={handleYedekYukle}
-                            className="hidden"
-                          />
-                        </label>
-                      </div>
-                    </div>
-
-                    <div className="bg-white p-6 rounded-2xl border border-stone-200 shadow-xs space-y-4">
-                      <div className="flex items-center gap-2.5 border-b border-stone-100 pb-3">
                         <ShieldCheck className="w-5 h-5 text-[var(--ns-accent-text,#9E7538)]" />
                         <h3 className="font-bold text-stone-800">
                           Sistem, Bulut &amp; Sürüm Kontrolü
@@ -6840,6 +6804,42 @@ const handleYedekIndir = async () => {
                         >
                           Bulutla Eşitle
                         </button>
+                      </div>
+                    </div>
+
+                    <div className="bg-white p-6 rounded-2xl border border-stone-200 shadow-xs space-y-4">
+                      <div className="flex items-center gap-2.5 border-b border-stone-100 pb-3">
+                        <Database className="w-5 h-5 text-[var(--ns-accent-text,#9E7538)]" />
+                        <h3 className="font-bold text-stone-800">
+                          Dosya Yedekleme &amp; Geri Yükleme
+                        </h3>
+                      </div>
+
+                      <p className="text-xs text-stone-500 leading-relaxed">
+                        Tüm turlarınızı, umrecilerinizi ve kasa hareketlerinizi cihazınıza
+                        tek bir dosya halinde indirebilir veya yedekten geri yükleyebilirsiniz.
+                      </p>
+
+                      <div className="space-y-2.5 pt-1">
+                        <button
+                          type="button"
+                          onClick={handleYedekIndir}
+                          className="touch-manipulation w-full flex items-center justify-center gap-2 bg-[#141416] hover:bg-zinc-800 text-[var(--ns-accent,#DFB468)] px-4 py-3 rounded-xl text-xs md:text-sm font-semibold transition"
+                        >
+                          <Download className="w-4 h-4" />
+                          Tam Sistem Yedeği İndir (.json)
+                        </button>
+
+                        <label className="touch-manipulation w-full flex items-center justify-center gap-2 bg-stone-100 hover:bg-stone-200 text-stone-800 px-4 py-3 rounded-xl text-xs md:text-sm font-semibold cursor-pointer transition">
+                          <Upload className="w-4 h-4" />
+                          Yedek Dosyasından (.json) Geri Yükle
+                          <input
+                            type="file"
+                            accept=".json"
+                            onChange={handleYedekYukle}
+                            className="hidden"
+                          />
+                        </label>
                       </div>
                     </div>
                   </div>
