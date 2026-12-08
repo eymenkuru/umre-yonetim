@@ -122,7 +122,7 @@ const yerelOdalariYaz = (
 const SUPABASE_URL = "https://qujpptzycjoiesrmuhmw.supabase.co";
 const SUPABASE_KEY = "sb_publishable_vHKonYCTIWcLekgvLi-RaA_0QvVtmJw";
 
-const MEVCUT_SURUM = "1.5.4";
+const MEVCUT_SURUM = "1.5.5";
 const SURUM_KONTROL_URL =
   "https://raw.githubusercontent.com/eymenkuru/umre-yonetim/main/public/version.json";
 
@@ -266,6 +266,26 @@ interface EvrenselAramaOgesi {
   aksiyon: () => void;
 }
 
+function SayfaKapsayiciIcerik({
+  children,
+}: {
+  aktif: boolean;
+  deps: unknown[];
+  children: React.ReactNode;
+}) {
+  return <>{children}</>;
+}
+
+const SayfaKapsayici = React.memo(SayfaKapsayiciIcerik, (prev, next) => {
+  if (!prev.aktif && !next.aktif) return true;
+  if (prev.aktif !== next.aktif) return false;
+  if (prev.deps.length !== next.deps.length) return false;
+  for (let i = 0; i < prev.deps.length; i++) {
+    if (!Object.is(prev.deps[i], next.deps[i])) return false;
+  }
+  return true;
+});
+
 export default function UmreYonetimApp() {
   const [acilisGoster, setAcilisGoster] = useState<boolean>(true);
 
@@ -288,6 +308,10 @@ export default function UmreYonetimApp() {
   const [umreciEksikFiltresi, setUmreciEksikFiltresi] = useState<boolean>(false);
   const [menuAcik, setMenuAcik] = useState<boolean>(false);
   const [yuklendi, setYuklendi] = useState<boolean>(false);
+  const [ziyaretEdilenSekmeler, setZiyaretEdilenSekmeler] = useState<string[]>([
+    "genel-bakis",
+  ]);
+  const bulutGecikmeRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const [navGecmis, setNavGecmis] = useState<{
     yigin: NavigasyonDurumu[];
@@ -675,7 +699,7 @@ export default function UmreYonetimApp() {
       if (!el) return;
       const efektKullan = animasyonlu && animasyonAktif;
       el.style.transition = efektKullan
-        ? "transform 340ms cubic-bezier(0.18, 0.89, 0.32, 1.08)"
+        ? "transform 280ms cubic-bezier(0.22, 1, 0.36, 1)"
         : "none";
       const hedefX = -suAnkiSekmeIndex * ekranGenisligi + deltaX;
       el.style.transform = `translate3d(${hedefX}px, 0, 0)`;
@@ -776,6 +800,9 @@ export default function UmreYonetimApp() {
     setUmreciAnaMod(hedef.umreciMod);
     setAyarlarAltSekme(hedef.ayarlarAlt);
     setUmreciEksikFiltresi(hedef.eksikFiltre);
+    setZiyaretEdilenSekmeler((prev) =>
+      prev.includes(hedef.sekme) ? prev : [...prev, hedef.sekme]
+    );
   };
 
   const navigasyonKaydet = useCallback((kismi: Partial<NavigasyonDurumu>) => {
@@ -1345,12 +1372,6 @@ export default function UmreYonetimApp() {
   }, []);
 
   const aramaPenceresiniAc = useCallback(() => {
-    try {
-      const kayitliKasa = JSON.parse(localStorage.getItem("nurusiyah_kasa_v2") || "[]");
-      if (Array.isArray(kayitliKasa)) setKasaAramaListesi(kayitliKasa);
-    } catch {
-      setKasaAramaListesi([]);
-    }
     setHizliAramaSorgu("");
     setSeciliAramaIndeks(-1);
     setHizliAramaAcik(true);
@@ -2270,7 +2291,8 @@ export default function UmreYonetimApp() {
     }
 
     navigasyonKaydet(guncelleme);
-    buluttanCek(false);
+    if (bulutGecikmeRef.current) clearTimeout(bulutGecikmeRef.current);
+    bulutGecikmeRef.current = setTimeout(() => buluttanCek(false), 450);
   };
 
   const anaSayfayaSifirla = () => {
@@ -2292,10 +2314,20 @@ export default function UmreYonetimApp() {
   useEffect(() => {
     const track = pagerTrackRef.current;
     if (!track) return;
-    Array.from(track.children).forEach((sayfa) => {
-      (sayfa as HTMLElement).scrollTop = 0;
-    });
-  }, [aktifSekme, seciliTurDetayId]);
+    if (seciliTurDetayId !== null) {
+      const turSayfa = track.children[1] as HTMLElement | undefined;
+      if (turSayfa) turSayfa.scrollTop = 0;
+      return;
+    }
+    const zamanlayici = setTimeout(() => {
+      Array.from(track.children).forEach((sayfa, idx) => {
+        if (idx !== suAnkiSekmeIndex) {
+          (sayfa as HTMLElement).scrollTop = 0;
+        }
+      });
+    }, 320);
+    return () => clearTimeout(zamanlayici);
+  }, [aktifSekme, seciliTurDetayId, suAnkiSekmeIndex]);
 
   const kulpTouchStart = (e: React.TouchEvent) => {
     e.stopPropagation();
@@ -3773,6 +3805,7 @@ const handleYedekIndir = async () => {
   ];
 
   const evrenselSonuclar = ((): EvrenselAramaOgesi[] => {
+    if (!hizliAramaAcik) return [];
     const q = trNormal(hizliAramaSorgu);
 
     if (!q) {
@@ -4761,9 +4794,9 @@ const handleYedekIndir = async () => {
 
                   <div className="relative h-8 w-[64px] shrink-0">
                     <div
-                      className={`absolute right-0 top-0 rounded-xl border overflow-hidden transform-gpu will-change-[width] transition-[width,background-color,border-color] duration-200 ease-out ${
+                      className={`absolute right-0 top-0 rounded-xl border overflow-hidden ${
                         hizliAramaAcik
-                          ? "z-50 w-[calc(100vw-48px)] max-w-[340px] bg-white border-[var(--ns-accent,#DFB468)] shadow-2xl"
+                          ? "z-50 w-[calc(100vw-48px)] max-w-[340px] bg-white border-[var(--ns-accent,#DFB468)] shadow-2xl origin-top-right animate-ns-pop"
                           : "z-10 w-[64px] bg-stone-50 border-stone-200 hover:border-[var(--ns-accent,#DFB468)] active:scale-95 cursor-pointer select-none"
                       }`}
                       onClick={() => {
@@ -4964,7 +4997,10 @@ const handleYedekIndir = async () => {
         >
           {/* SAYFA 1: GENEL BAKIŞ */}
           <div
-            style={{ width: `${ekranGenisligi}px` }}
+            style={{
+              width: `${ekranGenisligi}px`,
+              visibility: suAnkiSekmeIndex > 1 ? "hidden" : "visible",
+            }}
             className="h-full shrink-0 overflow-y-auto overscroll-contain px-3 md:px-6 lg:px-8 border-r border-stone-200/40 pb-32"
           >
             <div className="max-w-7xl mx-auto w-full space-y-5 pt-1">
@@ -5887,148 +5923,249 @@ const handleYedekIndir = async () => {
 
           {/* SAYFA 2: TURLAR & HESAPLAYICI */}
           <div
-            style={{ width: `${ekranGenisligi}px` }}
+            style={{
+              width: `${ekranGenisligi}px`,
+              visibility: Math.abs(1 - suAnkiSekmeIndex) > 1 ? "hidden" : "visible",
+            }}
             className="h-full shrink-0 overflow-y-auto overscroll-contain px-3 md:px-6 lg:px-8 border-r border-stone-200/40 pb-32"
           >
             <div className="max-w-7xl mx-auto w-full pt-1">
-              {yuklendi && (!acilisGoster || aktifSekme === "turlar") && (seciliDetayTuru ? (
-                <div key={`tur-detay-${seciliDetayTuru.id}`} className="animate-ns-enter">
-                  <TurDetay
-                    tur={seciliDetayTuru}
-                    varsayilanDoviz={varsayilanDoviz}
-                    usdKur={usdKur}
-                    sarKur={sarKur}
-                    turlar={turlar}
-                    umreciler={umreciler}
-                    kayitliOdalar={
-                      odalamaHaritasi[String(seciliDetayTuru.id)] || []
-                    }
-                    kayitliKilitliOdalar={
-                      kilitliOdalarHaritasi[String(seciliDetayTuru.id)] || {}
-                    }
-                    kayitliMedineOdalar={
-                      odalamaHaritasi[`${seciliDetayTuru.id}_medine`]
-                    }
-                    kayitliMedineKilitliOdalar={
-                      kilitliOdalarHaritasi[`${seciliDetayTuru.id}_medine`]
-                    }
-                    onOdalarDegistir={handleOdalamaGuncelle}
-                    onGeriDon={() => navigasyonKaydet({ turDetayId: null })}
-                    onTurGuncelle={(guncel) => handleTurKaydet(guncel, true)}
-                    onTurSil={(id) => {
-                      handleTurSil(id);
-                      navigasyonKaydet({ turDetayId: null });
-                    }}
-                    onUmreciEkle={handleUmreciEkle}
-                    onUmreciGuncelle={handleUmreciGuncelle}
-                    onTopluPnrAta={handleTopluPnrAta}
-                    onOdemeEkle={handleOdemeEkle}
-                    onUmreciSil={handleUmreciSil}
-                    onPasaportToggle={handlePasaportToggle}
-                    onVizeDegistir={handleVizeDegistir}
-                    onCantaToggle={handleCantaToggle}
-                  />
-                </div>
-              ) : (
-                <div key="tur-liste" className="animate-ns-enter">
-                  <TurHesaplayici
-                    aktifSekme={aktifSekme}
-                    disAltSekme={turAltSekme}
-                    onAltSekmeDegistir={(alt) => navigasyonKaydet({ turAlt: alt })}
-                    varsayilanDoviz={varsayilanDoviz}
-                    usdKur={usdKur}
-                    sarKur={sarKur}
-                    turlar={turlar}
-                    silinenTurlar={silinenTurlar}
-                    umreciler={umreciler}
-                    onTurKaydet={handleTurKaydet}
-                    onTurSil={handleTurSil}
-                    onTurGeriYukle={handleTurGeriYukle}
-                    onTurKaliciSil={handleTurKaliciSil}
-                    onTurDetayAc={(id) => navigasyonKaydet({ turDetayId: id })}
-                  />
-                </div>
-              ))}
+              {yuklendi &&
+                (!acilisGoster || aktifSekme === "turlar") &&
+                (Math.abs(1 - suAnkiSekmeIndex) <= 1 ||
+                  ziyaretEdilenSekmeler.includes("turlar")) && (
+                  <SayfaKapsayici
+                    aktif={aktifSekme === "turlar"}
+                    deps={[
+                      seciliDetayTuru,
+                      turAltSekme,
+                      varsayilanDoviz,
+                      usdKur,
+                      sarKur,
+                      turlar,
+                      silinenTurlar,
+                      umreciler,
+                      odalamaHaritasi,
+                      kilitliOdalarHaritasi,
+                      titresimAktif,
+                    ]}
+                  >
+                    {seciliDetayTuru ? (
+                      <div
+                        key={`tur-detay-${seciliDetayTuru.id}`}
+                        className="animate-ns-enter"
+                      >
+                        <TurDetay
+                          tur={seciliDetayTuru}
+                          varsayilanDoviz={varsayilanDoviz}
+                          usdKur={usdKur}
+                          sarKur={sarKur}
+                          turlar={turlar}
+                          umreciler={umreciler}
+                          kayitliOdalar={
+                            odalamaHaritasi[String(seciliDetayTuru.id)] || []
+                          }
+                          kayitliKilitliOdalar={
+                            kilitliOdalarHaritasi[String(seciliDetayTuru.id)] || {}
+                          }
+                          kayitliMedineOdalar={
+                            odalamaHaritasi[`${seciliDetayTuru.id}_medine`]
+                          }
+                          kayitliMedineKilitliOdalar={
+                            kilitliOdalarHaritasi[`${seciliDetayTuru.id}_medine`]
+                          }
+                          onOdalarDegistir={handleOdalamaGuncelle}
+                          onGeriDon={() => navigasyonKaydet({ turDetayId: null })}
+                          onTurGuncelle={(guncel) => handleTurKaydet(guncel, true)}
+                          onTurSil={(id) => {
+                            handleTurSil(id);
+                            navigasyonKaydet({ turDetayId: null });
+                          }}
+                          onUmreciEkle={handleUmreciEkle}
+                          onUmreciGuncelle={handleUmreciGuncelle}
+                          onTopluPnrAta={handleTopluPnrAta}
+                          onOdemeEkle={handleOdemeEkle}
+                          onUmreciSil={handleUmreciSil}
+                          onPasaportToggle={handlePasaportToggle}
+                          onVizeDegistir={handleVizeDegistir}
+                          onCantaToggle={handleCantaToggle}
+                        />
+                      </div>
+                    ) : (
+                      <div key="tur-liste" className="animate-ns-enter">
+                        <TurHesaplayici
+                          aktifSekme={aktifSekme}
+                          disAltSekme={turAltSekme}
+                          onAltSekmeDegistir={(alt) =>
+                            navigasyonKaydet({ turAlt: alt })
+                          }
+                          varsayilanDoviz={varsayilanDoviz}
+                          usdKur={usdKur}
+                          sarKur={sarKur}
+                          turlar={turlar}
+                          silinenTurlar={silinenTurlar}
+                          umreciler={umreciler}
+                          onTurKaydet={handleTurKaydet}
+                          onTurSil={handleTurSil}
+                          onTurGeriYukle={handleTurGeriYukle}
+                          onTurKaliciSil={handleTurKaliciSil}
+                          onTurDetayAc={(id) =>
+                            navigasyonKaydet({ turDetayId: id })
+                          }
+                        />
+                      </div>
+                    )}
+                  </SayfaKapsayici>
+                )}
             </div>
           </div>
 
           {/* SAYFA 3: UMRECİLER & EVRAK */}
           <div
-            style={{ width: `${ekranGenisligi}px` }}
+            style={{
+              width: `${ekranGenisligi}px`,
+              visibility: Math.abs(2 - suAnkiSekmeIndex) > 1 ? "hidden" : "visible",
+            }}
             className="h-full shrink-0 overflow-y-auto overscroll-contain px-3 md:px-6 lg:px-8 border-r border-stone-200/40 pb-32"
           >
             <div className="max-w-7xl mx-auto w-full pt-1">
-              {yuklendi && (!acilisGoster || aktifSekme === "umreciler") && (
-                <UmreciTakip
-                  aktifSekme={aktifSekme}
-                  disAnaMod={umreciAnaMod}
-                  onAnaModDegistir={(mod) => navigasyonKaydet({ umreciMod: mod })}
-                  turlar={turlar}
-                  umreciler={umreciler}
-                  varsayilanDoviz={varsayilanDoviz}
-                  usdKur={usdKur}
-                  sarKur={sarKur}
-                  varsayilanSadeceEksikler={umreciEksikFiltresi}
-                  onUmreciEkle={handleUmreciEkle}
-                  onTopluUmreciEkle={handleTopluUmreciEkle}
-                  onUmreciGuncelle={handleUmreciGuncelle}
-                  onOdemeEkle={handleOdemeEkle}
-                  onUmreciSil={handleUmreciSil}
-                  onPasaportToggle={handlePasaportToggle}
-                  onVizeDegistir={handleVizeDegistir}
-                  onCantaToggle={handleCantaToggle}
-                />
-              )}
+              {yuklendi &&
+                (!acilisGoster || aktifSekme === "umreciler") &&
+                (Math.abs(2 - suAnkiSekmeIndex) <= 1 ||
+                  ziyaretEdilenSekmeler.includes("umreciler")) && (
+                  <SayfaKapsayici
+                    aktif={aktifSekme === "umreciler"}
+                    deps={[
+                      umreciAnaMod,
+                      umreciEksikFiltresi,
+                      varsayilanDoviz,
+                      usdKur,
+                      sarKur,
+                      turlar,
+                      silinenTurlar,
+                      umreciler,
+                      titresimAktif,
+                    ]}
+                  >
+                    <UmreciTakip
+                      aktifSekme={aktifSekme}
+                      disAnaMod={umreciAnaMod}
+                      onAnaModDegistir={(mod) =>
+                        navigasyonKaydet({ umreciMod: mod })
+                      }
+                      turlar={turlar}
+                      umreciler={umreciler}
+                      varsayilanDoviz={varsayilanDoviz}
+                      usdKur={usdKur}
+                      sarKur={sarKur}
+                      varsayilanSadeceEksikler={umreciEksikFiltresi}
+                      onUmreciEkle={handleUmreciEkle}
+                      onTopluUmreciEkle={handleTopluUmreciEkle}
+                      onUmreciGuncelle={handleUmreciGuncelle}
+                      onOdemeEkle={handleOdemeEkle}
+                      onUmreciSil={handleUmreciSil}
+                      onPasaportToggle={handlePasaportToggle}
+                      onVizeDegistir={handleVizeDegistir}
+                      onCantaToggle={handleCantaToggle}
+                    />
+                  </SayfaKapsayici>
+                )}
             </div>
           </div>
 
           {/* SAYFA 4: LİSTELER & EXCEL/PDF */}
           <div
-            style={{ width: `${ekranGenisligi}px` }}
+            style={{
+              width: `${ekranGenisligi}px`,
+              visibility: Math.abs(3 - suAnkiSekmeIndex) > 1 ? "hidden" : "visible",
+            }}
             className="h-full shrink-0 overflow-y-auto overscroll-contain px-3 md:px-6 lg:px-8 border-r border-stone-200/40 pb-32"
           >
             <div className="max-w-7xl mx-auto w-full pt-1">
-              {yuklendi && (!acilisGoster || aktifSekme === "yazdir") && (
-                <ListeYazdirmaAraci
-                  key={sablonYenileKey}
-                  turlar={turlar}
-                  umreciler={umreciler}
-                  odalamaHaritasi={odalamaHaritasi}
-                  disCiktiModu={yazdirCiktiModu}
-                  onCiktiModuDegistir={(mod) => setYazdirCiktiModu(mod)}
-                  onSablonGuncelle={handleSablonGuncelle}
-                />
-              )}
+              {yuklendi &&
+                (!acilisGoster || aktifSekme === "yazdir") &&
+                (Math.abs(3 - suAnkiSekmeIndex) <= 1 ||
+                  ziyaretEdilenSekmeler.includes("yazdir")) && (
+                  <SayfaKapsayici
+                    aktif={aktifSekme === "yazdir"}
+                    deps={[
+                      sablonYenileKey,
+                      yazdirCiktiModu,
+                      turlar,
+                      silinenTurlar,
+                      umreciler,
+                      odalamaHaritasi,
+                      titresimAktif,
+                    ]}
+                  >
+                    <ListeYazdirmaAraci
+                      key={sablonYenileKey}
+                      turlar={turlar}
+                      umreciler={umreciler}
+                      odalamaHaritasi={odalamaHaritasi}
+                      disCiktiModu={yazdirCiktiModu}
+                      onCiktiModuDegistir={(mod) => setYazdirCiktiModu(mod)}
+                      onSablonGuncelle={handleSablonGuncelle}
+                    />
+                  </SayfaKapsayici>
+                )}
             </div>
           </div>
 
           {/* SAYFA 5: KASA & ÖDEMELER */}
           <div
-            style={{ width: `${ekranGenisligi}px` }}
+            style={{
+              width: `${ekranGenisligi}px`,
+              visibility: Math.abs(4 - suAnkiSekmeIndex) > 1 ? "hidden" : "visible",
+            }}
             className="h-full shrink-0 overflow-y-auto overscroll-contain px-3 md:px-6 lg:px-8 border-r border-stone-200/40 pb-32"
           >
             <div className="max-w-7xl mx-auto w-full pt-1">
-              {yuklendi && (!acilisGoster || aktifSekme === "kasa") && (
-                <KasaYonetimi
-                  turlar={turlar}
-                  umreciler={umreciler}
-                  varsayilanDoviz={varsayilanDoviz}
-                  usdKur={usdKur}
-                  sarKur={sarKur}
-                  usdSarKur={usdSarKur}
-                  sarTrySabit={kurModlari.sarTrySabit}
-                  disAltSekme={kasaAltSekme}
-                  onAltSekmeDegistir={(alt) => navigasyonKaydet({ kasaAlt: alt })}
-                  onKasaGuncelle={handleKasaGuncelle}
-                  onKalemAdetGuncelle={handleKalemAdetGuncelle}
-                />
-              )}
+              {yuklendi &&
+                (!acilisGoster || aktifSekme === "kasa") &&
+                (Math.abs(4 - suAnkiSekmeIndex) <= 1 ||
+                  ziyaretEdilenSekmeler.includes("kasa")) && (
+                  <SayfaKapsayici
+                    aktif={aktifSekme === "kasa"}
+                    deps={[
+                      kasaAltSekme,
+                      varsayilanDoviz,
+                      usdKur,
+                      sarKur,
+                      usdSarKur,
+                      kurModlari.sarTrySabit,
+                      turlar,
+                      silinenTurlar,
+                      umreciler,
+                      titresimAktif,
+                    ]}
+                  >
+                    <KasaYonetimi
+                      turlar={turlar}
+                      umreciler={umreciler}
+                      varsayilanDoviz={varsayilanDoviz}
+                      usdKur={usdKur}
+                      sarKur={sarKur}
+                      usdSarKur={usdSarKur}
+                      sarTrySabit={kurModlari.sarTrySabit}
+                      disAltSekme={kasaAltSekme}
+                      onAltSekmeDegistir={(alt) =>
+                        navigasyonKaydet({ kasaAlt: alt })
+                      }
+                      onKasaGuncelle={handleKasaGuncelle}
+                      onKalemAdetGuncelle={handleKalemAdetGuncelle}
+                    />
+                  </SayfaKapsayici>
+                )}
             </div>
           </div>
 
           {/* SAYFA 6: KATEGORİ BAZLI MODERN AYARLAR & KILAVUZ */}
           <div
-            style={{ width: `${ekranGenisligi}px` }}
+            style={{
+              width: `${ekranGenisligi}px`,
+              visibility: Math.abs(5 - suAnkiSekmeIndex) > 1 ? "hidden" : "visible",
+            }}
             className="h-full shrink-0 overflow-y-auto overscroll-contain px-3 md:px-6 lg:px-8 pb-32"
           >
             <div className="max-w-7xl mx-auto w-full space-y-4 pt-1">
@@ -7326,10 +7463,10 @@ const handleYedekIndir = async () => {
           className="fixed inset-x-0 z-40 px-3 pointer-events-none flex justify-center"
         >
           <nav
-            className={`pointer-events-auto w-full max-w-xl rounded-3xl p-1.5 border shadow-xl backdrop-blur-md ${
+            className={`pointer-events-auto w-full max-w-xl rounded-3xl p-1.5 border shadow-xl md:backdrop-blur-md ${
               koyuTema
-                ? "bg-[#18181C]/75 border-white/15"
-                : "bg-white/75 border-stone-300/70"
+                ? "bg-[#18181C]/95 md:bg-[#18181C]/75 border-white/15"
+                : "bg-white/95 md:bg-white/75 border-stone-300/70"
             }`}
           >
             <div className="grid grid-cols-6 gap-1">
