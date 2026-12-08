@@ -11,10 +11,16 @@ import {
   Sparkles,
   ExternalLink,
   ShieldAlert,
+  Zap,
 } from "lucide-react";
 
 export interface GuncellemeBilgisi {
   version: string;
+  minNativeVersion?: string;
+  updateType?: "bundle" | "native";
+  bundleUrl?: string;
+  bundleSha256?: string;
+  bundleSize?: number;
   apkUrl?: string;
   exeUrl?: string;
   notes?: string;
@@ -32,6 +38,13 @@ type Durum = "hazir" | "indiriliyor" | "indi" | "izin-gerekli" | "hata";
 interface NativeUpdaterPlugin {
   downloadApk(options: { url: string }): Promise<{ path: string }>;
   installApk(): Promise<{ installed: boolean; permissionRequired?: boolean }>;
+  downloadBundle(options: {
+    url: string;
+    version: string;
+    sha256?: string;
+    expectedSize?: number;
+  }): Promise<{ version: string; path: string }>;
+  applyBundle(): Promise<{ applied: boolean }>;
   addListener(
     eventName: "downloadProgress",
     listenerFunc: (data: {
@@ -44,7 +57,7 @@ interface NativeUpdaterPlugin {
 
 const formatMb = (bytes: number): string => {
   if (!bytes || bytes <= 0) return "0 MB";
-  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+  return (bytes / (1024 * 1024)).toFixed(1) + " MB";
 };
 
 export default function GuncellemeModali({
@@ -61,6 +74,7 @@ export default function GuncellemeModali({
   const [androidNativeMi, setAndroidNativeMi] = useState<boolean>(false);
 
   const pluginRef = useRef<NativeUpdaterPlugin | null>(null);
+  const bundleMi = bilgi.updateType === "bundle" && Boolean(bilgi.bundleUrl);
 
   useEffect(() => {
     let iptal = false;
@@ -88,13 +102,15 @@ export default function GuncellemeModali({
   useEffect(() => {
     if (!electronMu) return;
     const dinle = (e: Event) => {
-      const detail = (e as CustomEvent<{
-        type: "progress" | "ready" | "error";
-        percent?: number;
-        downloadedBytes?: number;
-        totalBytes?: number;
-        message?: string;
-      }>).detail;
+      const detail = (
+        e as CustomEvent<{
+          type: "progress" | "ready" | "error";
+          percent?: number;
+          downloadedBytes?: number;
+          totalBytes?: number;
+          message?: string;
+        }>
+      ).detail;
       if (!detail) return;
 
       if (detail.type === "progress") {
@@ -119,7 +135,14 @@ export default function GuncellemeModali({
     return () => window.removeEventListener("ns:update-event", dinle);
   }, [electronMu]);
 
-  const hedefUrl = electronMu ? bilgi.exeUrl || "" : bilgi.apkUrl || "";
+  const hedefUrl = bundleMi
+    ? bilgi.bundleUrl || ""
+    : electronMu
+    ? bilgi.exeUrl || ""
+    : bilgi.apkUrl || "";
+
+  const tarayiciYedekUrl = electronMu ? bilgi.exeUrl || "" : bilgi.apkUrl || "";
+
   const notSatirlari = (bilgi.notes || "")
     .split("\n")
     .map((s) => s.trim())
@@ -135,17 +158,30 @@ export default function GuncellemeModali({
     setHataMesaji("");
     setYuzde(0);
     setIndirilenByte(0);
-    setToplamByte(0);
+    setToplamByte(bundleMi && bilgi.bundleSize ? bilgi.bundleSize : 0);
 
     // 1. WINDOWS (ELECTRON)
     if (electronMu) {
       setDurum("indiriliyor");
-      console.log(
-        `__NS_UPDATE_START__${JSON.stringify({
-          url: hedefUrl,
-          version: bilgi.version,
-        })}`
-      );
+      if (bundleMi) {
+        console.log(
+          "__NS_BUNDLE_START__" +
+            JSON.stringify({
+              url: hedefUrl,
+              version: bilgi.version,
+              sha256: bilgi.bundleSha256 || "",
+              expectedSize: bilgi.bundleSize || 0,
+            })
+        );
+      } else {
+        console.log(
+          "__NS_UPDATE_START__" +
+            JSON.stringify({
+              url: hedefUrl,
+              version: bilgi.version,
+            })
+        );
+      }
       return;
     }
 
@@ -162,14 +198,23 @@ export default function GuncellemeModali({
             setToplamByte(p.totalBytes ?? 0);
           }
         );
-        await pluginRef.current.downloadApk({ url: hedefUrl });
+        if (bundleMi) {
+          await pluginRef.current.downloadBundle({
+            url: hedefUrl,
+            version: bilgi.version,
+            sha256: bilgi.bundleSha256 || "",
+            expectedSize: bilgi.bundleSize || 0,
+          });
+        } else {
+          await pluginRef.current.downloadApk({ url: hedefUrl });
+        }
         setYuzde(100);
         setDurum("indi");
       } catch (err) {
         const mesaj =
           err instanceof Error
             ? err.message
-            : "APK indirilemedi. İnternet bağlantınızı kontrol edin.";
+            : "Güncelleme indirilemedi. İnternet bağlantınızı kontrol edin.";
         setHataMesaji(mesaj);
         setDurum("hata");
       } finally {
@@ -181,34 +226,36 @@ export default function GuncellemeModali({
     }
 
     // 3. WEB TARAYICI YEDEĞİ
-    window.open(hedefUrl, "_blank", "noopener,noreferrer");
+    window.open(tarayiciYedekUrl || hedefUrl, "_blank", "noopener,noreferrer");
   };
 
   const kurulumuBaslat = async () => {
     if (electronMu) {
-      console.log("__NS_UPDATE_INSTALL__");
+      console.log(bundleMi ? "__NS_BUNDLE_APPLY__" : "__NS_UPDATE_INSTALL__");
       return;
     }
 
     if (androidNativeMi && pluginRef.current) {
       try {
+        if (bundleMi) {
+          await pluginRef.current.applyBundle();
+          return;
+        }
         const res = await pluginRef.current.installApk();
         if (res?.permissionRequired) {
           setDurum("izin-gerekli");
         }
       } catch (err) {
         const mesaj =
-          err instanceof Error
-            ? err.message
-            : "Kurulum ekranı açılamadı.";
+          err instanceof Error ? err.message : "Kurulum ekranı açılamadı.";
         setHataMesaji(mesaj);
         setDurum("hata");
       }
       return;
     }
 
-    if (hedefUrl) {
-      window.open(hedefUrl, "_blank", "noopener,noreferrer");
+    if (tarayiciYedekUrl) {
+      window.open(tarayiciYedekUrl, "_blank", "noopener,noreferrer");
     }
   };
 
@@ -241,11 +288,22 @@ export default function GuncellemeModali({
         <div className="bg-[#141416] text-white px-5 py-4 flex items-center justify-between gap-3">
           <div className="flex items-center gap-3 min-w-0">
             <div className="w-10 h-10 rounded-2xl bg-[var(--ns-accent,#DFB468)]/15 border border-[var(--ns-accent,#DFB468)]/40 flex items-center justify-center shrink-0">
-              <Sparkles className="w-5 h-5 text-[var(--ns-accent,#DFB468)]" />
+              {bundleMi ? (
+                <Zap className="w-5 h-5 text-[var(--ns-accent,#DFB468)]" />
+              ) : (
+                <Sparkles className="w-5 h-5 text-[var(--ns-accent,#DFB468)]" />
+              )}
             </div>
             <div className="min-w-0">
               <p className="text-[10px] font-bold uppercase tracking-widest text-[var(--ns-accent,#DFB468)]">
-                {electronMu ? "Windows Uygulaması" : "Android Uygulaması"}
+                {bundleMi
+                  ? "Hızlı Güncelleme" +
+                    (bilgi.bundleSize
+                      ? " • " + formatMb(bilgi.bundleSize)
+                      : "")
+                  : electronMu
+                  ? "Windows Tam Paket"
+                  : "Android Tam Paket"}
               </p>
               <h3 className="text-base font-bold text-white truncate">
                 {durum === "indi"
@@ -284,21 +342,25 @@ export default function GuncellemeModali({
           </div>
 
           {notSatirlari.length > 0 &&
-            (durum === "hazir" || durum === "indiriliyor" || durum === "indi") && (
-            <div className="p-3.5 rounded-2xl bg-stone-50 border border-stone-200/80 space-y-1.5">
-              <p className="text-[11px] font-bold uppercase tracking-wider text-stone-400">
-                Bu Sürümdeki Yenilikler
-              </p>
-              <ul className="space-y-1 text-xs text-stone-700 leading-relaxed max-h-36 overflow-y-auto">
-                {notSatirlari.map((satir, i) => (
-                  <li key={i} className="flex items-start gap-1.5">
-                    <span className="text-[var(--ns-accent-text,#9E7538)] font-bold">•</span>
-                    <span>{satir.replace(/^[-•*]\s*/, "")}</span>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          )}
+            (durum === "hazir" ||
+              durum === "indiriliyor" ||
+              durum === "indi") && (
+              <div className="p-3.5 rounded-2xl bg-stone-50 border border-stone-200/80 space-y-1.5">
+                <p className="text-[11px] font-bold uppercase tracking-wider text-stone-400">
+                  Bu Sürümdeki Yenilikler
+                </p>
+                <ul className="space-y-1 text-xs text-stone-700 leading-relaxed max-h-36 overflow-y-auto">
+                  {notSatirlari.map((satir, i) => (
+                    <li key={i} className="flex items-start gap-1.5">
+                      <span className="text-[var(--ns-accent-text,#9E7538)] font-bold">
+                        •
+                      </span>
+                      <span>{satir.replace(/^[-•*]\s*/, "")}</span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
 
           {durum === "indiriliyor" && (
             <div className="p-4 rounded-2xl bg-stone-50 border border-stone-200 space-y-2.5">
@@ -314,15 +376,15 @@ export default function GuncellemeModali({
               <div className="w-full h-3 bg-stone-200 rounded-full overflow-hidden">
                 <div
                   className="h-full bg-gradient-to-r from-[var(--ns-accent,#DFB468)] to-[var(--ns-accent-dark,#C59B52)] rounded-full transition-all duration-150"
-                  style={{ width: `${Math.max(4, Math.min(100, yuzde))}%` }}
+                  style={{ width: Math.max(4, Math.min(100, yuzde)) + "%" }}
                 />
               </div>
               <div className="flex items-center justify-between text-[11px] text-stone-500 font-mono">
                 <span>
                   {toplamByte > 0
-                    ? `${formatMb(indirilenByte)} / ${formatMb(toplamByte)}`
+                    ? formatMb(indirilenByte) + " / " + formatMb(toplamByte)
                     : indirilenByte > 0
-                    ? `${formatMb(indirilenByte)} indirildi`
+                    ? formatMb(indirilenByte) + " indirildi"
                     : "Sunucuya bağlanılıyor..."}
                 </span>
                 <span>Lütfen kapatmayın</span>
@@ -336,7 +398,9 @@ export default function GuncellemeModali({
               <div className="space-y-0.5">
                 <p className="font-bold">İndirme tamamlandı!</p>
                 <p className="text-emerald-800/90 leading-relaxed">
-                  {electronMu
+                  {bundleMi
+                    ? "Uygula dediğinizde kurulum ekranı açılmadan uygulama 1-2 saniyede yeni sürüme geçer."
+                    : electronMu
                     ? "Yükle dediğinizde mevcut uygulama kapanır, yeni sürüm otomatik kurulup açılır."
                     : "Yükle dediğinizde Android güncelleme onayı açılır; mevcut verileriniz silinmeden güncellenir."}
                 </p>
@@ -350,7 +414,10 @@ export default function GuncellemeModali({
               <div className="space-y-0.5">
                 <p className="font-bold">Tek Seferlik Yükleme İzni Gerekli</p>
                 <p className="leading-relaxed">
-                  Açılan ayardan <strong>&quot;Bu kaynaktan izin ver&quot;</strong> seçeneğini açıp geri dönün, ardından aşağıdaki <strong>Yükle</strong> tuşuna dokunun.
+                  Açılan ayardan{" "}
+                  <strong>&quot;Bu kaynaktan izin ver&quot;</strong> seçeneğini
+                  açıp geri dönün, ardından aşağıdaki <strong>Yükle</strong>{" "}
+                  tuşuna dokunun.
                 </p>
               </div>
             </div>
@@ -400,16 +467,18 @@ export default function GuncellemeModali({
                   className="touch-manipulation flex-1 sm:flex-none inline-flex items-center justify-center gap-2 bg-[#141416] hover:bg-zinc-800 text-[var(--ns-accent,#DFB468)] px-5 py-2.5 rounded-xl text-xs font-extrabold shadow-sm transition"
                 >
                   <CheckCircle2 className="w-4 h-4" />
-                  <span>Yükle ve Güncelle</span>
+                  <span>
+                    {bundleMi ? "Uygula ve Yenile" : "Yükle ve Güncelle"}
+                  </span>
                 </button>
               </>
             )}
 
             {durum === "hata" && (
               <>
-                {hedefUrl && (
+                {tarayiciYedekUrl && (
                   <a
-                    href={hedefUrl}
+                    href={tarayiciYedekUrl}
                     target="_blank"
                     rel="noopener noreferrer"
                     className="touch-manipulation inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl border border-stone-200 bg-stone-50 hover:bg-stone-100 text-stone-700 text-xs font-bold transition"

@@ -475,6 +475,7 @@ export default function TurHesaplayici({
       {checklistTur && (
         <TurChecklistModali
           tur={checklistTur}
+          umreciler={umreciler}
           onTurGuncelle={(guncel) => {
             onTurKaydet(guncel, true);
             setChecklistTur(guncel);
@@ -627,7 +628,7 @@ export default function TurHesaplayici({
                         </div>
 
                         {(() => {
-                          const ozet = turChecklistOzet(tur);
+                          const ozet = turChecklistOzet(tur, umreciler);
                           const tamam =
                             ozet.toplam > 0 && ozet.tamamlanan === ozet.toplam;
                           return (

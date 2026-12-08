@@ -1215,6 +1215,7 @@ return (
       {checklistAcik && (
         <TurChecklistModali
           tur={tur}
+          umreciler={umreciler}
           onTurGuncelle={onTurGuncelle}
           onKapat={() => setChecklistAcik(false)}
         />
@@ -1789,7 +1790,7 @@ return (
                 </button>
               )}
               {(() => {
-                const ozet = turChecklistOzet(tur);
+                const ozet = turChecklistOzet(tur, umreciler);
                 return (
                   <button
                     type="button"

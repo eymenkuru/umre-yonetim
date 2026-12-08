@@ -1,0 +1,41 @@
+name: Build Quick Web Bundle
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-bundle:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Kodu Cek
+        uses: actions/checkout@v4
+
+      - name: Node.js 22 Kur
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Web Paketini Derle ve Ziple
+        run: |
+          npm install
+          npm run build
+          APP_VER=$(node -p "require('./public/version.json').version || require('./package.json').version")
+          echo "BUNDLE_NAME=web-bundle-${APP_VER}.zip" >> $GITHUB_ENV
+          (cd out && zip -r -9 "../web-bundle-${APP_VER}.zip" .)
+
+      - name: GitHub Release Altina Hizli Guncelleme Paketini Yukle
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: latest-apk
+          name: Nurusiyah Panel Guncel Surum
+          files: ${{ env.BUNDLE_NAME }}
+          prerelease: false
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

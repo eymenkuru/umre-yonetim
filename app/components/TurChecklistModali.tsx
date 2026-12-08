@@ -11,7 +11,7 @@ import {
   RotateCcw,
   Pencil,
 } from "lucide-react";
-import { TurPaketi } from "./TurHesaplayici";
+import { TurPaketi, Umreci } from "./TurHesaplayici";
 
 export interface TurChecklistMaddesi {
   id: string;
@@ -122,22 +122,75 @@ export const turChecklistGetir = (
   return sonuc.liste;
 };
 
+const otoChecklistDurumuBul = (
+  metin: string,
+  turId: number,
+  umreciler?: Umreci[]
+): { tamam: boolean; yapilan: number; toplam: number } | null => {
+  if (!Array.isArray(umreciler)) return null;
+  const turYolculari = umreciler.filter(
+    (u) => Number(u.turId) === Number(turId)
+  );
+
+  if (metin === "Pasaportlar toplandı") {
+    const toplam = turYolculari.length;
+    const yapilan = turYolculari.filter((u) => u.pasaportTeslim).length;
+    return {
+      tamam: toplam > 0 && yapilan === toplam,
+      yapilan,
+      toplam,
+    };
+  }
+
+  if (metin === "Vizeler alındı") {
+    const hedef = turYolculari.filter(
+      (u) => !(u.muafGiderler || []).includes("vize")
+    );
+    const yapilan = hedef.filter((u) => u.vizeDurumu === "Onaylandı").length;
+    return {
+      tamam: turYolculari.length > 0 && yapilan === hedef.length,
+      yapilan,
+      toplam: hedef.length,
+    };
+  }
+
+  if (metin === "Valiz ve çantalar dağıtıldı") {
+    const hedef = turYolculari.filter(
+      (u) => !(u.muafGiderler || []).includes("canta")
+    );
+    const yapilan = hedef.filter((u) => Boolean(u.cantaTeslim)).length;
+    return {
+      tamam: turYolculari.length > 0 && yapilan === hedef.length,
+      yapilan,
+      toplam: hedef.length,
+    };
+  }
+
+  return null;
+};
+
 export const turChecklistOzet = (
-  tur: TurPaketi & { checklist?: TurChecklistMaddesi[] }
+  tur: TurPaketi & { checklist?: TurChecklistMaddesi[] },
+  umreciler?: Umreci[]
 ) => {
   const liste = turChecklistGetir(tur);
-  const tamamlanan = liste.filter((m) => m.tamamlandi).length;
+  const tamamlanan = liste.filter((m) => {
+    const oto = otoChecklistDurumuBul(m.metin, tur.id, umreciler);
+    return m.tamamlandi || Boolean(oto?.tamam);
+  }).length;
   return { tamamlanan, toplam: liste.length };
 };
 
 interface Props {
   tur: TurPaketi & { checklist?: TurChecklistMaddesi[] };
+  umreciler?: Umreci[];
   onTurGuncelle?: (guncel: TurPaketi & { checklist?: TurChecklistMaddesi[] }) => void;
   onKapat: () => void;
 }
 
 export default function TurChecklistModali({
   tur,
+  umreciler,
   onTurGuncelle,
   onKapat,
 }: Props) {
@@ -227,7 +280,10 @@ export default function TurChecklistModali({
     setDuzenlenenNotMetni("");
   };
 
-  const tamamlanan = maddeler.filter((m) => m.tamamlandi).length;
+  const tamamlanan = maddeler.filter((m) => {
+    const oto = otoChecklistDurumuBul(m.metin, tur.id, umreciler);
+    return m.tamamlandi || Boolean(oto?.tamam);
+  }).length;
   const yuzde =
     maddeler.length > 0 ? Math.round((tamamlanan / maddeler.length) * 100) : 0;
 
@@ -315,12 +371,15 @@ export default function TurChecklistModali({
           ) : (
             maddeler.map((m) => {
               const notDuzenleniyor = duzenlenenNotId === m.id;
+              const oto = otoChecklistDurumuBul(m.metin, tur.id, umreciler);
+              const otoTamam = Boolean(oto?.tamam);
+              const etkinTamamlandi = m.tamamlandi || otoTamam;
               return (
                 <div
                   key={m.id}
                   className={
                     "p-3 rounded-2xl border transition " +
-                    (m.tamamlandi
+                    (etkinTamamlandi
                       ? "bg-emerald-50/60 border-emerald-200/80"
                       : "bg-stone-50/70 border-stone-200/90 hover:border-stone-300")
                   }
@@ -328,30 +387,46 @@ export default function TurChecklistModali({
                   <div className="flex items-start justify-between gap-2.5">
                     <button
                       type="button"
-                      onClick={() => maddeToggle(m.id)}
+                      onClick={() => {
+                        if (!otoTamam) maddeToggle(m.id);
+                      }}
                       className="touch-manipulation flex items-start gap-2.5 text-left flex-1 min-w-0 cursor-pointer"
                     >
                       <span
                         className={
                           "mt-0.5 w-5 h-5 rounded-lg border flex items-center justify-center shrink-0 transition " +
-                          (m.tamamlandi
+                          (etkinTamamlandi
                             ? "bg-emerald-600 border-emerald-600 text-white"
                             : "bg-white border-stone-300")
                         }
                       >
-                        {m.tamamlandi && <Check className="w-3.5 h-3.5" />}
+                        {etkinTamamlandi && <Check className="w-3.5 h-3.5" />}
                       </span>
                       <div className="min-w-0 flex-1">
-                        <p
-                          className={
-                            "text-xs sm:text-sm font-semibold leading-snug " +
-                            (m.tamamlandi
-                              ? "line-through text-stone-400"
-                              : "text-stone-800")
-                          }
-                        >
-                          {m.metin}
-                        </p>
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          <p
+                            className={
+                              "text-xs sm:text-sm font-semibold leading-snug " +
+                              (etkinTamamlandi
+                                ? "line-through text-stone-400"
+                                : "text-stone-800")
+                            }
+                          >
+                            {m.metin}
+                          </p>
+                          {oto && oto.toplam > 0 && (
+                            <span
+                              className={
+                                "px-1.5 py-0.5 rounded-md text-[10px] font-bold font-mono " +
+                                (otoTamam
+                                  ? "bg-emerald-100 text-emerald-700"
+                                  : "bg-stone-200/70 text-stone-600")
+                              }
+                            >
+                              {oto.yapilan}/{oto.toplam}
+                            </span>
+                          )}
+                        </div>
                         {m.not && !notDuzenleniyor && (
                           <span className="inline-block mt-1 px-2 py-0.5 rounded-md bg-white border border-stone-200 text-[11px] font-medium text-stone-600">
                             {m.not}

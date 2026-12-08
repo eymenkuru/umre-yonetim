@@ -1,6 +1,6 @@
 {
   "name": "umre-yonetim",
-  "version": "1.4.9",
+  "version": "27",
   "main": "electron-main.js",
   "private": true,
   "scripts": {

@@ -4,9 +4,18 @@ const path = require("path");
 const http = require("http");
 const https = require("https");
 const fs = require("fs");
+const zlib = require("zlib");
+const crypto = require("crypto");
 
-const OUT_DIR = path.join(__dirname, "out");
+const EMBEDDED_OUT_DIR = path.join(__dirname, "out");
+const NATIVE_VERSION = app.getVersion();
+
+let activeWebDir = EMBEDDED_OUT_DIR;
+let activeBundleVersion = null;
+let aktifLocalUrl = null;
 let indirilenGuncellemeYolu = null;
+let hazirBundleBilgisi = null;
+let watchdogTimer = null;
 
 const MIME_TYPES = {
   ".html": "text/html; charset=utf-8",
@@ -16,27 +25,330 @@ const MIME_TYPES = {
   ".png": "image/png",
   ".jpg": "image/jpeg",
   ".jpeg": "image/jpeg",
+  ".webp": "image/webp",
   ".svg": "image/svg+xml",
   ".ico": "image/x-icon",
   ".woff": "font/woff",
   ".woff2": "font/woff2",
+  ".ttf": "font/ttf",
+  ".otf": "font/otf",
+  ".wasm": "application/wasm",
+  ".txt": "text/plain; charset=utf-8",
 };
+
+function compareSemver(a, b) {
+  const pa = String(a || "0")
+    .replace(/^v/i, "")
+    .split(".")
+    .map((n) => parseInt(n, 10) || 0);
+  const pb = String(b || "0")
+    .replace(/^v/i, "")
+    .split(".")
+    .map((n) => parseInt(n, 10) || 0);
+  const len = Math.max(pa.length, pb.length);
+  for (let i = 0; i < len; i++) {
+    const va = pa[i] || 0;
+    const vb = pb[i] || 0;
+    if (va > vb) return 1;
+    if (va < vb) return -1;
+  }
+  return 0;
+}
+
+function getOtaRoot() {
+  const dir = path.join(app.getPath("userData"), "ota-bundles");
+  if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
+  return dir;
+}
+
+function getOtaStatePath() {
+  return path.join(getOtaRoot(), "state.json");
+}
+
+function readOtaState() {
+  try {
+    const p = getOtaStatePath();
+    if (fs.existsSync(p)) {
+      const parsed = JSON.parse(fs.readFileSync(p, "utf8"));
+      if (parsed && typeof parsed === "object") return parsed;
+    }
+  } catch {}
+  return {
+    activeVersion: null,
+    activeDir: null,
+    previousVersion: null,
+    previousDir: null,
+    pendingVersion: null,
+    pendingBootCount: 0,
+    failedVersions: [],
+  };
+}
+
+function writeOtaState(state) {
+  try {
+    fs.writeFileSync(getOtaStatePath(), JSON.stringify(state, null, 2), "utf8");
+  } catch {}
+}
+
+function eskiBundleKlasorleriniTemizle(state) {
+  try {
+    const root = getOtaRoot();
+    const korunanlar = new Set(
+      [state.activeDir, state.previousDir]
+        .filter(Boolean)
+        .map((d) => path.resolve(d))
+    );
+    for (const entry of fs.readdirSync(root)) {
+      if (entry === "state.json") continue;
+      const fullPath = path.resolve(root, entry);
+      if (!korunanlar.has(fullPath)) {
+        fs.rmSync(fullPath, { recursive: true, force: true });
+      }
+    }
+  } catch {}
+}
+
+function otaGeriAl(mainWindow) {
+  const state = readOtaState();
+  const failed = Array.isArray(state.failedVersions) ? [...state.failedVersions] : [];
+  if (state.activeVersion && !failed.includes(state.activeVersion)) {
+    failed.push(state.activeVersion);
+  }
+
+  const oncekiGecerli =
+    state.previousDir &&
+    state.previousVersion &&
+    compareSemver(state.previousVersion, NATIVE_VERSION) > 0 &&
+    fs.existsSync(path.join(state.previousDir, "index.html"));
+
+  if (oncekiGecerli) {
+    state.activeDir = state.previousDir;
+    state.activeVersion = state.previousVersion;
+  } else {
+    state.activeDir = null;
+    state.activeVersion = null;
+  }
+
+  state.previousDir = null;
+  state.previousVersion = null;
+  state.pendingVersion = null;
+  state.pendingBootCount = 0;
+  state.failedVersions = failed;
+  writeOtaState(state);
+
+  activeWebDir = state.activeDir || EMBEDDED_OUT_DIR;
+  activeBundleVersion = state.activeVersion || null;
+
+  if (mainWindow && !mainWindow.isDestroyed() && aktifLocalUrl) {
+    mainWindow.webContents.session
+      .clearCache()
+      .catch(() => {})
+      .finally(() => {
+        if (!mainWindow.isDestroyed()) {
+          mainWindow.loadURL(aktifLocalUrl);
+        }
+      });
+  }
+}
+
+function aktifWebKlasorunuHazirla() {
+  const state = readOtaState();
+
+  // Yeni bir tam .exe kurulduysa eski web paketlerini temizleyip gömülü sürüme dön
+  if (
+    state.activeVersion &&
+    compareSemver(NATIVE_VERSION, state.activeVersion) >= 0
+  ) {
+    const temiz = {
+      activeVersion: null,
+      activeDir: null,
+      previousVersion: null,
+      previousDir: null,
+      pendingVersion: null,
+      pendingBootCount: 0,
+      failedVersions: [],
+    };
+    writeOtaState(temiz);
+    eskiBundleKlasorleriniTemizle(temiz);
+    activeWebDir = EMBEDDED_OUT_DIR;
+    activeBundleVersion = null;
+    return false;
+  }
+
+  // Önceki açılışta yeni paket hazır sinyali veremeden kapandıysa otomatik geri al
+  if (state.pendingVersion && Number(state.pendingBootCount || 0) >= 1) {
+    otaGeriAl(null);
+    return false;
+  }
+
+  const gecerliAktif =
+    state.activeVersion &&
+    state.activeDir &&
+    compareSemver(state.activeVersion, NATIVE_VERSION) > 0 &&
+    fs.existsSync(path.join(state.activeDir, "index.html"));
+
+  if (gecerliAktif) {
+    activeWebDir = state.activeDir;
+    activeBundleVersion = state.activeVersion;
+    if (state.pendingVersion) {
+      state.pendingBootCount = Number(state.pendingBootCount || 0) + 1;
+      writeOtaState(state);
+      return true;
+    }
+    return false;
+  }
+
+  activeWebDir = EMBEDDED_OUT_DIR;
+  activeBundleVersion = null;
+  return false;
+}
+
+function watchdogBaslat(mainWindow) {
+  if (watchdogTimer) clearTimeout(watchdogTimer);
+  watchdogTimer = setTimeout(() => {
+    const state = readOtaState();
+    if (state.pendingVersion) {
+      otaGeriAl(mainWindow);
+    }
+  }, 12000);
+}
+
+// Sıfır bağımlılıklı, güvenli ZIP çıkarıcı (Zip Slip korumalı)
+function zipDosyasiniCikar(zipPath, hedefKlasor) {
+  const buf = fs.readFileSync(zipPath);
+
+  let eocdOffset = -1;
+  const minOffset = Math.max(0, buf.length - 65557);
+  for (let i = buf.length - 22; i >= minOffset; i--) {
+    if (buf.readUInt32LE(i) === 0x06054b50) {
+      eocdOffset = i;
+      break;
+    }
+  }
+  if (eocdOffset === -1) {
+    throw new Error("Geçersiz güncelleme paketi (ZIP başlığı bulunamadı).");
+  }
+
+  const totalEntries = buf.readUInt16LE(eocdOffset + 10);
+  const cdOffset = buf.readUInt32LE(eocdOffset + 16);
+  if (totalEntries <= 0 || cdOffset >= buf.length) {
+    throw new Error("Güncelleme paketi boş veya bozuk.");
+  }
+
+  fs.rmSync(hedefKlasor, { recursive: true, force: true });
+  fs.mkdirSync(hedefKlasor, { recursive: true });
+  const rootResolved = path.resolve(hedefKlasor);
+
+  let pos = cdOffset;
+  for (let i = 0; i < totalEntries; i++) {
+    if (pos + 46 > buf.length || buf.readUInt32LE(pos) !== 0x02014b50) {
+      throw new Error("Güncelleme paketi dizini bozuk.");
+    }
+
+    const compressionMethod = buf.readUInt16LE(pos + 10);
+    const compressedSize = buf.readUInt32LE(pos + 20);
+    const fileNameLen = buf.readUInt16LE(pos + 28);
+    const extraLen = buf.readUInt16LE(pos + 30);
+    const commentLen = buf.readUInt16LE(pos + 32);
+    const localHeaderOffset = buf.readUInt32LE(pos + 42);
+
+    const rawName = buf
+      .toString("utf8", pos + 46, pos + 46 + fileNameLen)
+      .replace(/\\/g, "/")
+      .replace(/^\/+/, "");
+
+    pos += 46 + fileNameLen + extraLen + commentLen;
+
+    if (!rawName || rawName.includes("..")) continue;
+
+    const outPath = path.resolve(rootResolved, rawName);
+    if (!outPath.startsWith(rootResolved + path.sep) && outPath !== rootResolved) {
+      throw new Error("Güvenlik ihlali: geçersiz paket dosya yolu.");
+    }
+
+    if (rawName.endsWith("/")) {
+      fs.mkdirSync(outPath, { recursive: true });
+      continue;
+    }
+
+    if (
+      localHeaderOffset + 30 > buf.length ||
+      buf.readUInt32LE(localHeaderOffset) !== 0x04034b50
+    ) {
+      throw new Error("Güncelleme paketi yerel başlığı bozuk.");
+    }
+
+    const lhNameLen = buf.readUInt16LE(localHeaderOffset + 26);
+    const lhExtraLen = buf.readUInt16LE(localHeaderOffset + 28);
+    const dataStart = localHeaderOffset + 30 + lhNameLen + lhExtraLen;
+    const compressedData = buf.subarray(dataStart, dataStart + compressedSize);
+
+    let fileContent;
+    if (compressionMethod === 0) {
+      fileContent = compressedData;
+    } else if (compressionMethod === 8) {
+      fileContent = zlib.inflateRawSync(compressedData);
+    } else {
+      throw new Error(`Desteklenmeyen sıkıştırma yöntemi: ${compressionMethod}`);
+    }
+
+    fs.mkdirSync(path.dirname(outPath), { recursive: true });
+    fs.writeFileSync(outPath, fileContent);
+  }
+
+  if (!fs.existsSync(path.join(rootResolved, "index.html"))) {
+    fs.rmSync(rootResolved, { recursive: true, force: true });
+    throw new Error("Güncelleme paketinde index.html bulunamadı.");
+  }
+}
 
 function startLocalServer(port = 45912) {
   return new Promise((resolve) => {
     const server = http.createServer((req, res) => {
       let cleanUrl = (req.url || "/").split("?")[0];
+      try {
+        cleanUrl = decodeURIComponent(cleanUrl);
+      } catch {}
+
+      if (cleanUrl === "/__ns_runtime.json") {
+        res.writeHead(200, {
+          "Content-Type": "application/json; charset=utf-8",
+          "Cache-Control": "no-store",
+        });
+        res.end(
+          JSON.stringify({
+            platform: "electron",
+            nativeVersion: NATIVE_VERSION,
+            activeBundleVersion,
+            otaSupported: true,
+          })
+        );
+        return;
+      }
+
       if (cleanUrl === "/") cleanUrl = "/index.html";
 
-      let filePath = path.join(OUT_DIR, cleanUrl);
-      if (!fs.existsSync(filePath) || fs.statSync(filePath).isDirectory()) {
-        filePath = path.join(OUT_DIR, "index.html");
+      const rootDir = path.resolve(activeWebDir);
+      const relUrl = cleanUrl.replace(/^\/+/, "");
+      let filePath = path.resolve(rootDir, relUrl);
+
+      if (
+        !filePath.startsWith(rootDir + path.sep) ||
+        !fs.existsSync(filePath) ||
+        fs.statSync(filePath).isDirectory()
+      ) {
+        filePath = path.join(rootDir, "index.html");
       }
 
       const ext = path.extname(filePath).toLowerCase();
-      res.writeHead(200, {
+      const headers = {
         "Content-Type": MIME_TYPES[ext] || "application/octet-stream",
-      });
+      };
+      if (ext === ".html" || ext === ".json") {
+        headers["Cache-Control"] = "no-store";
+      }
+
+      res.writeHead(200, headers);
       fs.createReadStream(filePath).pipe(res);
     });
 
@@ -65,6 +377,8 @@ function dosyayiYonlendirmeliIndir(
   urlStr,
   hedefYol,
   mainWindow,
+  onTamamlandi,
+  secenekler = {},
   yonlendirmeSayisi = 0
 ) {
   if (yonlendirmeSayisi > 10) {
@@ -127,6 +441,8 @@ function dosyayiYonlendirmeliIndir(
           yeniUrl,
           hedefYol,
           mainWindow,
+          onTamamlandi,
+          secenekler,
           yonlendirmeSayisi + 1
         );
         return;
@@ -138,9 +454,12 @@ function dosyayiYonlendirmeliIndir(
         return;
       }
 
-      const totalBytes = Number(res.headers["content-length"] || 0);
+      const totalBytes = Number(
+        res.headers["content-length"] || secenekler.expectedSize || 0
+      );
       let downloadedBytes = 0;
       let sonBildirim = 0;
+      const hash = secenekler.sha256 ? crypto.createHash("sha256") : null;
 
       try {
         if (fs.existsSync(geciciYol)) fs.unlinkSync(geciciYol);
@@ -154,6 +473,7 @@ function dosyayiYonlendirmeliIndir(
 
       res.on("data", (chunk) => {
         downloadedBytes += chunk.length;
+        if (hash) hash.update(chunk);
         const simdi = Date.now();
         if (simdi - sonBildirim > 120 || downloadedBytes === totalBytes) {
           sonBildirim = simdi;
@@ -182,29 +502,51 @@ function dosyayiYonlendirmeliIndir(
         fileStream.close(() => {
           if (bitti) return;
           if (totalBytes > 0 && downloadedBytes < totalBytes) {
-            hataBildir("Kurulum dosyası eksik indi. Tekrar deneyin.");
+            hataBildir("Güncelleme dosyası eksik indi. Tekrar deneyin.");
             return;
+          }
+          if (
+            secenekler.expectedSize > 0 &&
+            downloadedBytes !== secenekler.expectedSize
+          ) {
+            hataBildir("Güncelleme dosyası boyutu uyuşmuyor. Tekrar deneyin.");
+            return;
+          }
+          if (hash && secenekler.sha256) {
+            const actualSha = hash.digest("hex").toLowerCase();
+            if (actualSha !== String(secenekler.sha256).trim().toLowerCase()) {
+              hataBildir("Güncelleme güvenlik doğrulaması başarısız (SHA-256).");
+              return;
+            }
           }
           try {
             if (fs.existsSync(hedefYol)) fs.unlinkSync(hedefYol);
             fs.renameSync(geciciYol, hedefYol);
           } catch {
-            hataBildir("İndirilen kurulum dosyası hazırlanamadı.");
+            hataBildir("İndirilen güncelleme dosyası hazırlanamadı.");
             return;
           }
+
           bitti = true;
-          indirilenGuncellemeYolu = hedefYol;
-          arayuzeGuncellemeDurumuGonder(mainWindow, {
-            type: "ready",
-            percent: 100,
-            downloadedBytes,
-            totalBytes,
-          });
+          try {
+            onTamamlandi(hedefYol, downloadedBytes, totalBytes);
+          } catch (err) {
+            try {
+              if (fs.existsSync(hedefYol)) fs.unlinkSync(hedefYol);
+            } catch {}
+            arayuzeGuncellemeDurumuGonder(mainWindow, {
+              type: "error",
+              message:
+                err instanceof Error
+                  ? err.message
+                  : "Güncelleme paketi hazırlanamadı.",
+            });
+          }
         });
       });
 
       fileStream.on("error", () => {
-        hataBildir("İndirilen kurulum dosyası diske yazılamadı.");
+        hataBildir("İndirilen güncelleme dosyası diske yazılamadı.");
       });
     }
   );
@@ -220,7 +562,8 @@ function dosyayiYonlendirmeliIndir(
 }
 
 async function createWindow() {
-  const localUrl = await startLocalServer();
+  const pendingAcilis = aktifWebKlasorunuHazirla();
+  aktifLocalUrl = await startLocalServer();
 
   const mainWindow = new BrowserWindow({
     width: 1366,
@@ -237,12 +580,16 @@ async function createWindow() {
     },
   });
 
+  if (pendingAcilis) {
+    watchdogBaslat(mainWindow);
+  }
+
   mainWindow.once("ready-to-show", () => {
     mainWindow.maximize();
     mainWindow.show();
   });
 
-  mainWindow.loadURL(localUrl);
+  mainWindow.loadURL(aktifLocalUrl);
 
   mainWindow.webContents.on("before-input-event", (event, input) => {
     if (input.type === "keyDown" && input.key === "F11") {
@@ -264,6 +611,107 @@ async function createWindow() {
       return;
     }
 
+    if (message === "__NS_APP_READY__") {
+      if (watchdogTimer) {
+        clearTimeout(watchdogTimer);
+        watchdogTimer = null;
+      }
+      const state = readOtaState();
+      if (state.pendingVersion) {
+        state.pendingVersion = null;
+        state.pendingBootCount = 0;
+        writeOtaState(state);
+        eskiBundleKlasorleriniTemizle(state);
+      }
+      return;
+    }
+
+    // HIZLI GÜNCELLEME (WEB BUNDLE ZIP)
+    if (message.startsWith("__NS_BUNDLE_START__")) {
+      try {
+        const { url, version, sha256, expectedSize } = JSON.parse(
+          message.replace("__NS_BUNDLE_START__", "")
+        );
+        const temizVer = String(version || "latest").replace(/[^0-9a-zA-Z._-]/g, "");
+        const zipYol = path.join(
+          app.getPath("temp"),
+          `nurusiyah-bundle-${temizVer}.zip`
+        );
+        const hedefKlasor = path.join(getOtaRoot(), temizVer);
+
+        dosyayiYonlendirmeliIndir(
+          url,
+          zipYol,
+          mainWindow,
+          (indirilenZip, downloadedBytes, totalBytes) => {
+            zipDosyasiniCikar(indirilenZip, hedefKlasor);
+            try {
+              fs.unlinkSync(indirilenZip);
+            } catch {}
+            hazirBundleBilgisi = { version: temizVer, dir: hedefKlasor };
+            arayuzeGuncellemeDurumuGonder(mainWindow, {
+              type: "ready",
+              percent: 100,
+              downloadedBytes,
+              totalBytes,
+            });
+          },
+          { sha256: sha256 || "", expectedSize: Number(expectedSize || 0) }
+        );
+      } catch {
+        arayuzeGuncellemeDurumuGonder(mainWindow, {
+          type: "error",
+          message: "Hızlı güncelleme başlatılamadı.",
+        });
+      }
+      return;
+    }
+
+    if (message === "__NS_BUNDLE_APPLY__") {
+      if (
+        !hazirBundleBilgisi ||
+        !fs.existsSync(path.join(hazirBundleBilgisi.dir, "index.html"))
+      ) {
+        arayuzeGuncellemeDurumuGonder(mainWindow, {
+          type: "error",
+          message: "Hazırlanan güncelleme paketi bulunamadı, lütfen tekrar indirin.",
+        });
+        return;
+      }
+
+      const oncekiState = readOtaState();
+      const yeniState = {
+        activeVersion: hazirBundleBilgisi.version,
+        activeDir: hazirBundleBilgisi.dir,
+        previousVersion: oncekiState.activeVersion || null,
+        previousDir: oncekiState.activeDir || null,
+        pendingVersion: hazirBundleBilgisi.version,
+        pendingBootCount: 1,
+        failedVersions: Array.isArray(oncekiState.failedVersions)
+          ? oncekiState.failedVersions.filter(
+              (v) => v !== hazirBundleBilgisi.version
+            )
+          : [],
+      };
+      writeOtaState(yeniState);
+
+      activeWebDir = hazirBundleBilgisi.dir;
+      activeBundleVersion = hazirBundleBilgisi.version;
+      hazirBundleBilgisi = null;
+
+      watchdogBaslat(mainWindow);
+      mainWindow.webContents.session
+        .clearCache()
+        .catch(() => {})
+        .finally(() => {
+          if (!mainWindow.isDestroyed() && aktifLocalUrl) {
+            mainWindow.loadURL(aktifLocalUrl);
+          }
+        });
+      return;
+    }
+
+    // TAM KURULUM (.EXE)
     if (message.startsWith("__NS_UPDATE_START__")) {
       try {
         const { url, version } = JSON.parse(
@@ -274,7 +722,20 @@ async function createWindow() {
           app.getPath("temp"),
           `NurusiyahPanel-Setup-${temizVer}.exe`
         );
-        dosyayiYonlendirmeliIndir(url, hedefYol, mainWindow);
+        dosyayiYonlendirmeliIndir(
+          url,
+          hedefYol,
+          mainWindow,
+          (indirilenExe, downloadedBytes, totalBytes) => {
+            indirilenGuncellemeYolu = indirilenExe;
+            arayuzeGuncellemeDurumuGonder(mainWindow, {
+              type: "ready",
+              percent: 100,
+              downloadedBytes,
+              totalBytes,
+            });
+          }
+        );
       } catch {
         arayuzeGuncellemeDurumuGonder(mainWindow, {
           type: "error",

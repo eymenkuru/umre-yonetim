@@ -122,7 +122,7 @@ const yerelOdalariYaz = (
 const SUPABASE_URL = "https://qujpptzycjoiesrmuhmw.supabase.co";
 const SUPABASE_KEY = "sb_publishable_vHKonYCTIWcLekgvLi-RaA_0QvVtmJw";
 
-const MEVCUT_SURUM = "1.4.9";
+const MEVCUT_SURUM = "1.5.0";
 const SURUM_KONTROL_URL =
   "https://raw.githubusercontent.com/eymenkuru/umre-yonetim/main/public/version.json";
 
@@ -1452,6 +1452,32 @@ export default function UmreYonetimApp() {
     geriGit,
   ]);
 
+  useEffect(() => {
+    if (!yuklendi) return;
+    const ua =
+      typeof navigator !== "undefined" ? navigator.userAgent.toLowerCase() : "";
+    if (ua.includes("electron")) {
+      console.log("__NS_APP_READY__");
+      return;
+    }
+    (async () => {
+      try {
+        const { Capacitor, registerPlugin } = await import("@capacitor/core");
+        if (
+          Capacitor.isNativePlatform() &&
+          Capacitor.getPlatform() === "android"
+        ) {
+          const updater = registerPlugin<{
+            confirmBundleReady(): Promise<void>;
+          }>("AppUpdater");
+          await updater.confirmBundleReady();
+        }
+      } catch {
+        // Web ortamı
+      }
+    })();
+  }, [yuklendi]);
+
   const surumKontrolEt = useCallback(async (manuelMi = false) => {
     if (manuelMi) setSurumKontrolEdiliyor(true);
     try {
@@ -1463,105 +1489,171 @@ export default function UmreYonetimApp() {
       const ua =
         typeof navigator !== "undefined" ? navigator.userAgent.toLowerCase() : "";
       const isElectron = ua.includes("electron");
-      const uygunUrlVar = isElectron ? Boolean(veri?.exeUrl) : Boolean(veri?.apkUrl);
 
-      if (veri?.version && yeniSurumVarMi(MEVCUT_SURUM, veri.version) && uygunUrlVar) {
-        // 1. GitHub Actions hâlâ derliyorsa (sarı dönüyorsa) veya son derleme başarısızsa pop-up açma
-        const runRes = await fetch(
-          "https://api.github.com/repos/eymenkuru/umre-yonetim/actions/runs?branch=main&per_page=5",
-          { cache: "no-store" }
-        );
-        if (runRes.ok) {
-          const runData: {
-            workflow_runs?: { status?: string; conclusion?: string | null }[];
-          } = await runRes.json();
-          const runs = Array.isArray(runData?.workflow_runs)
-            ? runData.workflow_runs
-            : [];
-          const derlemeDevamEdiyor = runs.some(
-            (r) => r.status === "queued" || r.status === "in_progress"
-          );
-          if (derlemeDevamEdiyor) {
-            if (manuelMi) {
-              setYedekMesaji(
-                `Yeni sürüm (v${veri.version}) şu an hazırlanıyor, birkaç dakika sonra tekrar deneyin.`
-              );
-              setTimeout(() => setYedekMesaji(""), 4000);
-            }
-            return;
-          }
-          if (runs[0] && runs[0].conclusion && runs[0].conclusion !== "success") {
-            if (manuelMi) {
-              setYedekMesaji(`Uygulamanız güncel (v${MEVCUT_SURUM}).`);
-              setTimeout(() => setYedekMesaji(""), 3500);
-            }
-            return;
-          }
+      if (!veri?.version || !yeniSurumVarMi(MEVCUT_SURUM, veri.version)) {
+        if (manuelMi) {
+          setYedekMesaji(`Uygulamanız güncel (v${MEVCUT_SURUM}).`);
+          setTimeout(() => setYedekMesaji(""), 3500);
         }
-
-        // 2. GitHub Releases altında yeni sürüm dosyalarının gerçekten yüklendiğini doğrula
-        const hedefUrl = isElectron ? veri.exeUrl : veri.apkUrl;
-        const tagEslesme = String(hedefUrl || "").match(
-          /\/releases\/download\/([^/]+)\//
-        );
-        if (tagEslesme?.[1]) {
-          const relRes = await fetch(
-            `https://api.github.com/repos/eymenkuru/umre-yonetim/releases/tags/${tagEslesme[1]}`,
-            { cache: "no-store" }
-          );
-          if (!relRes.ok) {
-            if (manuelMi) {
-              setYedekMesaji(
-                `v${veri.version} kurulum paketi henüz yayınlanmadı, biraz sonra tekrar deneyin.`
-              );
-              setTimeout(() => setYedekMesaji(""), 4000);
-            }
-            return;
-          }
-          const relData: { assets?: { name?: string }[] } = await relRes.json();
-          const assetAdlari = new Set(
-            (relData?.assets || []).map((a) => String(a.name || ""))
-          );
-
-          const dosyaAdiBul = (u?: string) => {
-            if (!u) return "";
-            try {
-              return decodeURIComponent(
-                new URL(u).pathname.split("/").pop() || ""
-              );
-            } catch {
-              return "";
-            }
-          };
-
-          const hedefDosyaAdi = dosyaAdiBul(hedefUrl);
-          const exeDosyaAdi = dosyaAdiBul(veri.exeUrl);
-          const hedefVarMi = Boolean(
-            hedefDosyaAdi && assetAdlari.has(hedefDosyaAdi)
-          );
-          const surumDogrulamaGerekli =
-            !hedefDosyaAdi.includes(veri.version) &&
-            Boolean(exeDosyaAdi && exeDosyaAdi.includes(veri.version));
-          const surumDosyasiVarMi =
-            !surumDogrulamaGerekli || assetAdlari.has(exeDosyaAdi);
-
-          if (!hedefVarMi || !surumDosyasiVarMi) {
-            if (manuelMi) {
-              setYedekMesaji(
-                `v${veri.version} kurulum paketi henüz hazır değil, biraz sonra tekrar deneyin.`
-              );
-              setTimeout(() => setYedekMesaji(""), 4000);
-            }
-            return;
-          }
-        }
-
-        setGuncellemeBilgisi(veri);
-        setGuncellemeModaliAcik(true);
-      } else if (manuelMi) {
-        setYedekMesaji(`Uygulamanız güncel (v${MEVCUT_SURUM}).`);
-        setTimeout(() => setYedekMesaji(""), 3500);
+        return;
       }
+
+      // 1. Cihazın mevcut kabuk (native) sürümünü ve OTA desteğini oku
+      let nativeVersion = MEVCUT_SURUM;
+      let otaDestekli = false;
+
+      if (isElectron) {
+        try {
+          const rtRes = await fetch("/__ns_runtime.json", { cache: "no-store" });
+          if (rtRes.ok) {
+            const rt = await rtRes.json();
+            if (rt?.nativeVersion) nativeVersion = String(rt.nativeVersion);
+            otaDestekli = Boolean(rt?.otaSupported);
+          }
+        } catch {}
+      } else {
+        try {
+          const { Capacitor, registerPlugin } = await import("@capacitor/core");
+          if (
+            Capacitor.isNativePlatform() &&
+            Capacitor.getPlatform() === "android"
+          ) {
+            const updater = registerPlugin<{
+              getRuntimeInfo(): Promise<{
+                nativeVersion?: string;
+                otaSupported?: boolean;
+              }>;
+            }>("AppUpdater");
+            const rt = await updater.getRuntimeInfo();
+            if (rt?.nativeVersion) nativeVersion = String(rt.nativeVersion);
+            otaDestekli = Boolean(rt?.otaSupported);
+          }
+        } catch {}
+      }
+
+      const minNative = veri.minNativeVersion || "0.0.0";
+      const kabukYeterli = !yeniSurumVarMi(nativeVersion, minNative);
+
+      // 2. GitHub Actions hâlâ derliyorsa beklet
+      const runRes = await fetch(
+        "https://api.github.com/repos/eymenkuru/umre-yonetim/actions/runs?branch=main&per_page=5",
+        { cache: "no-store" }
+      );
+      if (runRes.ok) {
+        const runData: {
+          workflow_runs?: { status?: string; conclusion?: string | null }[];
+        } = await runRes.json();
+        const runs = Array.isArray(runData?.workflow_runs)
+          ? runData.workflow_runs
+          : [];
+        const derlemeDevamEdiyor = runs.some(
+          (r) => r.status === "queued" || r.status === "in_progress"
+        );
+        if (derlemeDevamEdiyor) {
+          if (manuelMi) {
+            setYedekMesaji(
+              `Yeni sürüm (v${veri.version}) şu an hazırlanıyor, birkaç dakika sonra tekrar deneyin.`
+            );
+            setTimeout(() => setYedekMesaji(""), 4000);
+          }
+          return;
+        }
+      }
+
+      // 3. GitHub Releases altındaki dosyaları doğrula (Hızlı Web Bundle vs Tam Paket)
+      const relRes = await fetch(
+        "https://api.github.com/repos/eymenkuru/umre-yonetim/releases/tags/latest-apk",
+        { cache: "no-store" }
+      );
+      if (!relRes.ok) {
+        if (manuelMi) {
+          setYedekMesaji(
+            `v${veri.version} güncelleme paketi henüz yayınlanmadı, biraz sonra tekrar deneyin.`
+          );
+          setTimeout(() => setYedekMesaji(""), 4000);
+        }
+        return;
+      }
+
+      const relData: {
+        assets?: {
+          name?: string;
+          size?: number;
+          browser_download_url?: string;
+          digest?: string;
+        }[];
+      } = await relRes.json();
+      const assets = Array.isArray(relData?.assets) ? relData.assets : [];
+
+      const bundleAdi = `web-bundle-${veri.version}.zip`;
+      const bundleAsset = assets.find((a) => a.name === bundleAdi);
+
+      if (otaDestekli && kabukYeterli && bundleAsset) {
+        const apiSha =
+          typeof bundleAsset.digest === "string" &&
+          bundleAsset.digest.startsWith("sha256:")
+            ? bundleAsset.digest.slice(7)
+            : "";
+
+        setGuncellemeBilgisi({
+          ...veri,
+          updateType: "bundle",
+          bundleUrl:
+            bundleAsset.browser_download_url ||
+            veri.bundleUrl ||
+            `https://github.com/eymenkuru/umre-yonetim/releases/download/latest-apk/${bundleAdi}`,
+          bundleSize: bundleAsset.size || veri.bundleSize || 0,
+          bundleSha256: veri.bundleSha256 || apiSha || "",
+        });
+        setGuncellemeModaliAcik(true);
+        return;
+      }
+
+      // Tam paket (Native .exe / .apk) kontrolü
+      const hedefUrl = isElectron ? veri.exeUrl : veri.apkUrl;
+      if (!hedefUrl) {
+        if (manuelMi) {
+          setYedekMesaji(`Uygulamanız güncel (v${MEVCUT_SURUM}).`);
+          setTimeout(() => setYedekMesaji(""), 3500);
+        }
+        return;
+      }
+
+      const dosyaAdiBul = (u?: string) => {
+        if (!u) return "";
+        try {
+          return decodeURIComponent(
+            new URL(u).pathname.split("/").pop() || ""
+          );
+        } catch {
+          return "";
+        }
+      };
+
+      const assetAdlari = new Set(assets.map((a) => String(a.name || "")));
+      const hedefDosyaAdi = dosyaAdiBul(hedefUrl);
+      const exeDosyaAdi = dosyaAdiBul(veri.exeUrl);
+      const hedefVarMi = Boolean(
+        hedefDosyaAdi && assetAdlari.has(hedefDosyaAdi)
+      );
+      const surumDogrulamaGerekli =
+        !hedefDosyaAdi.includes(veri.version) &&
+        Boolean(exeDosyaAdi && exeDosyaAdi.includes(veri.version));
+      const surumDosyasiVarMi =
+        !surumDogrulamaGerekli || assetAdlari.has(exeDosyaAdi);
+
+      if (!hedefVarMi || !surumDosyasiVarMi) {
+        if (manuelMi) {
+          setYedekMesaji(
+            `v${veri.version} kurulum paketi henüz hazır değil, biraz sonra tekrar deneyin.`
+          );
+          setTimeout(() => setYedekMesaji(""), 4000);
+        }
+        return;
+      }
+
+      setGuncellemeBilgisi({ ...veri, updateType: "native" });
+      setGuncellemeModaliAcik(true);
     } catch {
       if (manuelMi) {
         setYedekMesaji("Güncelleme sunucusuna ulaşılamadı.");

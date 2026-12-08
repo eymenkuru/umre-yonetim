@@ -1434,7 +1434,7 @@ export default function KasaYonetimi({
               </h3>
             </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 items-start">
               {turlar.map((t) => {
                 const turYolculari = umreciler.filter((u) => u.turId === t.id);
                 const sozlesmeCiro = turYolculari.reduce(
@@ -1550,6 +1550,9 @@ export default function KasaYonetimi({
                   (acc, k) => acc + k.odenenUsd,
                   0
                 );
+                const oncedenKapananUsd = kalemKarsilastirma
+                  .filter((k) => k.oncedenKapali)
+                  .reduce((acc, k) => acc + k.odenenUsd, 0);
                 const guncelToplamMaliyet = kalemKarsilastirma.reduce(
                   (acc, k) => acc + Math.max(k.planlananUsd, k.odenenUsd),
                   0
@@ -1601,11 +1604,18 @@ export default function KasaYonetimi({
 
                     {/* GRUP 1: GERÇEKLEŞEN (FİİLİ KASA) */}
                     <div className="space-y-1.5">
-                      <div className="flex items-center gap-1.5">
-                        <span className="w-2 h-2 rounded-full bg-emerald-500" />
-                        <span className="text-[10px] font-extrabold uppercase tracking-wider text-emerald-700">
-                          Gerçekleşen (Fiili Kasa)
-                        </span>
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-1.5 min-w-0">
+                          <span className="w-2 h-2 rounded-full bg-emerald-500 shrink-0" />
+                          <span className="text-[10px] font-extrabold uppercase tracking-wider text-emerald-700 truncate">
+                            Gerçekleşen (Fiili Kasa)
+                          </span>
+                        </div>
+                        {oncedenKapananUsd > 0 && (
+                          <span className="text-[10px] font-semibold text-stone-400 whitespace-nowrap shrink-0">
+                            +{oncedenKapananUsd.toLocaleString("tr-TR")} $ önceden
+                          </span>
+                        )}
                       </div>
                       <div className="grid grid-cols-3 gap-2 text-xs">
                         <div className="bg-white p-2.5 rounded-xl border border-stone-200/80">
