@@ -548,7 +548,7 @@ export default function TurDuzenleModali({
         {/* İÇERİK — İKİ SAYFA YAN YANA CANLI KAYDIRMALI PAGER */}
         <div
           ref={viewportRef}
-          className="text-xs h-[485px] sm:h-[490px] max-h-[72vh] overflow-hidden relative"
+          className="text-xs h-[515px] sm:h-[490px] max-h-[78vh] sm:max-h-[72vh] overflow-hidden relative"
         >
           <div
             ref={trackRef}
@@ -556,27 +556,27 @@ export default function TurDuzenleModali({
             className="flex w-[200%] h-full will-change-transform"
           >
             {/* SAYFA 1: GENEL */}
-            <div className="w-1/2 shrink-0 h-full overflow-y-auto overscroll-contain px-4 py-2.5">
-              <div className="space-y-2">
+            <div className="w-1/2 shrink-0 h-full overflow-y-auto overscroll-contain px-4 py-3">
+              <div className="space-y-3">
                 {/* 1. TEMEL BİLGİLER & TARİH */}
-                <div className="space-y-1.5">
+                <div className="space-y-2">
                   <p className="text-[10px] font-bold uppercase tracking-wider text-stone-400">
                     Kafile Bilgileri &amp; Tarihler
                   </p>
                   <div className="grid grid-cols-12 gap-2">
                     <div className="col-span-9 sm:col-span-10">
-                      <label className="block text-[10.5px] font-semibold text-stone-500 mb-0.5">
+                      <label className="block text-[10.5px] font-semibold text-stone-500 mb-1">
                         Tur / Kafile Adı *
                       </label>
                       <input
                         type="text"
                         value={form.ad}
                         onChange={(e) => setForm({ ...form, ad: e.target.value })}
-                        className="w-full h-8 border border-stone-200 rounded-xl px-2.5 font-bold uppercase bg-white focus:outline-none focus:border-[var(--ns-accent,#DFB468)]"
+                        className="w-full h-8.5 border border-stone-200 rounded-xl px-2.5 font-bold text-xs uppercase bg-white focus:outline-none focus:border-[var(--ns-accent,#DFB468)]"
                       />
                     </div>
                     <div className="col-span-3 sm:col-span-2">
-                      <label className="block text-[10.5px] font-semibold text-stone-500 mb-0.5">
+                      <label className="block text-[10.5px] font-semibold text-stone-500 mb-1">
                         Kontenjan
                       </label>
                       <input
@@ -589,14 +589,14 @@ export default function TurDuzenleModali({
                             kontenjan: Math.max(1, Number(e.target.value) || 0),
                           })
                         }
-                        className="w-full h-8 border border-stone-200 rounded-xl px-2 text-center font-bold bg-white focus:outline-none focus:border-[var(--ns-accent,#DFB468)]"
+                        className="w-full h-8.5 border border-stone-200 rounded-xl px-2 text-center font-bold text-xs bg-white focus:outline-none focus:border-[var(--ns-accent,#DFB468)]"
                       />
                     </div>
                   </div>
 
                   <div className="grid grid-cols-2 gap-2">
                     <div>
-                      <label className="block text-[10.5px] font-semibold text-stone-500 mb-0.5">
+                      <label className="block text-[10.5px] font-semibold text-stone-500 mb-1">
                         Gidiş Tarihi
                       </label>
                       <OzelTarihSecici
@@ -608,11 +608,11 @@ export default function TurDuzenleModali({
                             Number(form.medineGece) || 0
                           )
                         }
-                        className="h-8"
+                        className="h-8.5"
                       />
                     </div>
                     <div>
-                      <label className="flex items-center justify-between text-[10.5px] font-semibold text-stone-500 mb-0.5">
+                      <label className="flex items-center justify-between text-[10.5px] font-semibold text-stone-500 mb-1">
                         <span>Dönüş Tarihi</span>
                         {tarihUyumsuzMu && (
                           <button
@@ -622,27 +622,27 @@ export default function TurDuzenleModali({
                             }
                             className="text-[10px] font-bold text-amber-700 hover:underline cursor-pointer"
                           >
-                            Geceye Eşitle ({hesaplananDonus})
+                            Eşitle ({hesaplananDonus})
                           </button>
                         )}
                       </label>
                       <OzelTarihSecici
                         value={form.donusTarihi || ""}
                         onChange={(val) => setForm({ ...form, donusTarihi: val })}
-                        className="h-8"
+                        className="h-8.5"
                       />
                     </div>
                   </div>
                 </div>
 
                 {/* 2. KONAKLAMA & BİRİM MALİYETLER */}
-                <div className="space-y-1.5 pt-2 border-t border-stone-100">
+                <div className="space-y-2 pt-2.5 border-t border-stone-100">
                   <p className="text-[10px] font-bold uppercase tracking-wider text-stone-400">
                     Oteller &amp; Birim Maliyetler
                   </p>
-                  <div className="grid grid-cols-2 sm:grid-cols-12 gap-2">
-                    <div className="col-span-2 sm:col-span-6">
-                      <label className="block text-[10.5px] font-semibold text-stone-500 mb-0.5">
+                  <div className="grid grid-cols-12 gap-2">
+                    <div className="col-span-6">
+                      <label className="block text-[10.5px] font-semibold text-stone-500 mb-1">
                         Mekke Oteli
                       </label>
                       <input
@@ -650,11 +650,11 @@ export default function TurDuzenleModali({
                         placeholder="Otel adı..."
                         value={form.mekkeOtel || ""}
                         onChange={(e) => setForm({ ...form, mekkeOtel: e.target.value })}
-                        className="w-full h-8 border border-stone-200 rounded-xl px-2.5 bg-white focus:outline-none focus:border-[var(--ns-accent,#DFB468)]"
+                        className="w-full h-8.5 border border-stone-200 rounded-xl px-2.5 text-xs bg-white focus:outline-none focus:border-[var(--ns-accent,#DFB468)]"
                       />
                     </div>
-                    <div className="sm:col-span-3">
-                      <label className="block text-[10.5px] font-semibold text-stone-500 mb-0.5">
+                    <div className="col-span-3">
+                      <label className="block text-[10.5px] font-semibold text-stone-500 mb-1 truncate">
                         Mekke Gece
                       </label>
                       <input
@@ -668,12 +668,12 @@ export default function TurDuzenleModali({
                             Number(form.medineGece) || 0
                           )
                         }
-                        className="w-full h-8 border border-stone-200 rounded-xl px-2 text-center font-bold bg-white focus:outline-none focus:border-[var(--ns-accent,#DFB468)]"
+                        className="w-full h-8.5 border border-stone-200 rounded-xl px-2 text-center font-bold text-xs bg-white focus:outline-none focus:border-[var(--ns-accent,#DFB468)]"
                       />
                     </div>
-                    <div className="sm:col-span-3">
-                      <label className="block text-[10.5px] font-semibold text-stone-500 mb-0.5">
-                        Mekke Oda (SAR/G)
+                    <div className="col-span-3">
+                      <label className="block text-[10.5px] font-semibold text-stone-500 mb-1 truncate">
+                        Mekke (SAR/G)
                       </label>
                       <input
                         type="number"
@@ -685,12 +685,12 @@ export default function TurDuzenleModali({
                             mekkeOdaGecelikSar: Math.max(0, Number(e.target.value) || 0),
                           })
                         }
-                        className="w-full h-8 border border-stone-200 rounded-xl px-2 text-center font-bold bg-white focus:outline-none focus:border-[var(--ns-accent,#DFB468)]"
+                        className="w-full h-8.5 border border-stone-200 rounded-xl px-2 text-center font-bold text-xs bg-white focus:outline-none focus:border-[var(--ns-accent,#DFB468)]"
                       />
                     </div>
 
-                    <div className="col-span-2 sm:col-span-6">
-                      <label className="block text-[10.5px] font-semibold text-stone-500 mb-0.5">
+                    <div className="col-span-6">
+                      <label className="block text-[10.5px] font-semibold text-stone-500 mb-1">
                         Medine Oteli
                       </label>
                       <input
@@ -698,11 +698,11 @@ export default function TurDuzenleModali({
                         placeholder="Otel adı..."
                         value={form.medineOtel || ""}
                         onChange={(e) => setForm({ ...form, medineOtel: e.target.value })}
-                        className="w-full h-8 border border-stone-200 rounded-xl px-2.5 bg-white focus:outline-none focus:border-[var(--ns-accent,#DFB468)]"
+                        className="w-full h-8.5 border border-stone-200 rounded-xl px-2.5 text-xs bg-white focus:outline-none focus:border-[var(--ns-accent,#DFB468)]"
                       />
                     </div>
-                    <div className="sm:col-span-3">
-                      <label className="block text-[10.5px] font-semibold text-stone-500 mb-0.5">
+                    <div className="col-span-3">
+                      <label className="block text-[10.5px] font-semibold text-stone-500 mb-1 truncate">
                         Medine Gece
                       </label>
                       <input
@@ -716,12 +716,12 @@ export default function TurDuzenleModali({
                             Math.max(0, Number(e.target.value) || 0)
                           )
                         }
-                        className="w-full h-8 border border-stone-200 rounded-xl px-2 text-center font-bold bg-white focus:outline-none focus:border-[var(--ns-accent,#DFB468)]"
+                        className="w-full h-8.5 border border-stone-200 rounded-xl px-2 text-center font-bold text-xs bg-white focus:outline-none focus:border-[var(--ns-accent,#DFB468)]"
                       />
                     </div>
-                    <div className="sm:col-span-3">
-                      <label className="block text-[10.5px] font-semibold text-stone-500 mb-0.5">
-                        Medine Oda (SAR/G)
+                    <div className="col-span-3">
+                      <label className="block text-[10.5px] font-semibold text-stone-500 mb-1 truncate">
+                        Medine (SAR/G)
                       </label>
                       <input
                         type="number"
@@ -733,29 +733,28 @@ export default function TurDuzenleModali({
                             medineOdaGecelikSar: Math.max(0, Number(e.target.value) || 0),
                           })
                         }
-                        className="w-full h-8 border border-stone-200 rounded-xl px-2 text-center font-bold bg-white focus:outline-none focus:border-[var(--ns-accent,#DFB468)]"
+                        className="w-full h-8.5 border border-stone-200 rounded-xl px-2 text-center font-bold text-xs bg-white focus:outline-none focus:border-[var(--ns-accent,#DFB468)]"
                       />
                     </div>
                   </div>
                 </div>
 
                 {/* 3. ODA SATIŞ FİYATLARI & ÇOCUK/BEBEK TARİFELERİ */}
-                <div className="space-y-1.5 pt-2 border-t border-stone-100">
-                  <div className="flex flex-wrap items-center justify-between gap-1.5">
-                    <p className="text-[10px] font-bold uppercase tracking-wider text-stone-400">
+                <div className="space-y-2 pt-2.5 border-t border-stone-100">
+                  <div className="flex items-center justify-between gap-2">
+                    <p className="text-[10px] font-bold uppercase tracking-wider text-stone-400 truncate">
                       Oda Satış Fiyatları &amp; Çocuk / Bebek Tarifeleri ($)
                     </p>
                     {(ucretsizKisiPayi > 0 || primKisiPayi > 0) && (
-                      <div className="flex items-center gap-1.5 text-[10px] font-bold text-amber-800">
+                      <div className="flex items-center gap-1.5 text-[10px] font-medium text-stone-400 shrink-0 tabular-nums">
                         {ucretsizKisiPayi > 0 && (
-                          <span className="px-1.5 py-0.5 rounded bg-amber-50 border border-amber-200">
-                            Ücretsiz: +{Math.round(ucretsizKisiPayi)}$
-                          </span>
+                          <span>Ücretsiz +{Math.round(ucretsizKisiPayi)}$</span>
+                        )}
+                        {ucretsizKisiPayi > 0 && primKisiPayi > 0 && (
+                          <span className="text-stone-300">•</span>
                         )}
                         {primKisiPayi > 0 && (
-                          <span className="px-1.5 py-0.5 rounded bg-amber-50 border border-amber-200">
-                            Prim: +{Math.round(primKisiPayi)}$
-                          </span>
+                          <span>Prim +{Math.round(primKisiPayi)}$</span>
                         )}
                       </div>
                     )}
@@ -776,7 +775,7 @@ export default function TurDuzenleModali({
                       const refKar = (form[o.key] || 0) - refMal;
                       return (
                         <div key={o.key}>
-                          <label className="block text-[10.5px] font-semibold text-stone-500 mb-0.5">
+                          <label className="block text-[10.5px] font-semibold text-stone-500 mb-1">
                             {o.label}
                           </label>
                           <input
@@ -789,7 +788,7 @@ export default function TurDuzenleModali({
                                 [o.key]: Math.max(0, Number(e.target.value) || 0),
                               })
                             }
-                            className="w-full h-8 border border-stone-200 rounded-xl px-2 text-center font-bold bg-white focus:outline-none focus:border-[var(--ns-accent,#DFB468)]"
+                            className="w-full h-8.5 border border-stone-200 rounded-xl px-2 text-center font-bold text-xs bg-white focus:outline-none focus:border-[var(--ns-accent,#DFB468)]"
                           />
                           <div
                             title={`Baz: ${baz}$${
@@ -801,7 +800,7 @@ export default function TurDuzenleModali({
                                 ? ` + Prim: ${Math.round(primKisiPayi)}$`
                                 : ""
                             }`}
-                            className="flex items-center justify-between text-[10px] text-stone-500 mt-0.5 px-0.5 leading-tight"
+                            className="flex items-center justify-between text-[10px] text-stone-500 mt-1 px-0.5 leading-tight"
                           >
                             <span>Mal: {mal}$</span>
                             <span
@@ -833,9 +832,9 @@ export default function TurDuzenleModali({
                     })}
                   </div>
 
-                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                  <div className="grid grid-cols-4 gap-2">
                     <div>
-                      <label className="block text-[10px] font-semibold text-stone-500 mb-0.5 truncate">
+                      <label className="block text-[10px] font-semibold text-stone-500 mb-1 truncate">
                         Çocuk Satış ($)
                       </label>
                       <input
@@ -852,12 +851,12 @@ export default function TurDuzenleModali({
                                 : Math.max(0, Number(e.target.value)),
                           })
                         }
-                        className="w-full h-8 border border-stone-200 rounded-xl px-2 text-center font-bold bg-white focus:outline-none focus:border-[var(--ns-accent,#DFB468)]"
+                        className="w-full h-8 border border-stone-200 rounded-xl px-2 text-center font-bold text-xs bg-white focus:outline-none focus:border-[var(--ns-accent,#DFB468)]"
                       />
                     </div>
                     <div>
-                      <label className="block text-[10px] font-semibold text-stone-500 mb-0.5 truncate">
-                        Çocuk Maliyet ($)
+                      <label className="block text-[10px] font-semibold text-stone-500 mb-1 truncate">
+                        Çocuk Mal. ($)
                       </label>
                       <input
                         type="number"
@@ -873,11 +872,11 @@ export default function TurDuzenleModali({
                                 : Math.max(0, Number(e.target.value)),
                           })
                         }
-                        className="w-full h-8 border border-stone-200 rounded-xl px-2 text-center font-bold bg-white focus:outline-none focus:border-[var(--ns-accent,#DFB468)]"
+                        className="w-full h-8 border border-stone-200 rounded-xl px-2 text-center font-bold text-xs bg-white focus:outline-none focus:border-[var(--ns-accent,#DFB468)]"
                       />
                     </div>
                     <div>
-                      <label className="block text-[10px] font-semibold text-stone-500 mb-0.5 truncate">
+                      <label className="block text-[10px] font-semibold text-stone-500 mb-1 truncate">
                         Bebek Satış ($)
                       </label>
                       <input
@@ -894,12 +893,12 @@ export default function TurDuzenleModali({
                                 : Math.max(0, Number(e.target.value)),
                           })
                         }
-                        className="w-full h-8 border border-stone-200 rounded-xl px-2 text-center font-bold bg-white focus:outline-none focus:border-[var(--ns-accent,#DFB468)]"
+                        className="w-full h-8 border border-stone-200 rounded-xl px-2 text-center font-bold text-xs bg-white focus:outline-none focus:border-[var(--ns-accent,#DFB468)]"
                       />
                     </div>
                     <div>
-                      <label className="block text-[10px] font-semibold text-stone-500 mb-0.5 truncate">
-                        Bebek Maliyet ($)
+                      <label className="block text-[10px] font-semibold text-stone-500 mb-1 truncate">
+                        Bebek Mal. ($)
                       </label>
                       <input
                         type="number"
@@ -915,7 +914,7 @@ export default function TurDuzenleModali({
                                 : Math.max(0, Number(e.target.value)),
                           })
                         }
-                        className="w-full h-8 border border-stone-200 rounded-xl px-2 text-center font-bold bg-white focus:outline-none focus:border-[var(--ns-accent,#DFB468)]"
+                        className="w-full h-8 border border-stone-200 rounded-xl px-2 text-center font-bold text-xs bg-white focus:outline-none focus:border-[var(--ns-accent,#DFB468)]"
                       />
                     </div>
                   </div>
@@ -924,16 +923,16 @@ export default function TurDuzenleModali({
             </div>
 
             {/* SAYFA 2: GİDERLER */}
-            <div className="w-1/2 shrink-0 h-full overflow-y-auto overscroll-contain px-4 py-3 flex flex-col">
-              <div className="flex flex-col flex-1 min-h-0 space-y-3">
+            <div className="w-1/2 shrink-0 h-full overflow-y-auto overscroll-contain px-2.5 sm:px-4 py-2.5 sm:py-3 flex flex-col">
+              <div className="flex flex-col flex-1 min-h-0 space-y-2.5 sm:space-y-3">
                 {/* 1. UÇAK BİLETİ, HOCA PRİMİ & ÜCRETSİZ PAYI */}
-                <div className="space-y-2 shrink-0">
+                <div className="space-y-1.5 sm:space-y-2 shrink-0">
                   <p className="text-[10px] font-bold uppercase tracking-wider text-stone-400">
                     Uçak Bileti, Hoca Primi &amp; Ücretsiz Yolcu Payı
                   </p>
-                  <div className="grid grid-cols-3 gap-2">
+                  <div className="grid grid-cols-3 gap-1.5 sm:gap-2">
                     <div>
-                      <label className="block text-[10.5px] font-semibold text-stone-500 mb-1 truncate">
+                      <label className="block text-[10px] sm:text-[10.5px] font-semibold text-stone-500 mb-1 truncate">
                         Uçak Bileti ($)
                       </label>
                       <input
@@ -946,11 +945,11 @@ export default function TurDuzenleModali({
                             ucakBiletiUsd: Math.max(0, Number(e.target.value) || 0),
                           })
                         }
-                        className="w-full h-9 border border-stone-200 rounded-xl px-2 text-center font-bold bg-white focus:outline-none focus:border-[var(--ns-accent,#DFB468)]"
+                        className="w-full h-8 sm:h-9 border border-stone-200 rounded-xl px-1.5 sm:px-2 text-center font-bold text-[11px] sm:text-xs bg-white focus:outline-none focus:border-[var(--ns-accent,#DFB468)]"
                       />
                     </div>
                     <div>
-                      <label className="block text-[10.5px] font-semibold text-stone-500 mb-1 truncate">
+                      <label className="block text-[10px] sm:text-[10.5px] font-semibold text-stone-500 mb-1 truncate">
                         Hoca Primi ($)
                       </label>
                       <input
@@ -967,17 +966,17 @@ export default function TurDuzenleModali({
                                 : Math.max(0, Number(e.target.value)),
                           })
                         }
-                        className="w-full h-9 border border-stone-200 rounded-xl px-2 text-center font-bold bg-white focus:outline-none focus:border-[var(--ns-accent,#DFB468)]"
+                        className="w-full h-8 sm:h-9 border border-stone-200 rounded-xl px-1.5 sm:px-2 text-center font-bold text-[11px] sm:text-xs bg-white focus:outline-none focus:border-[var(--ns-accent,#DFB468)]"
                       />
                     </div>
                     <div>
-                      <label className="block text-[10.5px] font-semibold text-stone-500 mb-1 truncate">
+                      <label className="block text-[10px] sm:text-[10.5px] font-semibold text-stone-500 mb-1 truncate">
                         {kayitliUcretsizler.length > 0
-                          ? `Ücretsiz (${kayitliUcretsizler.length} kayıtlı)`
+                          ? `Ücretsiz (${kayitliUcretsizler.length})`
                           : "Tahmini Ücretsiz"}
                       </label>
                       {kayitliUcretsizler.length > 0 ? (
-                        <div className="w-full h-9 border border-amber-200 rounded-xl px-2 bg-amber-50/70 text-amber-900 font-bold text-[11px] flex items-center justify-center">
+                        <div className="w-full h-8 sm:h-9 border border-stone-200 rounded-xl px-1.5 sm:px-2 bg-stone-100 text-stone-700 font-bold text-[10.5px] sm:text-[11px] flex items-center justify-center truncate">
                           +{Math.round(ucretsizKisiPayi)}$ / kişi
                         </div>
                       ) : (
@@ -992,7 +991,7 @@ export default function TurDuzenleModali({
                               e.target.value === "" ? 0 : Math.max(0, Number(e.target.value))
                             )
                           }
-                          className="w-full h-9 border border-stone-200 rounded-xl px-2 text-center font-bold bg-white focus:outline-none focus:border-[var(--ns-accent,#DFB468)]"
+                          className="w-full h-8 sm:h-9 border border-stone-200 rounded-xl px-1.5 sm:px-2 text-center font-bold text-[11px] sm:text-xs bg-white focus:outline-none focus:border-[var(--ns-accent,#DFB468)]"
                         />
                       )}
                     </div>
@@ -1000,13 +999,13 @@ export default function TurDuzenleModali({
                 </div>
 
                 {/* 2. EKSTRA OPERASYON GİDERLERİ */}
-                <div className="flex flex-col flex-1 min-h-0 space-y-2 pt-2.5 border-t border-stone-100">
+                <div className="flex flex-col flex-1 min-h-0 space-y-2 pt-2 border-t border-stone-100">
                   <div className="flex items-center justify-between gap-2 shrink-0">
-                    <p className="text-[10px] font-bold uppercase tracking-wider text-stone-400 flex items-center gap-1.5">
-                      <Receipt className="w-3.5 h-3.5 text-[var(--ns-accent-text,#9E7538)]" />
-                      Ekstra &amp; Sabit Operasyon Giderleri
+                    <p className="text-[10px] font-bold uppercase tracking-wider text-stone-400 flex items-center gap-1.5 truncate">
+                      <Receipt className="w-3.5 h-3.5 text-[var(--ns-accent-text,#9E7538)] shrink-0" />
+                      <span className="truncate">Ekstra &amp; Sabit Operasyon Giderleri</span>
                     </p>
-                    <span className="text-[11px] font-bold text-[var(--ns-accent-text,#9E7538)]">
+                    <span className="text-[10.5px] sm:text-[11px] font-bold text-[var(--ns-accent-text,#9E7538)] shrink-0">
                       +{kisiBasiEkstraUsd.toFixed(1)} $ / kişi
                     </span>
                   </div>
@@ -1018,7 +1017,7 @@ export default function TurDuzenleModali({
                           key={sec.ad}
                           type="button"
                           onClick={() => hazirGiderEkle(sec)}
-                          className="touch-manipulation px-2 py-0.5 rounded-full text-[10.5px] font-semibold bg-stone-50 hover:bg-[#141416] text-stone-600 hover:text-[var(--ns-accent,#DFB468)] border border-stone-200 transition cursor-pointer"
+                          className="touch-manipulation px-2 py-0.5 rounded-full text-[10px] sm:text-[10.5px] font-semibold bg-stone-50 hover:bg-[#141416] text-stone-600 hover:text-[var(--ns-accent,#DFB468)] border border-stone-200 transition cursor-pointer"
                         >
                           + {sec.ad}
                         </button>
@@ -1040,18 +1039,18 @@ export default function TurDuzenleModali({
                         return (
                           <div
                             key={kalem.id}
-                            className="px-3 py-2 flex flex-col sm:flex-row sm:items-center justify-between gap-2"
+                            className="px-2 sm:px-3 py-1.5 sm:py-2 grid grid-cols-[minmax(0,1fr)_auto] items-center gap-1.5 sm:gap-2"
                           >
-                            <div className="min-w-0 flex-1">
-                              <p className="font-bold text-stone-800 text-[11.5px] truncate">
+                            <div className="min-w-0">
+                              <p className="font-bold text-stone-800 text-[11px] sm:text-[11.5px] truncate leading-tight">
                                 {kalem.ad}
                               </p>
-                              <span className="text-[10px] font-semibold text-[var(--ns-accent-text,#9E7538)]">
+                              <span className="text-[9.5px] sm:text-[10px] font-semibold text-stone-500 leading-tight block">
                                 +{kalemKisiBasiUsd(kalem).toFixed(1)} $ / kişi
                               </span>
                             </div>
 
-                            <div className="grid grid-cols-[68px_48px_84px_28px] items-center gap-1.5 shrink-0 self-end sm:self-center">
+                            <div className="grid grid-cols-[52px_38px_68px_22px] sm:grid-cols-[68px_48px_84px_28px] items-center gap-1 sm:gap-1.5 shrink-0">
                               <input
                                 type="number"
                                 step="any"
@@ -1065,7 +1064,7 @@ export default function TurDuzenleModali({
                                     temiz === "" ? 0 : Number(temiz)
                                   );
                                 }}
-                                className="w-full h-7 px-1.5 rounded-lg border border-stone-200 bg-white text-center font-bold text-[11px] tabular-nums focus:outline-none focus:border-[var(--ns-accent,#DFB468)]"
+                                className="w-full h-7 px-1 sm:px-1.5 rounded-lg border border-stone-200 bg-white text-center font-bold text-[10.5px] sm:text-[11px] tabular-nums focus:outline-none focus:border-[var(--ns-accent,#DFB468)]"
                               />
                               <button
                                 type="button"
@@ -1073,7 +1072,7 @@ export default function TurDuzenleModali({
                                   giderGuncelle(kalem.id, "doviz", sonrakiDoviz)
                                 }
                                 title="Para birimini değiştir (USD / SAR / TL)"
-                                className="touch-manipulation w-full h-7 rounded-lg bg-stone-100 hover:bg-stone-200 text-stone-700 font-bold text-[10.5px] text-center transition cursor-pointer"
+                                className="touch-manipulation w-full h-7 rounded-lg bg-stone-100 hover:bg-stone-200 text-stone-700 font-bold text-[9.5px] sm:text-[10.5px] text-center transition cursor-pointer"
                               >
                                 {doviz}
                               </button>
@@ -1091,7 +1090,7 @@ export default function TurDuzenleModali({
                                     ? `Kafile Toplam (÷${aktifKontenjan} kişi) — Kişi Başı yapmak için tıklayın`
                                     : "Kişi Başı — Kafile Toplam yapmak için tıklayın"
                                 }
-                                className={`touch-manipulation w-full h-7 rounded-lg font-bold text-[10.5px] text-center transition cursor-pointer whitespace-nowrap ${
+                                className={`touch-manipulation w-full h-7 rounded-lg font-bold text-[9.5px] sm:text-[10.5px] text-center transition cursor-pointer whitespace-nowrap ${
                                   tip === "kafile-toplam"
                                     ? "bg-[#141416] text-[var(--ns-accent,#DFB468)]"
                                     : "bg-stone-100 hover:bg-stone-200 text-stone-700"
@@ -1103,7 +1102,7 @@ export default function TurDuzenleModali({
                                 type="button"
                                 onClick={() => giderSil(kalem.id)}
                                 title="Gideri sil"
-                                className="touch-manipulation w-7 h-7 inline-flex items-center justify-center text-stone-400 hover:text-red-600 rounded-lg transition cursor-pointer"
+                                className="touch-manipulation w-full h-7 inline-flex items-center justify-center text-stone-400 hover:text-red-600 rounded-lg transition cursor-pointer"
                               >
                                 <Trash2 className="w-3.5 h-3.5" />
                               </button>
@@ -1115,7 +1114,7 @@ export default function TurDuzenleModali({
                   </div>
 
                   {/* YENİ ÖZEL GİDER EKLE */}
-                  <div className="flex flex-col sm:flex-row sm:items-center gap-1.5 shrink-0">
+                  <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-1.5 sm:gap-2 shrink-0">
                     <input
                       type="text"
                       placeholder="Yeni gider adı..."
@@ -1127,9 +1126,9 @@ export default function TurDuzenleModali({
                           ozelGiderEkle();
                         }
                       }}
-                      className="flex-1 min-w-0 h-8 px-2.5 rounded-xl border border-stone-200 bg-white text-xs font-semibold focus:outline-none focus:border-[var(--ns-accent,#DFB468)]"
+                      className="w-full min-w-0 h-8 px-2.5 rounded-xl border border-stone-200 bg-white text-xs font-semibold focus:outline-none focus:border-[var(--ns-accent,#DFB468)]"
                     />
-                    <div className="grid grid-cols-[68px_48px_84px_28px] items-center gap-1.5 shrink-0 self-end sm:self-center">
+                    <div className="grid grid-cols-[52px_38px_68px_22px] sm:grid-cols-[68px_48px_84px_28px] items-center gap-1 sm:gap-1.5 shrink-0">
                       <input
                         type="number"
                         min={0}
@@ -1142,7 +1141,7 @@ export default function TurDuzenleModali({
                             ozelGiderEkle();
                           }
                         }}
-                        className="w-full h-8 px-1.5 rounded-lg border border-stone-200 bg-white text-[11px] font-bold text-center tabular-nums focus:outline-none focus:border-[var(--ns-accent,#DFB468)]"
+                        className="w-full h-8 px-1 sm:px-1.5 rounded-lg border border-stone-200 bg-white text-[10.5px] sm:text-[11px] font-bold text-center tabular-nums focus:outline-none focus:border-[var(--ns-accent,#DFB468)]"
                       />
                       <button
                         type="button"
@@ -1151,7 +1150,7 @@ export default function TurDuzenleModali({
                             d === "USD" ? "SAR" : d === "SAR" ? "TL" : "USD"
                           )
                         }
-                        className="touch-manipulation w-full h-8 rounded-lg bg-stone-100 hover:bg-stone-200 text-stone-700 text-[10.5px] font-bold text-center transition cursor-pointer"
+                        className="touch-manipulation w-full h-8 rounded-lg bg-stone-100 hover:bg-stone-200 text-stone-700 text-[9.5px] sm:text-[10.5px] font-bold text-center transition cursor-pointer"
                       >
                         {yeniGiderDoviz}
                       </button>
@@ -1162,7 +1161,7 @@ export default function TurDuzenleModali({
                             t === "kisi-basi" ? "kafile-toplam" : "kisi-basi"
                           )
                         }
-                        className="touch-manipulation w-full h-8 rounded-lg bg-stone-100 hover:bg-stone-200 text-stone-700 text-[10.5px] font-bold text-center transition cursor-pointer whitespace-nowrap"
+                        className="touch-manipulation w-full h-8 rounded-lg bg-stone-100 hover:bg-stone-200 text-stone-700 text-[9.5px] sm:text-[10.5px] font-bold text-center transition cursor-pointer whitespace-nowrap"
                       >
                         {yeniGiderTip === "kafile-toplam" ? "Toplam" : "Kişi Başı"}
                       </button>
@@ -1170,7 +1169,7 @@ export default function TurDuzenleModali({
                         type="button"
                         onClick={ozelGiderEkle}
                         title="Gideri ekle"
-                        className="touch-manipulation w-7 h-8 rounded-lg bg-[#141416] text-[var(--ns-accent,#DFB468)] inline-flex items-center justify-center transition cursor-pointer"
+                        className="touch-manipulation w-full h-8 rounded-lg bg-[#141416] text-[var(--ns-accent,#DFB468)] inline-flex items-center justify-center transition cursor-pointer"
                       >
                         <Plus className="w-3.5 h-3.5" />
                       </button>

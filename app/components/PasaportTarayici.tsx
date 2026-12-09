@@ -870,21 +870,95 @@ function sonuclariBirlestir(
   return s;
 }
 
+interface ArkaPlanTaramaDurumu {
+  taraniyor: boolean;
+  ilerleme: string;
+  taramaDurum: {
+    yuzde: number;
+    mesaj: string;
+    altBilgi: string;
+    kalanAdet?: number;
+  } | null;
+}
+
+interface ArkaPlanKontrol {
+  iptalEdildi: boolean;
+  controllers: Set<AbortController>;
+}
+
+interface ArkaPlanStoreKok {
+  durum: Record<string, ArkaPlanTaramaDurumu>;
+  taslak: Record<string, TarananKisi[]>;
+  kontrol: Record<string, ArkaPlanKontrol>;
+}
+
+const arkaPlanKokGetir = (): ArkaPlanStoreKok => {
+  const g = globalThis as unknown as { __nsPasaportArkaPlan?: ArkaPlanStoreKok };
+  if (!g.__nsPasaportArkaPlan) {
+    g.__nsPasaportArkaPlan = { durum: {}, taslak: {}, kontrol: {} };
+  }
+  return g.__nsPasaportArkaPlan;
+};
+
+const arkaPlanDurumStore = arkaPlanKokGetir().durum;
+const arkaPlanTaslakStore = arkaPlanKokGetir().taslak;
+const arkaPlanKontrolStore = arkaPlanKokGetir().kontrol;
+
+const arkaPlanDurumBildir = (anahtar: string) => {
+  if (typeof window !== "undefined") {
+    window.dispatchEvent(
+      new CustomEvent("ns:pasaport-durum-degisti", { detail: anahtar })
+    );
+  }
+};
+
+const arkaPlanTaslakBildir = (anahtar: string) => {
+  if (typeof window !== "undefined") {
+    window.dispatchEvent(
+      new CustomEvent("ns:pasaport-taslak-degisti", { detail: anahtar })
+    );
+  }
+};
+
+export function pasaportTaramaAktifVeyaTaslakVarMi(
+  varsayilanTurId?: number
+): boolean {
+  const anahtar = `ns_pasaport_taslak_${varsayilanTurId ?? "genel"}`;
+  const kok = arkaPlanKokGetir();
+  if (kok.durum[anahtar]?.taraniyor) return true;
+  if ((kok.taslak[anahtar]?.length ?? 0) > 0) return true;
+  if (typeof window !== "undefined") {
+    try {
+      const kayitli = sessionStorage.getItem(anahtar);
+      if (kayitli && kayitli !== "[]") {
+        const parsed = JSON.parse(kayitli);
+        if (Array.isArray(parsed) && parsed.length > 0) return true;
+      }
+    } catch {}
+  }
+  return false;
+}
+
 export default function PasaportTarayici({
   turlar,
   umreciler,
   varsayilanTurId,
   onTopluKaydet,
 }: Props) {
-  const [taraniyor, setTaraniyor] = useState(false);
-  const [ilerleme, setIlerleme] = useState("");
+  const depolamaAnahtari = `ns_pasaport_taslak_${varsayilanTurId ?? "genel"}`;
+  const [taraniyor, setTaraniyor] = useState<boolean>(
+    () => arkaPlanDurumStore[depolamaAnahtari]?.taraniyor ?? false
+  );
+  const [ilerleme, setIlerleme] = useState<string>(
+    () => arkaPlanDurumStore[depolamaAnahtari]?.ilerleme ?? ""
+  );
   const [taramaDurum, setTaramaDurum] = useState<{
     yuzde: number;
     mesaj: string;
     altBilgi: string;
-  } | null>(null);
+    kalanAdet?: number;
+  } | null>(() => arkaPlanDurumStore[depolamaAnahtari]?.taramaDurum ?? null);
   const [tekrarTarananId, setTekrarTarananId] = useState<number | null>(null);
-  const depolamaAnahtari = `ns_pasaport_taslak_${varsayilanTurId ?? "genel"}`;
   const turDepolamaAnahtari = `ns_pasaport_secili_tur_${varsayilanTurId ?? "genel"}`;
 
   const [seciliTurId, setSeciliTurId] = useState<number | "">(() => {
@@ -925,15 +999,93 @@ export default function PasaportTarayici({
     }, 3000);
   };
   const [kaydediliyor, setKaydediliyor] = useState<boolean>(false);
-  const [taslakListe, setTaslakListe] = useState<TarananKisi[]>(() => {
+  const [taslakListe, _setTaslakListe] = useState<TarananKisi[]>(() => {
+    if (arkaPlanTaslakStore[depolamaAnahtari]) {
+      return arkaPlanTaslakStore[depolamaAnahtari];
+    }
     if (typeof window === "undefined") return [];
     try {
       const kayitli = sessionStorage.getItem(depolamaAnahtari);
-      return kayitli ? JSON.parse(kayitli) : [];
+      const parsed = kayitli ? JSON.parse(kayitli) : [];
+      arkaPlanTaslakStore[depolamaAnahtari] = parsed;
+      return parsed;
     } catch {
       return [];
     }
   });
+
+  const setTaslakListe = (
+    guncelleyici:
+      | TarananKisi[]
+      | ((prev: TarananKisi[]) => TarananKisi[])
+  ) => {
+    const mevcut = arkaPlanTaslakStore[depolamaAnahtari] ?? [];
+    const sonraki =
+      typeof guncelleyici === "function"
+        ? guncelleyici(mevcut)
+        : guncelleyici;
+    arkaPlanTaslakStore[depolamaAnahtari] = sonraki;
+    if (typeof window !== "undefined") {
+      try {
+        if (sonraki.length > 0) {
+          sessionStorage.setItem(depolamaAnahtari, JSON.stringify(sonraki));
+        } else {
+          sessionStorage.removeItem(depolamaAnahtari);
+        }
+      } catch {}
+    }
+    _setTaslakListe([...sonraki]);
+    arkaPlanTaslakBildir(depolamaAnahtari);
+  };
+
+  useEffect(() => {
+    const durumSenkronla = (ev?: Event) => {
+      if (ev && (ev as CustomEvent).detail !== depolamaAnahtari) return;
+      const d = arkaPlanDurumStore[depolamaAnahtari];
+      if (d) {
+        setTaraniyor(d.taraniyor);
+        setIlerleme(d.ilerleme);
+        setTaramaDurum(d.taramaDurum);
+      }
+    };
+    const taslakSenkronla = (ev?: Event) => {
+      if (ev && (ev as CustomEvent).detail !== depolamaAnahtari) return;
+      if (arkaPlanTaslakStore[depolamaAnahtari]) {
+        _setTaslakListe([...arkaPlanTaslakStore[depolamaAnahtari]]);
+      }
+    };
+    window.addEventListener("ns:pasaport-durum-degisti", durumSenkronla);
+    window.addEventListener("ns:pasaport-taslak-degisti", taslakSenkronla);
+    durumSenkronla();
+    taslakSenkronla();
+    return () => {
+      window.removeEventListener("ns:pasaport-durum-degisti", durumSenkronla);
+      window.removeEventListener("ns:pasaport-taslak-degisti", taslakSenkronla);
+    };
+  }, [depolamaAnahtari]);
+
+  const taramayiDurdur = () => {
+    const kontrol = arkaPlanKontrolStore[depolamaAnahtari];
+    if (kontrol) {
+      kontrol.iptalEdildi = true;
+      kontrol.controllers.forEach((c) => {
+        try {
+          c.abort();
+        } catch {}
+      });
+      kontrol.controllers.clear();
+    }
+    arkaPlanDurumStore[depolamaAnahtari] = {
+      taraniyor: false,
+      ilerleme: "",
+      taramaDurum: null,
+    };
+    setTaraniyor(false);
+    setIlerleme("");
+    setTaramaDurum(null);
+    arkaPlanDurumBildir(depolamaAnahtari);
+    bildirimGoster("Tarama durduruldu (okunan pasaportlar korundu).");
+  };
   const [buyukGorselId, setBuyukGorselId] = useState<number | null>(null);
   const buyukKisi =
     buyukGorselId !== null
@@ -941,6 +1093,7 @@ export default function PasaportTarayici({
       : null;
   const [kayitBildirimi, setKayitBildirimi] = useState<string>("");
   const [topluRefModu, setTopluRefModu] = useState(false);
+  const [tumunuSilOnay, setTumunuSilOnay] = useState(false);
   const [seciliRefIds, setSeciliRefIds] = useState<number[]>([]);
   const [topluRefSecimi, setTopluRefSecimi] = useState("");
   const [topluDisRefModu, setTopluDisRefModu] = useState(false);
@@ -1024,19 +1177,6 @@ export default function PasaportTarayici({
     setKayitBildirimi(mesaj);
     setTimeout(() => setKayitBildirimi(""), 3500);
   };
-
-  useEffect(() => {
-    if (typeof window === "undefined") return;
-    try {
-      if (taslakListe.length > 0) {
-        sessionStorage.setItem(depolamaAnahtari, JSON.stringify(taslakListe));
-      } else {
-        sessionStorage.removeItem(depolamaAnahtari);
-      }
-    } catch {
-      // Depolama doluysa sessizce devam et
-    }
-  }, [taslakListe, depolamaAnahtari]);
 
   const aktifHedefTurId =
     varsayilanTurId !== undefined
@@ -2006,7 +2146,7 @@ export default function PasaportTarayici({
   });
 
   const gorselKucultDataUrl = (kaynak: HTMLImageElement | HTMLCanvasElement): string => {
-    const maxGenislik = 1100;
+    const maxGenislik = 900;
     const oran = kaynak.width > maxGenislik ? maxGenislik / kaynak.width : 1;
     const c = document.createElement("canvas");
     c.width = Math.round(kaynak.width * oran);
@@ -2015,7 +2155,7 @@ export default function PasaportTarayici({
     if (ctx) {
       ctx.drawImage(kaynak, 0, 0, c.width, c.height);
     }
-    return c.toDataURL("image/jpeg", 0.8);
+    return c.toDataURL("image/jpeg", 0.72);
   };
 
   const gorselBase64Hazirla = (
@@ -2117,16 +2257,31 @@ export default function PasaportTarayici({
   };
 
   const geminiPaketOku = async (
-    paket: { index: number; imageBase64: string }[]
+    paket: { index: number; imageBase64: string }[],
+    kontrol?: ArkaPlanKontrol
   ): Promise<{
     items: Record<string, unknown>[];
     model?: string;
     gunlukKotaDoldu?: boolean;
   }> => {
-    const bekle = (ms: number) => new Promise((r) => setTimeout(r, ms));
+    const bekle = (ms: number) =>
+      new Promise<void>((resolve) => {
+        if (kontrol?.iptalEdildi) return resolve();
+        const t = setTimeout(resolve, ms);
+        const check = setInterval(() => {
+          if (kontrol?.iptalEdildi) {
+            clearTimeout(t);
+            clearInterval(check);
+            resolve();
+          }
+        }, 150);
+        setTimeout(() => clearInterval(check), ms + 200);
+      });
 
     for (let deneme = 1; deneme <= 4; deneme++) {
+      if (kontrol?.iptalEdildi) return { items: [] };
       const controller = new AbortController();
+      kontrol?.controllers.add(controller);
       const timer = setTimeout(() => controller.abort(), 45000);
 
       try {
@@ -2148,6 +2303,8 @@ export default function PasaportTarayici({
         });
 
         clearTimeout(timer);
+        kontrol?.controllers.delete(controller);
+        if (kontrol?.iptalEdildi) return { items: [] };
 
         if (res.ok) {
           const json = await res.json();
@@ -2175,6 +2332,8 @@ export default function PasaportTarayici({
         }
       } catch {
         clearTimeout(timer);
+        kontrol?.controllers.delete(controller);
+        if (kontrol?.iptalEdildi) return { items: [] };
         if (deneme < 4) {
           await bekle(deneme * 2500);
           continue;
@@ -2187,23 +2346,49 @@ export default function PasaportTarayici({
 
 const cokluDosyaSecildi = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const dosyalar = Array.from(e.target.files || []);
+    e.target.value = "";
     if (dosyalar.length === 0) return;
 
     if (!hedefTurSeciliMi || !aktifTurObj) {
       turUyarisiTetikle();
-      e.target.value = "";
       return;
     }
 
-    setTaraniyor(true);
+    const kontrol: ArkaPlanKontrol = {
+      iptalEdildi: false,
+      controllers: new Set<AbortController>(),
+    };
+    arkaPlanKontrolStore[depolamaAnahtari] = kontrol;
+
+    const durumYayinla = (kismi: Partial<ArkaPlanTaramaDurumu>) => {
+      if (kontrol.iptalEdildi && kismi.taraniyor !== false) return;
+      const mevcut = arkaPlanDurumStore[depolamaAnahtari] || {
+        taraniyor: false,
+        ilerleme: "",
+        taramaDurum: null,
+      };
+      const guncel = { ...mevcut, ...kismi };
+      arkaPlanDurumStore[depolamaAnahtari] = guncel;
+      setTaraniyor(guncel.taraniyor);
+      setIlerleme(guncel.ilerleme);
+      setTaramaDurum(guncel.taramaDurum);
+      arkaPlanDurumBildir(depolamaAnahtari);
+    };
+
     const cevrimiciBaslangic =
       typeof navigator !== "undefined" ? navigator.onLine : true;
     const toplamDosya = dosyalar.length;
-    setIlerleme("Hazırlanıyor...");
-    setTaramaDurum({
+
+    const baslangicDurum = {
       yuzde: 5,
-      mesaj: "Fotoğraflar hazırlanıyor...",
-      altBilgi: `${toplamDosya} pasaport sıraya alındı`,
+      mesaj: "Hazırlanıyor",
+      altBilgi: `${toplamDosya} pasaport`,
+      kalanAdet: toplamDosya,
+    };
+    durumYayinla({
+      taraniyor: true,
+      ilerleme: "Hazırlanıyor • %5",
+      taramaDurum: baslangicDurum,
     });
 
     const sonuclar: (TarananKisi | null)[] = Array(toplamDosya).fill(null);
@@ -2226,20 +2411,28 @@ const cokluDosyaSecildi = async (e: React.ChangeEvent<HTMLInputElement>) => {
 
       if (akis.faz === "hazirlama") {
         const yuzde = Math.min(18, Math.round(6 + (1 - Math.exp(-fazSn / 1.5)) * 12));
-        setTaramaDurum({
-          yuzde,
-          mesaj: "Fotoğraflar sıkıştırılıp hazırlanıyor...",
-          altBilgi: `${toplamDosya} pasaport • ${gecenSn} sn`,
+        durumYayinla({
+          ilerleme: `Hazırlanıyor • %${yuzde}`,
+          taramaDurum: {
+            yuzde,
+            mesaj: "Hazırlanıyor",
+            altBilgi: `${toplamDosya} pasaport • ${gecenSn} sn`,
+            kalanAdet: toplamDosya,
+          },
         });
         return;
       }
 
       if (akis.faz === "dogrulama") {
         const yuzde = Math.min(98, Math.round(92 + (1 - Math.exp(-fazSn / 3)) * 6));
-        setTaramaDurum({
-          yuzde,
-          mesaj: akis.aktifPaketMetni || "Ters çekilmiş pasaportlar doğrulanıyor...",
-          altBilgi: `${tamamlanan} / ${toplamDosya} okundu • ${gecenSn} sn`,
+        durumYayinla({
+          ilerleme: `Doğrulanıyor • %${yuzde}`,
+          taramaDurum: {
+            yuzde,
+            mesaj: "Doğrulanıyor",
+            altBilgi: `${tamamlanan} / ${toplamDosya} • ${gecenSn} sn`,
+            kalanAdet: Math.max(0, toplamDosya - tamamlanan),
+          },
         });
         return;
       }
@@ -2250,17 +2443,17 @@ const cokluDosyaSecildi = async (e: React.ChangeEvent<HTMLInputElement>) => {
         tamamlanan < toplamDosya ? (1 - Math.exp(-fazSn / 4.5)) * paketPayi * 0.82 : 0;
       const yuzde = Math.min(95, Math.max(16, Math.round(tabanYuzde + tahminiIlerleme)));
 
-      setTaramaDurum({
-        yuzde,
-        mesaj:
-          akis.aktifPaketMetni ||
-          (cevrimiciBaslangic
-            ? "Pasaportlar bulutta okunuyor..."
-            : "Pasaportlar cihazda okunuyor..."),
-        altBilgi:
+      durumYayinla({
+        ilerleme:
           tamamlanan > 0
-            ? `${tamamlanan} / ${toplamDosya} tamamlandı (kartlar canlı ekleniyor) • ${gecenSn} sn`
-            : `İlk paket işleniyor (${akis.aktifBatchBoyut} pasaport) • ${gecenSn} sn`,
+            ? `Taranıyor • ${tamamlanan} / ${toplamDosya}`
+            : `Taranıyor • %${yuzde}`,
+        taramaDurum: {
+          yuzde,
+          mesaj: "Taranıyor",
+          altBilgi: `${tamamlanan} / ${toplamDosya} • ${gecenSn} sn`,
+          kalanAdet: Math.max(0, toplamDosya - tamamlanan),
+        },
       });
     };
 
@@ -2355,21 +2548,32 @@ const cokluDosyaSecildi = async (e: React.ChangeEvent<HTMLInputElement>) => {
     };
 
     const canliKartEkle = (yeniKartlar: TarananKisi[]) => {
-      if (yeniKartlar.length === 0) return;
-      setTaslakListe((prev) => {
-        const mevcutIds = new Set(prev.map((p) => p.geciciId));
-        const eklenecek = yeniKartlar.filter((k) => !mevcutIds.has(k.geciciId));
-        if (eklenecek.length === 0) return prev;
-        return soyadinaGoreOdaAta([...prev, ...eklenecek]);
-      });
+      if (yeniKartlar.length === 0 || kontrol.iptalEdildi) return;
+      const mevcut = arkaPlanTaslakStore[depolamaAnahtari] || [];
+      const mevcutIds = new Set(mevcut.map((p) => p.geciciId));
+      const eklenecek = yeniKartlar.filter((k) => !mevcutIds.has(k.geciciId));
+      if (eklenecek.length === 0) return;
+      const guncel = soyadinaGoreOdaAta([...mevcut, ...eklenecek]);
+      arkaPlanTaslakStore[depolamaAnahtari] = guncel;
+      try {
+        sessionStorage.setItem(depolamaAnahtari, JSON.stringify(guncel));
+      } catch {}
+      _setTaslakListe([...guncel]);
+      arkaPlanTaslakBildir(depolamaAnahtari);
     };
 
     const canliKartGuncelle = (guncelKart: TarananKisi) => {
-      setTaslakListe((prev) =>
-        prev.map((item) =>
-          item.geciciId === guncelKart.geciciId ? guncelKart : item
-        )
+      if (kontrol.iptalEdildi) return;
+      const mevcut = arkaPlanTaslakStore[depolamaAnahtari] || [];
+      const guncel = mevcut.map((item) =>
+        item.geciciId === guncelKart.geciciId ? guncelKart : item
       );
+      arkaPlanTaslakStore[depolamaAnahtari] = guncel;
+      try {
+        sessionStorage.setItem(depolamaAnahtari, JSON.stringify(guncel));
+      } catch {}
+      _setTaslakListe([...guncel]);
+      arkaPlanTaslakBildir(depolamaAnahtari);
     };
 
     // 5+ görselde ilk sonuçların 2-3 saniyede gelmesi için küçük kalan paketi öne al, kalanları 4'lü grupla
@@ -2416,7 +2620,7 @@ const cokluDosyaSecildi = async (e: React.ChangeEvent<HTMLInputElement>) => {
                 const img = await gorselYukle(dosyalar[idx]);
                 gorselMap.set(idx, img);
                 yukluIndeksler.push(idx);
-                const b64 = gorselBase64Hazirla(img, 1150, 0.8);
+                const b64 = gorselBase64Hazirla(img, 1250, 0.78);
                 return b64 ? { index: idx, imageBase64: b64 } : null;
               } catch {
                 return null;
@@ -2450,26 +2654,31 @@ const cokluDosyaSecildi = async (e: React.ChangeEvent<HTMLInputElement>) => {
           }
 
           for (const paket of altPaketler) {
-            if (kotaDoldu) break;
+            if (kotaDoldu || kontrol.iptalEdildi) break;
             akis.aktifBatchBoyut = paket.length;
             akis.aktifPaketMetni =
               gruplar.length > 1
-                ? `Paket ${paketNo}/${gruplar.length} bulutta okunuyor (${paket.length} pasaport)...`
-                : `${paket.length} pasaport bulutta okunuyor...`;
-            setIlerleme(`Bulut • ${tamamlanan} / ${toplamDosya}`);
+                ? `Paket ${paketNo}/${gruplar.length} okunuyor (${paket.length} pasaport)...`
+                : `${paket.length} pasaport okunuyor...`;
             guncelleDurumBar();
 
-            const yanit = await geminiPaketOku(paket);
+            const yanit = await geminiPaketOku(paket, kontrol);
+            if (kontrol.iptalEdildi) break;
             if (yanit.gunlukKotaDoldu) {
               kotaDoldu = true;
               break;
             }
 
             const yeniKartlar: TarananKisi[] = [];
-            for (const item of yanit.items) {
-              const idx = Number(item.index);
+            const paketIndeksSet = new Set(paket.map((p) => p.index));
+            for (let pos = 0; pos < yanit.items.length; pos++) {
+              const item = yanit.items[pos];
+              const hamIdx = Number(item.index);
+              const idx = paketIndeksSet.has(hamIdx)
+                ? hamIdx
+                : paket[pos]?.index ?? -1;
               const img = gorselMap.get(idx);
-              if (!img || sonuclar[idx]) continue;
+              if (idx < 0 || !img || sonuclar[idx]) continue;
 
               const cevrilmis = aiVerisiniSonucaCevir(
                 item,
@@ -2498,7 +2707,6 @@ const cokluDosyaSecildi = async (e: React.ChangeEvent<HTMLInputElement>) => {
             canliKartEkle(yeniKartlar);
             akis.bitenPaket++;
             akis.fazBaslangic = Date.now();
-            setIlerleme(`Bulut • ${tamamlanan} / ${toplamDosya}`);
             guncelleDurumBar();
           }
         };
@@ -2506,7 +2714,7 @@ const cokluDosyaSecildi = async (e: React.ChangeEvent<HTMLInputElement>) => {
         await Promise.all(
           Array.from({ length: paralelWorker }, async (_, wIdx) => {
             if (wIdx > 0) await new Promise((r) => setTimeout(r, 250));
-            while (siradakiGrup < gruplar.length && !kotaDoldu) {
+            while (siradakiGrup < gruplar.length && !kotaDoldu && !kontrol.iptalEdildi) {
               const no = siradakiGrup;
               siradakiGrup++;
               await grupIsle(gruplar[no], no + 1);
@@ -2515,10 +2723,10 @@ const cokluDosyaSecildi = async (e: React.ChangeEvent<HTMLInputElement>) => {
         );
 
         // Pakette eksik dönen tekil görseller varsa yüksek netlikte (1600px) tekli dene
-        if (!kotaDoldu) {
+        if (!kotaDoldu && !kontrol.iptalEdildi) {
           const eksikler = yukluIndeksler.filter((idx) => !sonuclar[idx]);
           for (const idx of eksikler) {
-            if (kotaDoldu) break;
+            if (kotaDoldu || kontrol.iptalEdildi) break;
             const img = gorselMap.get(idx);
             if (!img) continue;
             akis.aktifBatchBoyut = 1;
@@ -2528,7 +2736,8 @@ const cokluDosyaSecildi = async (e: React.ChangeEvent<HTMLInputElement>) => {
 
             const b64 = gorselBase64Hazirla(img, 1600, 0.9);
             if (!b64) continue;
-            const yanit = await geminiPaketOku([{ index: idx, imageBase64: b64 }]);
+            const yanit = await geminiPaketOku([{ index: idx, imageBase64: b64 }], kontrol);
+            if (kontrol.iptalEdildi) break;
             if (yanit.gunlukKotaDoldu) {
               kotaDoldu = true;
               break;
@@ -2557,29 +2766,28 @@ const cokluDosyaSecildi = async (e: React.ChangeEvent<HTMLInputElement>) => {
                 });
               }
               tamamlanan++;
-              setIlerleme(`Bulut • ${tamamlanan} / ${toplamDosya}`);
               guncelleDurumBar();
             }
           }
         }
 
         // Ters veya yan çekilmiş pasaportları düz çevrilmiş haliyle 1 kez daha doğrula
-        if (!kotaDoldu && tersGelenler.length > 0) {
+        if (!kotaDoldu && !kontrol.iptalEdildi && tersGelenler.length > 0) {
           akis.faz = "dogrulama";
           akis.fazBaslangic = Date.now();
           akis.aktifPaketMetni = `${tersGelenler.length} ters pasaport düzeltilip doğrulanıyor...`;
-          setIlerleme("Doğrulanıyor...");
           guncelleDurumBar();
 
           const duzMap = new Map(tersGelenler.map((t) => [t.idx, t.duzCanvas]));
           for (let i = 0; i < tersGelenler.length; i += 4) {
-            if (kotaDoldu) break;
+            if (kotaDoldu || kontrol.iptalEdildi) break;
             const grup = tersGelenler.slice(i, i + 4);
             const paket = grup.map((g) => ({
               index: g.idx,
               imageBase64: gorselBase64Hazirla(g.duzCanvas, 1500, 0.9),
             }));
-            const yanit = await geminiPaketOku(paket);
+            const yanit = await geminiPaketOku(paket, kontrol);
+            if (kontrol.iptalEdildi) break;
             if (yanit.gunlukKotaDoldu) {
               kotaDoldu = true;
               break;
@@ -2606,6 +2814,25 @@ const cokluDosyaSecildi = async (e: React.ChangeEvent<HTMLInputElement>) => {
               }
             }
           }
+        }
+
+        // Okunamayan görsel kaldıysa fotoğrafıyla boş kart ekle ki hiçbir pasaport kaybolmasın
+        const halaEksikler = yukluIndeksler.filter((idx) => !sonuclar[idx]);
+        if (halaEksikler.length > 0 && !kotaDoldu && !kontrol.iptalEdildi) {
+          const yedekKartlar: TarananKisi[] = [];
+          for (const idx of halaEksikler) {
+            const img = gorselMap.get(idx);
+            if (!img) continue;
+            const kart = sonucTaslakOlustur(
+              idx,
+              bosSonuc(),
+              gorselKucultDataUrl(img)
+            );
+            sonuclar[idx] = kart;
+            yedekKartlar.push(kart);
+            tamamlanan++;
+          }
+          canliKartEkle(yedekKartlar);
         }
 
         if (kotaDoldu) {
@@ -2693,7 +2920,6 @@ const cokluDosyaSecildi = async (e: React.ChangeEvent<HTMLInputElement>) => {
                 } finally {
                   tamamlanan++;
                   akis.fazBaslangic = Date.now();
-                  setIlerleme(`Yerel • ${tamamlanan} / ${toplamDosya}`);
                   guncelleDurumBar();
                 }
               }
@@ -2705,9 +2931,11 @@ const cokluDosyaSecildi = async (e: React.ChangeEvent<HTMLInputElement>) => {
       }
     } finally {
       clearInterval(durumTimer);
-      setTaraniyor(false);
-      setIlerleme("");
-      setTaramaDurum(null);
+      durumYayinla({
+        taraniyor: false,
+        ilerleme: "",
+        taramaDurum: null,
+      });
       e.target.value = "";
     }
   };
@@ -3275,9 +3503,9 @@ const cokluDosyaSecildi = async (e: React.ChangeEvent<HTMLInputElement>) => {
                   </div>
                 </div>
 
-                {/* SATIR 2: DOĞUM, CİNSİYET, UYRUK, VERİLİŞ, BİTİŞ */}
-                <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-12 gap-2.5">
-                  <div className="lg:col-span-3">
+                {/* SATIR 2: DOĞUM, PAS. VERİLİŞ, PAS. BİTİŞ */}
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                  <div>
                     <label className="block text-[10px] font-semibold text-stone-500 mb-1 leading-none">
                       Doğum Tarihi
                     </label>
@@ -3290,65 +3518,7 @@ const cokluDosyaSecildi = async (e: React.ChangeEvent<HTMLInputElement>) => {
                     />
                   </div>
 
-                  <div className="lg:col-span-2">
-                    <label className="block text-[10px] font-semibold text-stone-500 mb-1 leading-none">
-                      Cinsiyet
-                    </label>
-                    <div
-                      className={`grid grid-cols-2 gap-1 h-8 p-0.5 rounded-xl border ${
-                        !buyukKisi.cinsiyet
-                          ? "border-red-300 bg-red-50/40"
-                          : "border-stone-300 bg-white"
-                      }`}
-                    >
-                      {(
-                        [
-                          { val: "Erkek", etiket: "Bay" },
-                          { val: "Kadın", etiket: "Bayan" },
-                        ] as const
-                      ).map((c) => (
-                        <button
-                          key={c.val}
-                          type="button"
-                          onClick={() =>
-                            taslakGuncelle(
-                              buyukKisi.geciciId,
-                              "cinsiyet",
-                              buyukKisi.cinsiyet === c.val ? "" : c.val
-                            )
-                          }
-                          className={`touch-manipulation rounded-lg text-[10px] font-bold transition ${
-                            buyukKisi.cinsiyet === c.val
-                              ? "bg-[#141416] text-[var(--ns-accent,#DFB468)]"
-                              : "text-stone-600 hover:bg-stone-100"
-                          }`}
-                        >
-                          {c.etiket}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-
-                  <div className="lg:col-span-1">
-                    <label className="block text-[10px] font-semibold text-stone-500 mb-1 leading-none">
-                      Uyruk
-                    </label>
-                    <input
-                      type="text"
-                      maxLength={3}
-                      value={buyukKisi.uyruk}
-                      onChange={(e) =>
-                        taslakGuncelle(
-                          buyukKisi.geciciId,
-                          "uyruk",
-                          e.target.value.toUpperCase()
-                        )
-                      }
-                      className="w-full h-8 border border-stone-300 bg-white rounded-xl px-1.5 text-[11px] font-mono uppercase text-center"
-                    />
-                  </div>
-
-                  <div className="lg:col-span-3">
+                  <div>
                     <label className="block text-[10px] font-semibold text-stone-500 mb-1 leading-none">
                       Pas. Veriliş
                     </label>
@@ -3365,7 +3535,7 @@ const cokluDosyaSecildi = async (e: React.ChangeEvent<HTMLInputElement>) => {
                     />
                   </div>
 
-                  <div className="lg:col-span-3">
+                  <div>
                     <label className="block text-[10px] font-semibold text-stone-500 mb-1 leading-none">
                       Pas. Bitiş
                     </label>
@@ -3383,9 +3553,9 @@ const cokluDosyaSecildi = async (e: React.ChangeEvent<HTMLInputElement>) => {
                   </div>
                 </div>
 
-                {/* SATIR 3: YAŞ, ODA & TELEFON */}
-                <div className="grid grid-cols-1 sm:grid-cols-12 gap-2.5 items-end">
-                  <div className="sm:col-span-4">
+                {/* SATIR 3: YAŞ KATEGORİSİ, CİNSİYET + UYRUK, ODA TİPİ */}
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 items-end">
+                  <div>
                     <label className="block text-[10px] font-semibold text-stone-500 mb-1 leading-none">
                       Yaş Kategorisi
                     </label>
@@ -3413,7 +3583,71 @@ const cokluDosyaSecildi = async (e: React.ChangeEvent<HTMLInputElement>) => {
                     </div>
                   </div>
 
-                  <div className="sm:col-span-4">
+                  <div className="grid grid-cols-3 gap-1.5 items-end">
+                    <div className="col-span-2">
+                      <label className="block text-[10px] font-semibold text-stone-500 mb-1 leading-none">
+                        Cinsiyet
+                      </label>
+                      <div
+                        className={`grid grid-cols-2 gap-1 h-8 p-0.5 rounded-xl border items-center ${
+                          !buyukKisi.cinsiyet
+                            ? "border-red-300 bg-red-50/40"
+                            : "border-stone-300 bg-white"
+                        }`}
+                      >
+                        {(
+                          [
+                            { val: "Erkek", etiket: "Bay" },
+                            { val: "Kadın", etiket: "Bayan" },
+                          ] as const
+                        ).map((c) => (
+                          <button
+                            key={c.val}
+                            type="button"
+                            onClick={() =>
+                              taslakGuncelle(
+                                buyukKisi.geciciId,
+                                "cinsiyet",
+                                buyukKisi.cinsiyet === c.val ? "" : c.val
+                              )
+                            }
+                            className={`touch-manipulation h-6.5 px-1 rounded-lg text-[10px] font-bold transition ${
+                              buyukKisi.cinsiyet === c.val
+                                ? "bg-[#141416] text-[var(--ns-accent,#DFB468)] shadow-2xs"
+                                : "text-stone-600 hover:bg-stone-100"
+                            }`}
+                          >
+                            {c.etiket}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+
+                    <div className="col-span-1">
+                      <label className="block text-[10px] font-semibold text-stone-500 mb-1 leading-none">
+                        Uyruk
+                      </label>
+                      <input
+                        type="text"
+                        maxLength={3}
+                        value={buyukKisi.uyruk}
+                        onChange={(e) =>
+                          taslakGuncelle(
+                            buyukKisi.geciciId,
+                            "uyruk",
+                            e.target.value.toUpperCase()
+                          )
+                        }
+                        className={`w-full h-8 border rounded-xl px-1.5 text-[11px] font-mono uppercase text-center ${
+                          !buyukKisi.uyruk
+                            ? "border-red-300 bg-red-50/40"
+                            : "border-stone-300 bg-white"
+                        }`}
+                      />
+                    </div>
+                  </div>
+
+                  <div>
                     <label className="block text-[10px] font-semibold text-stone-500 mb-1 leading-none">
                       Oda Tipi
                     </label>
@@ -3446,21 +3680,6 @@ const cokluDosyaSecildi = async (e: React.ChangeEvent<HTMLInputElement>) => {
                       ))}
                     </div>
                   </div>
-
-                  <div className="sm:col-span-4">
-                    <label className="block text-[10px] font-semibold text-stone-500 mb-1 leading-none">
-                      Telefon
-                    </label>
-                    <input
-                      type="text"
-                      placeholder="05XX XXX XX XX"
-                      value={buyukKisi.telefon}
-                      onChange={(e) =>
-                        taslakGuncelle(buyukKisi.geciciId, "telefon", e.target.value)
-                      }
-                      className="w-full h-8 border border-stone-300 rounded-xl px-2.5 text-xs bg-white"
-                    />
-                  </div>
                 </div>
               </div>
             </div>
@@ -3480,8 +3699,8 @@ const cokluDosyaSecildi = async (e: React.ChangeEvent<HTMLInputElement>) => {
                 <span
                   title={
                     cevrimiciMi
-                      ? "İnternet bağlantısı aktif — yüksek doğruluklu bulut tarama kullanılır"
-                      : "İnternet yok — pasaportlar cihaz içi yerel tarayıcı ile okunur"
+                      ? "Yapay zeka destekli yüksek doğruluklu pasaport tarama aktif"
+                      : "İnternet yok — pasaportlar çevrimdışı yerel tarayıcı ile okunur"
                   }
                   className="inline-flex items-center gap-1.5 text-[11px] font-medium text-stone-400"
                 >
@@ -3490,7 +3709,7 @@ const cokluDosyaSecildi = async (e: React.ChangeEvent<HTMLInputElement>) => {
                       cevrimiciMi ? "bg-emerald-500" : "bg-amber-500"
                     }`}
                   />
-                  <span>{cevrimiciMi ? "Bulut" : "Yerel mod"}</span>
+                  <span>{cevrimiciMi ? "Yapay Zeka" : "Çevrimdışı"}</span>
                 </span>
               </div>
               <p className="text-[11px] text-stone-500 leading-relaxed mt-0.5">
@@ -3531,28 +3750,41 @@ const cokluDosyaSecildi = async (e: React.ChangeEvent<HTMLInputElement>) => {
             )}
 
             {hedefTurSeciliMi ? (
-              <label className="touch-manipulation cursor-pointer w-full sm:w-44 h-9 inline-flex items-center justify-center gap-2 ns-grad-btn font-bold px-3 rounded-xl text-xs whitespace-nowrap transition shrink-0 shadow-xs">
-                {taraniyor ? (
-                  <>
-                    <Loader2 className="w-4 h-4 animate-spin shrink-0" />
+              taraniyor ? (
+                <button
+                  type="button"
+                  onClick={taramayiDurdur}
+                  title="Taramayı durdurmak için tıklayın"
+                  className="touch-manipulation group relative overflow-hidden w-full sm:w-48 h-9 inline-flex items-center justify-center gap-2 font-bold px-3 rounded-xl text-xs whitespace-nowrap transition shrink-0 shadow-xs cursor-pointer bg-white border border-[var(--ns-accent,#DFB468)] text-stone-900 hover:border-red-400"
+                >
+                  <span
+                    className="pointer-events-none absolute inset-y-0 left-0 bg-gradient-to-r from-[var(--ns-accent,#DFB468)] to-[var(--ns-accent-dark,#C59B52)] transition-[width] duration-300 ease-out"
+                    style={{
+                      width: `${Math.max(4, Math.min(100, taramaDurum?.yuzde ?? 5))}%`,
+                    }}
+                  />
+                  <span className="relative z-10 inline-flex items-center justify-center gap-1.5 min-w-0">
+                    <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0 group-hover:hidden" />
+                    <X className="w-3.5 h-3.5 shrink-0 hidden group-hover:block text-red-700" />
                     <span className="truncate">{ilerleme}</span>
-                  </>
-                ) : (
-                  <>
-                    <Upload className="w-4 h-4 shrink-0" />
-                    <span>Pasaport Seç</span>
-                  </>
-                )}
-                <input
-                  ref={dosyaInputRef}
-                  type="file"
-                  accept="image/*"
-                  multiple
-                  onChange={cokluDosyaSecildi}
-                  disabled={taraniyor}
-                  className="hidden"
-                />
-              </label>
+                  </span>
+                </button>
+              ) : (
+                <label className="touch-manipulation cursor-pointer w-full sm:w-48 h-9 inline-flex items-center justify-center gap-2 ns-grad-btn font-bold px-3 rounded-xl text-xs whitespace-nowrap transition shrink-0 shadow-xs">
+                  <Upload className="w-4 h-4 shrink-0" />
+                  <span>
+                    {taslakListe.length > 0 ? "Pasaport Ekle" : "Pasaport Seç"}
+                  </span>
+                  <input
+                    ref={dosyaInputRef}
+                    type="file"
+                    accept="image/*"
+                    multiple
+                    onChange={cokluDosyaSecildi}
+                    className="hidden"
+                  />
+                </label>
+              )
             ) : (
               <button
                 type="button"
@@ -3565,29 +3797,6 @@ const cokluDosyaSecildi = async (e: React.ChangeEvent<HTMLInputElement>) => {
             )}
           </div>
         </div>
-
-        {taraniyor && taramaDurum && (
-          <div className="p-3 rounded-xl bg-stone-50 border border-stone-200/90 space-y-2 animate-ns-pop">
-            <div className="flex items-center justify-between gap-2 text-[11px] font-bold">
-              <span className="text-stone-700 flex items-center gap-1.5 min-w-0 truncate">
-                <Loader2 className="w-3.5 h-3.5 animate-spin text-[var(--ns-accent-text,#9E7538)] shrink-0" />
-                <span className="truncate">{taramaDurum.mesaj}</span>
-              </span>
-              <span className="text-[var(--ns-accent-text,#9E7538)] font-mono shrink-0">
-                %{taramaDurum.yuzde}
-              </span>
-            </div>
-            <div className="w-full h-2 bg-stone-200 rounded-full overflow-hidden">
-              <div
-                className="h-full bg-gradient-to-r from-[var(--ns-accent,#DFB468)] to-[var(--ns-accent-dark,#C59B52)] rounded-full transition-all duration-300 ease-out"
-                style={{ width: `${Math.max(4, Math.min(100, taramaDurum.yuzde))}%` }}
-              />
-            </div>
-            <p className="text-[10.5px] font-medium text-stone-500">
-              {taramaDurum.altBilgi}
-            </p>
-          </div>
-        )}
 
         {turUyariMesaji && !hedefTurSeciliMi && !varsayilanTurId && (
           <div className="flex items-center justify-between gap-2 text-xs font-semibold text-red-700 bg-red-50 border border-red-200 px-3.5 py-2.5 rounded-xl">
@@ -3606,27 +3815,76 @@ const cokluDosyaSecildi = async (e: React.ChangeEvent<HTMLInputElement>) => {
         )}
       </div>
 
-      {taslakListe.length > 0 && (
-        <div className="bg-white p-4 md:p-5 rounded-2xl border border-stone-200 shadow-sm space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-stone-100 pb-3">
+      {(taslakListe.length > 0 || taraniyor) && (
+        <div className="space-y-3">
+          <div className="bg-white px-4 py-3 rounded-2xl border border-stone-200/90 shadow-xs flex flex-wrap items-center justify-between gap-2.5">
             <h3 className="font-bold text-stone-800 flex items-center gap-2 text-sm md:text-base">
-              <Users className="w-4 h-4 text-[var(--ns-accent-text,#B88B4A)]" /> Taranan Pasaportlar (
-              {taslakListe.length} Kişi)
+              <Users className="w-4 h-4 text-[var(--ns-accent-text,#B88B4A)] shrink-0" />
+              <span>Taranan Pasaportlar</span>
+              <span className="px-2 py-0.5 rounded-lg bg-stone-100 text-stone-700 text-xs font-extrabold">
+                {taslakListe.length} Kişi
+              </span>
             </h3>
 
             <div className="flex flex-wrap items-center gap-2">
-              <button
-                type="button"
-                onClick={() => (topluRefModu ? setTopluRefModu(false) : topluRefModuAc())}
-                className={`touch-manipulation inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-[11px] font-bold transition ${
-                  topluRefModu
-                    ? "bg-[#141416] text-[var(--ns-accent,#DFB468)] border-[#141416]"
-                    : "bg-stone-100 hover:bg-[#141416] text-stone-700 hover:text-[var(--ns-accent,#DFB468)] border-stone-200 hover:border-[#141416]"
-                }`}
-              >
-                <UserCheck className="w-3.5 h-3.5" />
-                <span>{topluRefModu ? "Seçimi Kapat" : "Toplu Referans Ata"}</span>
-              </button>
+              {taslakListe.length > 0 && (
+                <>
+                  {tumunuSilOnay ? (
+                    <div className="inline-flex items-center gap-1 bg-stone-100 border border-stone-300 rounded-xl p-0.5 pl-2.5">
+                      <span className="text-[11px] font-semibold text-stone-700">
+                        Listeyi temizle?
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setTaslakListe([]);
+                          setSeciliRefIds([]);
+                          setTopluRefModu(false);
+                          setTumunuSilOnay(false);
+                          bildirimGoster("Taranan tüm pasaportlar listeden çıkarıldı.");
+                        }}
+                        className="touch-manipulation px-2.5 py-1 rounded-lg bg-red-600 hover:bg-red-700 text-white text-[11px] font-bold transition cursor-pointer"
+                      >
+                        Çıkar
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setTumunuSilOnay(false)}
+                        className="touch-manipulation p-1 rounded-lg text-stone-400 hover:text-stone-700 transition cursor-pointer"
+                        title="Vazgeç"
+                      >
+                        <X className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => setTumunuSilOnay(true)}
+                      className="touch-manipulation inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-stone-200 bg-white hover:bg-red-50 hover:border-red-200 text-stone-500 hover:text-red-600 text-[11px] font-semibold transition cursor-pointer"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                      <span>Tümünü Çıkar</span>
+                    </button>
+                  )}
+
+                  <button
+                    type="button"
+                    onClick={() =>
+                      topluRefModu ? setTopluRefModu(false) : topluRefModuAc()
+                    }
+                    className={`touch-manipulation inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-[11px] font-bold transition cursor-pointer ${
+                      topluRefModu
+                        ? "bg-[#141416] text-[var(--ns-accent,#DFB468)] border-[#141416]"
+                        : "bg-stone-50 hover:bg-[#141416] text-stone-700 hover:text-[var(--ns-accent,#DFB468)] border-stone-200 hover:border-[#141416]"
+                    }`}
+                  >
+                    <UserCheck className="w-3.5 h-3.5" />
+                    <span>
+                      {topluRefModu ? "Seçimi Kapat" : "Toplu Referans Ata"}
+                    </span>
+                  </button>
+                </>
+              )}
 
               {aktifTurObj && (
                 <span className="px-2.5 py-1.5 rounded-xl bg-[var(--ns-accent-soft,rgba(223,180,104,0.16))] text-[var(--ns-accent-text,#9E7538)] text-[11px] font-bold truncate max-w-[260px]">
@@ -3773,10 +4031,10 @@ const cokluDosyaSecildi = async (e: React.ChangeEvent<HTMLInputElement>) => {
                 <div
                   key={kisi.geciciId}
                   onKeyDown={enterIleSonrakiKutu}
-                  className={`relative flex flex-col lg:flex-row gap-3.5 p-3.5 rounded-2xl border items-stretch overflow-visible transition ${
+                  className={`relative flex flex-col lg:flex-row gap-3.5 p-3.5 sm:p-4 rounded-2xl border items-stretch overflow-visible transition-all ${
                     refSecili
-                      ? "bg-white border-[#141416] shadow-sm"
-                      : "bg-stone-50 border-stone-200/90"
+                      ? "bg-white border-[#141416] ring-1 ring-[#141416]/15 shadow-md"
+                      : "bg-white border-stone-200/90 shadow-xs hover:border-stone-300 hover:shadow-sm"
                   } ${kisi.ozelAcik ? "z-50" : "z-0"}`}
                 >
                   {topluRefModu && (
@@ -4064,6 +4322,10 @@ const cokluDosyaSecildi = async (e: React.ChangeEvent<HTMLInputElement>) => {
                           <RotateCw className="w-3 h-3" />
                         )}
                       </button>
+
+                      <span className="pointer-events-none absolute top-1 right-1 bg-black/70 text-white px-1.5 py-0.5 rounded-md text-[9.5px] font-bold font-mono">
+                        #{index + 1}
+                      </span>
                     </div>
 
                     <div className="flex-1 lg:flex-none flex flex-col gap-1.5 min-w-0 lg:contents">
@@ -4207,9 +4469,9 @@ const cokluDosyaSecildi = async (e: React.ChangeEvent<HTMLInputElement>) => {
                       </div>
                     </div>
 
-                    {/* SATIR 2: DOĞUM, CİNSİYET, UYRUK, VERİLİŞ, BİTİŞ */}
-                    <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-12 gap-2.5">
-                      <div className="lg:col-span-3">
+                    {/* SATIR 2: DOĞUM, PAS. VERİLİŞ, PAS. BİTİŞ */}
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                      <div>
                         <label className="block text-[10px] font-semibold text-stone-500 mb-1 leading-none">
                           Doğum Tarihi
                         </label>
@@ -4222,69 +4484,7 @@ const cokluDosyaSecildi = async (e: React.ChangeEvent<HTMLInputElement>) => {
                         />
                       </div>
 
-                      <div className="lg:col-span-2">
-                        <label className="block text-[10px] font-semibold text-stone-500 mb-1 leading-none">
-                          Cinsiyet
-                        </label>
-                        <div
-                          className={`grid grid-cols-2 gap-1 h-8 p-0.5 rounded-xl border ${
-                            !kisi.cinsiyet
-                              ? "border-red-300 bg-red-50/40"
-                              : "border-stone-300 bg-white"
-                          }`}
-                        >
-                          {(
-                            [
-                              { val: "Erkek", etiket: "Bay" },
-                              { val: "Kadın", etiket: "Bayan" },
-                            ] as const
-                          ).map((c) => (
-                            <button
-                              key={c.val}
-                              type="button"
-                              onClick={() =>
-                                taslakGuncelle(
-                                  kisi.geciciId,
-                                  "cinsiyet",
-                                  kisi.cinsiyet === c.val ? "" : c.val
-                                )
-                              }
-                              className={`touch-manipulation rounded-lg text-[10px] font-bold transition ${
-                                kisi.cinsiyet === c.val
-                                  ? "bg-[#141416] text-[var(--ns-accent,#DFB468)]"
-                                  : "text-stone-600 hover:bg-stone-100"
-                              }`}
-                            >
-                              {c.etiket}
-                            </button>
-                          ))}
-                        </div>
-                      </div>
-
-                      <div className="lg:col-span-1">
-                        <label className="block text-[10px] font-semibold text-stone-500 mb-1 leading-none">
-                          Uyruk
-                        </label>
-                        <input
-                          type="text"
-                          maxLength={3}
-                          value={kisi.uyruk}
-                          onChange={(e) =>
-                            taslakGuncelle(
-                              kisi.geciciId,
-                              "uyruk",
-                              e.target.value.toUpperCase()
-                            )
-                          }
-                          className={`w-full h-8 border rounded-xl px-1.5 text-[11px] font-mono uppercase text-center ${
-                            !kisi.uyruk
-                              ? "border-red-300 bg-red-50/40"
-                              : "border-stone-300 bg-white"
-                          }`}
-                        />
-                      </div>
-
-                      <div className="lg:col-span-3">
+                      <div>
                         <label className="block text-[10px] font-semibold text-stone-500 mb-1 leading-none">
                           Pas. Veriliş
                         </label>
@@ -4297,7 +4497,7 @@ const cokluDosyaSecildi = async (e: React.ChangeEvent<HTMLInputElement>) => {
                         />
                       </div>
 
-                      <div className="lg:col-span-3">
+                      <div>
                         <label className="block text-[10px] font-semibold text-stone-500 mb-1 leading-none">
                           Pas. Bitiş
                         </label>
@@ -4311,9 +4511,9 @@ const cokluDosyaSecildi = async (e: React.ChangeEvent<HTMLInputElement>) => {
                       </div>
                     </div>
 
-                    {/* SATIR 3: YAŞ, ODA & TELEFON */}
-                    <div className="grid grid-cols-1 sm:grid-cols-12 gap-2.5 items-end">
-                      <div className="sm:col-span-4">
+                    {/* SATIR 3: YAŞ KATEGORİSİ, CİNSİYET + UYRUK, ODA TİPİ */}
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 items-end">
+                      <div>
                         <label className="block text-[10px] font-semibold text-stone-500 mb-1 leading-none">
                           Yaş Kategorisi
                         </label>
@@ -4344,7 +4544,71 @@ const cokluDosyaSecildi = async (e: React.ChangeEvent<HTMLInputElement>) => {
                         </div>
                       </div>
 
-                      <div className="sm:col-span-4">
+                      <div className="grid grid-cols-3 gap-1.5 items-end">
+                        <div className="col-span-2">
+                          <label className="block text-[10px] font-semibold text-stone-500 mb-1 leading-none">
+                            Cinsiyet
+                          </label>
+                          <div
+                            className={`grid grid-cols-2 gap-1 h-8 p-0.5 rounded-xl border items-center ${
+                              !kisi.cinsiyet
+                                ? "border-red-300 bg-red-50/40"
+                                : "border-stone-300 bg-white"
+                            }`}
+                          >
+                            {(
+                              [
+                                { val: "Erkek", etiket: "Bay" },
+                                { val: "Kadın", etiket: "Bayan" },
+                              ] as const
+                            ).map((c) => (
+                              <button
+                                key={c.val}
+                                type="button"
+                                onClick={() =>
+                                  taslakGuncelle(
+                                    kisi.geciciId,
+                                    "cinsiyet",
+                                    kisi.cinsiyet === c.val ? "" : c.val
+                                  )
+                                }
+                                className={`touch-manipulation h-6.5 px-1 rounded-lg text-[10px] font-bold transition ${
+                                  kisi.cinsiyet === c.val
+                                    ? "bg-[#141416] text-[var(--ns-accent,#DFB468)] shadow-2xs"
+                                    : "text-stone-600 hover:bg-stone-100"
+                                }`}
+                              >
+                                {c.etiket}
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+
+                        <div className="col-span-1">
+                          <label className="block text-[10px] font-semibold text-stone-500 mb-1 leading-none">
+                            Uyruk
+                          </label>
+                          <input
+                            type="text"
+                            maxLength={3}
+                            value={kisi.uyruk}
+                            onChange={(e) =>
+                              taslakGuncelle(
+                                kisi.geciciId,
+                                "uyruk",
+                                e.target.value.toUpperCase()
+                              )
+                            }
+                            className={`w-full h-8 border rounded-xl px-1.5 text-[11px] font-mono uppercase text-center ${
+                              !kisi.uyruk
+                                ? "border-red-300 bg-red-50/40"
+                                : "border-stone-300 bg-white"
+                            }`}
+                          />
+                        </div>
+                      </div>
+
+                      <div>
                         <label className="block text-[10px] font-semibold text-stone-500 mb-1 leading-none">
                           Oda Tipi
                         </label>
@@ -4380,21 +4644,6 @@ const cokluDosyaSecildi = async (e: React.ChangeEvent<HTMLInputElement>) => {
                           })}
                         </div>
                       </div>
-
-                      <div className="sm:col-span-4">
-                        <label className="block text-[10px] font-semibold text-stone-500 mb-1 leading-none">
-                          Telefon
-                        </label>
-                        <input
-                          type="text"
-                          placeholder="05XX XXX XX XX"
-                          value={kisi.telefon}
-                          onChange={(e) =>
-                            taslakGuncelle(kisi.geciciId, "telefon", e.target.value)
-                          }
-                          className="w-full h-8 border border-stone-300 rounded-xl px-2.5 text-xs bg-white"
-                        />
-                      </div>
                     </div>
 
                     {testModuAcik && hamOcrGoster && kisi.hamTarama && (
@@ -4421,17 +4670,57 @@ const cokluDosyaSecildi = async (e: React.ChangeEvent<HTMLInputElement>) => {
                 </div>
               );
             })}
+          {taraniyor && (
+              <div className="relative overflow-hidden rounded-2xl border border-dashed border-[var(--ns-accent,#DFB468)]/70 bg-white/85 p-3.5 shadow-2xs">
+                <div className="flex items-center justify-between gap-2 mb-3">
+                  <div className="inline-flex items-center gap-2 text-xs font-bold text-stone-700">
+                    <Loader2 className="w-3.5 h-3.5 animate-spin text-[var(--ns-accent-text,#9E7538)] shrink-0" />
+                    <span>
+                      {taramaDurum?.kalanAdet
+                        ? `${taramaDurum.kalanAdet} pasaport daha yapay zeka ile okunuyor...`
+                        : "Pasaportlar yapay zeka ile okunuyor..."}
+                    </span>
+                  </div>
+                  <span className="px-2 py-0.5 rounded-lg bg-[var(--ns-accent-soft,rgba(223,180,104,0.18))] text-[var(--ns-accent-text,#9E7538)] text-[10.5px] font-bold">
+                    Canlı Akış
+                  </span>
+                </div>
+
+                <div className="flex flex-col lg:flex-row gap-3.5 animate-pulse">
+                  <div className="w-32 sm:w-36 lg:w-44 aspect-[1.48/1] rounded-xl bg-stone-200/80 shrink-0" />
+                  <div className="flex-1 space-y-2.5">
+                    <div className="grid grid-cols-3 gap-2.5">
+                      <div className="h-8 rounded-xl bg-stone-200/75" />
+                      <div className="h-8 rounded-xl bg-stone-200/75" />
+                      <div className="h-8 rounded-xl bg-stone-200/75" />
+                    </div>
+                    <div className="grid grid-cols-3 gap-2.5">
+                      <div className="h-8 rounded-xl bg-stone-200/60" />
+                      <div className="h-8 rounded-xl bg-stone-200/60" />
+                      <div className="h-8 rounded-xl bg-stone-200/60" />
+                    </div>
+                    <div className="grid grid-cols-3 gap-2.5">
+                      <div className="h-8 rounded-xl bg-stone-200/50" />
+                      <div className="h-8 rounded-xl bg-stone-200/50" />
+                      <div className="h-8 rounded-xl bg-stone-200/50" />
+                    </div>
+                  </div>
+                </div>
+              </div>
+            )}
           </div>
 
-          <div className="flex justify-end pt-3 border-t border-stone-100">
-            <button
-              type="button"
-              onClick={tumunuKafileyeKaydet}
-              className="touch-manipulation bg-gradient-to-r from-[var(--ns-accent,#DFB468)] to-[var(--ns-accent-dark,#C59B52)] hover:opacity-95 text-[var(--ns-accent-fg,#111113)] font-bold px-6 py-3 rounded-xl text-xs sm:text-sm transition shadow-sm"
-            >
-              ✓ {taslakListe.length} Pasaport İşlemini Onayla ve Kaydet
-            </button>
-          </div>
+          {taslakListe.length > 0 && (
+            <div className="flex justify-end pt-1">
+              <button
+                type="button"
+                onClick={tumunuKafileyeKaydet}
+                className="touch-manipulation bg-gradient-to-r from-[var(--ns-accent,#DFB468)] to-[var(--ns-accent-dark,#C59B52)] hover:opacity-95 text-[var(--ns-accent-fg,#111113)] font-bold px-6 py-3 rounded-xl text-xs sm:text-sm transition shadow-sm cursor-pointer"
+              >
+                ✓ {taslakListe.length} Pasaport İşlemini Onayla ve Kaydet
+              </button>
+            </div>
+          )}
         </div>
       )}
 
