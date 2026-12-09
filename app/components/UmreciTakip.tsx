@@ -111,7 +111,25 @@ export default function UmreciTakip({
 
   const [kayitYontemi, setKayitYontemi] = useState<
     "manuel-ekle" | "pasaport-tara" | "excel-aktar"
-  >("manuel-ekle");
+  >(() => {
+    if (typeof window === "undefined") return "manuel-ekle";
+    const kayitli = sessionStorage.getItem("ns_umreci_kayit_yontemi");
+    if (
+      kayitli === "manuel-ekle" ||
+      kayitli === "pasaport-tara" ||
+      kayitli === "excel-aktar"
+    ) {
+      return kayitli;
+    }
+    return "manuel-ekle";
+  });
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    try {
+      sessionStorage.setItem("ns_umreci_kayit_yontemi", kayitYontemi);
+    } catch {}
+  }, [kayitYontemi]);
 
   useEffect(() => {
     const uygula = (hedef?: string) => {
@@ -3608,8 +3626,9 @@ export default function UmreciTakip({
             <PasaportTarayici
               turlar={turlar}
               umreciler={umreciler}
-              onTopluKaydet={(yeniler, guncellenecekler) => {
+              onTopluKaydet={(yeniler, guncellenecekler, secenekler) => {
                 onTopluUmreciEkle(yeniler, guncellenecekler);
+                if (secenekler?.sayfadaKal) return;
                 const toplam = yeniler.length + guncellenecekler.length;
                 if (toplam > 0) {
                   setKayitBasariliMesaj(

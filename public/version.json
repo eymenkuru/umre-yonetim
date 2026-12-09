@@ -1,10 +1,19 @@
 {
-  "version": "1.5.5",
+  "version": "1.5.6",
   "minNativeVersion": "1.5.0",
   "apkUrl": "https://github.com/eymenkuru/umre-yonetim/releases/download/latest-apk/NurusiyahTurizm.apk",
   "exeUrl": "https://github.com/eymenkuru/umre-yonetim/releases/download/latest-apk/Nurusiyah.Panel.Setup.1.5.0.exe",
-  "notes": "[v1.5.5] Mobil Performans ve FPS İyileştirmesi: Arka plan sekmeleri donduruldu, mobil arama kutusundaki kasma giderildi, alt menü GPU yükü düşürüldü ve sayfa kaydırma geçişleri hızlandırıldı\n[v1.5.4] Mobilde sekmeler arası yatay kaydırma (swipe) hassasiyeti iyileştirildi: hızlı kaydırma algılama eklendi ve geçiş eşiği yumuşatıldı\n[v1.5.3] Sistem, Bulut ve Sürüm Kontrolü kartı Veri Yedekleme ekranının en üstüne taşındı; birden fazla sürüm atlayan kullanıcılar için birleşik güncelleme notları eklendi\n[v1.5.2] Anlık Güncelleme Algılama: Yeni sürümler 5 dakika beklemeden yayınlandığı saniyede algılanır\n[v1.5.1] Kasa & Döviz Kuru Bulut Eşitlemesi: Sabit/canlı kur ayarları ve kasa kalem adetleri cihazlar arasında otomatik eşitlenir; SAR-USD yuvarlama farkı ve mobil yan panel not defteri kayması giderildi\n[v1.5.0] Hızlı Güncelleme Altyapısı (Windows & Android): Normal güncellemelerde yalnızca ~2-3 MB paket indirilir ve kurulum ekranı açılmadan 1-2 saniyede uygulanır; tur checklist pasaport/vize/çanta otomasyonu ve önceden ödenen gider gösterimi eklendi",
+  "notes": "[v1.5.6] Pasaport Tarayıcı hızlandırıldı (paralel hazırlık, canlı kart akışı, aşamalı ilerleme çubuğu, hedef tur hafızası ve tek kayıtta sayfada kalma); Tur Düzenle penceresine yan yana canlı kaydırma, şık sayfa başlığı sekmeleri, kutu üzerinden kaydırma ve masaüstü sıkılaştırması eklendi\n[v1.5.5] Mobil Performans ve FPS İyileştirmesi: Arka plan sekmeleri donduruldu, mobil arama kutusundaki kasma giderildi, alt menü GPU yükü düşürüldü ve sayfa kaydırma geçişleri hızlandırıldı\n[v1.5.4] Mobilde sekmeler arası yatay kaydırma (swipe) hassasiyeti iyileştirildi: hızlı kaydırma algılama eklendi ve geçiş eşiği yumuşatıldı\n[v1.5.3] Sistem, Bulut ve Sürüm Kontrolü kartı Veri Yedekleme ekranının en üstüne taşındı; birden fazla sürüm atlayan kullanıcılar için birleşik güncelleme notları eklendi\n[v1.5.2] Anlık Güncelleme Algılama: Yeni sürümler 5 dakika beklemeden yayınlandığı saniyede algılanır\n[v1.5.1] Kasa & Döviz Kuru Bulut Eşitlemesi: Sabit/canlı kur ayarları ve kasa kalem adetleri cihazlar arasında otomatik eşitlenir; SAR-USD yuvarlama farkı ve mobil yan panel not defteri kayması giderildi\n[v1.5.0] Hızlı Güncelleme Altyapısı (Windows & Android): Normal güncellemelerde yalnızca ~2-3 MB paket indirilir ve kurulum ekranı açılmadan 1-2 saniyede uygulanır; tur checklist pasaport/vize/çanta otomasyonu ve önceden ödenen gider gösterimi eklendi",
   "changelog": [
+    {
+      "version": "1.5.6",
+      "notes": [
+        "Pasaport Tarayıcı hızlandırıldı: fotoğraflar paralel hazırlanır, ilk sonuçlar ekrana canlı kart olarak düşer ve aşamalı ilerleme çubuğu eklendi",
+        "Pasaport Tarayıcıda seçilen hedef tur ve kayıt sekmesi hafızada tutulur; tek kişi kaydedildiğinde sayfadan ayrılmadan onay bildirimi gösterilir",
+        "Tur Düzenle penceresine canlı alt çizgili sayfa başlığı sekmeleri, yan yana canlı kaydırma, akan nokta animasyonu ve kutuların üzerinden kaydırma desteği eklendi",
+        "Tur Düzenle penceresi masaüstünde aşağı kaydırma gerektirmeyecek şekilde sıkılaştırıldı ve kaydırırken arka planın hareket etmesi giderildi"
+      ]
+    },
     {
       "version": "1.5.5",
       "notes": [
