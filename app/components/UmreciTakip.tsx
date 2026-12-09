@@ -1867,13 +1867,13 @@ export default function UmreciTakip({
               </div>
 
               {/* İçerik */}
-              <div className="px-3.5 sm:px-4 py-2 sm:py-3 overflow-y-auto space-y-1.5 sm:space-y-2.5 text-xs">
+              <div className="px-3 sm:px-4 py-2 sm:py-3 overflow-y-auto space-y-2 sm:space-y-2.5 text-xs">
                 {/* 1. KİMLİK & PASAPORT (3×3 HİZALI) */}
-                <div className="space-y-2">
+                <div className="space-y-1.5 sm:space-y-2">
                   {/* SATIR 1: AD SOYAD | PASAPORT NO | T.C. KİMLİK NO */}
-                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-                    <div>
-                      <label className="block text-[10px] font-semibold text-stone-500 mb-1 leading-none">
+                  <div className="grid grid-cols-3 gap-1.5 sm:gap-2.5">
+                    <div className="min-w-0">
+                      <label className="h-3 flex items-center text-[9.5px] sm:text-[10px] font-semibold text-stone-500 mb-1 leading-none truncate">
                         Ad Soyad *
                       </label>
                       <input
@@ -1883,12 +1883,12 @@ export default function UmreciTakip({
                         onChange={(e) =>
                           setEditForm({ ...editForm, adSoyad: e.target.value })
                         }
-                        className="w-full h-8 border border-stone-300 rounded-xl px-2.5 text-xs font-bold uppercase bg-white focus:outline-none focus:border-[var(--ns-accent,#DFB468)]"
+                        className="w-full h-8 border border-stone-300 rounded-xl px-2 sm:px-2.5 text-[11px] sm:text-xs font-bold uppercase bg-white focus:outline-none focus:border-[var(--ns-accent,#DFB468)]"
                       />
                     </div>
 
-                    <div>
-                      <label className="block text-[10px] font-semibold text-stone-500 mb-1 leading-none">
+                    <div className="min-w-0">
+                      <label className="h-3 flex items-center text-[9.5px] sm:text-[10px] font-semibold text-stone-500 mb-1 leading-none truncate">
                         Pasaport No
                       </label>
                       <input
@@ -1899,12 +1899,12 @@ export default function UmreciTakip({
                         onChange={(e) =>
                           setEditForm({ ...editForm, pasaportNo: e.target.value })
                         }
-                        className="w-full h-8 border border-stone-300 rounded-xl px-2.5 text-xs font-mono font-bold uppercase bg-white focus:outline-none focus:border-[var(--ns-accent,#DFB468)]"
+                        className="w-full h-8 border border-stone-300 rounded-xl px-2 sm:px-2.5 text-[11px] sm:text-xs font-mono font-bold uppercase bg-white focus:outline-none focus:border-[var(--ns-accent,#DFB468)]"
                       />
                     </div>
 
-                    <div>
-                      <label className="block text-[10px] font-semibold text-stone-500 mb-1 leading-none">
+                    <div className="min-w-0">
+                      <label className="h-3 flex items-center text-[9.5px] sm:text-[10px] font-semibold text-stone-500 mb-1 leading-none truncate">
                         T.C. Kimlik No
                       </label>
                       <input
@@ -1915,15 +1915,15 @@ export default function UmreciTakip({
                         onChange={(e) =>
                           setEditForm({ ...editForm, tcNo: e.target.value })
                         }
-                        className="w-full h-8 border border-stone-300 rounded-xl px-2.5 text-xs font-mono font-bold bg-white focus:outline-none focus:border-[var(--ns-accent,#DFB468)]"
+                        className="w-full h-8 border border-stone-300 rounded-xl px-2 sm:px-2.5 text-[11px] sm:text-xs font-mono font-bold bg-white focus:outline-none focus:border-[var(--ns-accent,#DFB468)]"
                       />
                     </div>
                   </div>
 
                   {/* SATIR 2: DOĞUM TARİHİ | PAS. VERİLİŞ | PAS. BİTİŞ */}
-                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-                    <div>
-                      <label className="block text-[10px] font-semibold text-stone-500 mb-1 leading-none">
+                  <div className="grid grid-cols-3 gap-1.5 sm:gap-2.5">
+                    <div className="min-w-0">
+                      <label className="h-3 flex items-center text-[9.5px] sm:text-[10px] font-semibold text-stone-500 mb-1 leading-none truncate">
                         Doğum Tarihi
                       </label>
                       <OzelTarihSecici
@@ -1935,8 +1935,8 @@ export default function UmreciTakip({
                       />
                     </div>
 
-                    <div>
-                      <label className="block text-[10px] font-semibold text-stone-500 mb-1 leading-none">
+                    <div className="min-w-0">
+                      <label className="h-3 flex items-center text-[9.5px] sm:text-[10px] font-semibold text-stone-500 mb-1 leading-none truncate">
                         Pas. Veriliş
                       </label>
                       <OzelTarihSecici
@@ -1948,8 +1948,8 @@ export default function UmreciTakip({
                       />
                     </div>
 
-                    <div>
-                      <label className="block text-[10px] font-semibold text-stone-500 mb-1 leading-none">
+                    <div className="min-w-0">
+                      <label className="h-3 flex items-center text-[9.5px] sm:text-[10px] font-semibold text-stone-500 mb-1 leading-none truncate">
                         Pas. Bitiş
                       </label>
                       <OzelTarihSecici
@@ -1966,12 +1966,12 @@ export default function UmreciTakip({
                   </div>
 
                   {/* SATIR 3: YAŞ KATEGORİSİ | CİNSİYET + UYRUK | ODA TİPİ */}
-                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 items-end">
-                    <div>
-                      <label className="block text-[10px] font-semibold text-stone-500 mb-1 leading-none">
+                  <div className="grid grid-cols-3 gap-1.5 sm:gap-2.5 items-end">
+                    <div className="min-w-0">
+                      <label className="h-3 flex items-center text-[9.5px] sm:text-[10px] font-semibold text-stone-500 mb-1 leading-none truncate">
                         Yaş Kategorisi
                       </label>
-                      <div className="grid grid-cols-3 gap-1 bg-white p-0.5 rounded-xl border border-stone-300 h-8 items-center">
+                      <div className="grid grid-cols-3 gap-0.5 sm:gap-1 bg-white p-0.5 rounded-xl border border-stone-300 h-8 items-center">
                         {(["Yetişkin", "Çocuk", "Bebek"] as const).map((tip) => (
                           <button
                             key={tip}
@@ -1983,7 +1983,7 @@ export default function UmreciTakip({
                                 editForm.yolcuTipi === tip ? undefined : tip
                               )
                             }
-                            className={`touch-manipulation h-6.5 px-1 rounded-lg text-[10px] font-bold transition cursor-pointer ${
+                            className={`touch-manipulation h-6.5 px-0.5 sm:px-1 rounded-lg text-[9px] sm:text-[10px] font-bold transition cursor-pointer truncate ${
                               editForm.yolcuTipi === tip
                                 ? "bg-[#141416] text-[var(--ns-accent,#DFB468)] shadow-2xs"
                                 : "text-stone-600 hover:bg-stone-100"
@@ -1995,12 +1995,12 @@ export default function UmreciTakip({
                       </div>
                     </div>
 
-                    <div className="grid grid-cols-3 gap-1.5 items-end">
-                      <div className="col-span-2">
-                        <label className="block text-[10px] font-semibold text-stone-500 mb-1 leading-none">
+                    <div className="grid grid-cols-3 gap-1 sm:gap-1.5 items-end min-w-0">
+                      <div className="col-span-2 min-w-0">
+                        <label className="h-3 flex items-center text-[9.5px] sm:text-[10px] font-semibold text-stone-500 mb-1 leading-none truncate">
                           Cinsiyet
                         </label>
-                        <div className="grid grid-cols-2 gap-1 bg-white p-0.5 rounded-xl border border-stone-300 h-8 items-center">
+                        <div className="grid grid-cols-2 gap-0.5 sm:gap-1 bg-white p-0.5 rounded-xl border border-stone-300 h-8 items-center">
                           {(
                             [
                               { val: "Erkek", etiket: "Bay" },
@@ -2017,7 +2017,7 @@ export default function UmreciTakip({
                                     editForm.cinsiyet === c.val ? undefined : c.val,
                                 })
                               }
-                              className={`touch-manipulation h-6.5 px-1 rounded-lg text-[10px] font-bold transition cursor-pointer ${
+                              className={`touch-manipulation h-6.5 px-0.5 sm:px-1 rounded-lg text-[9px] sm:text-[10px] font-bold transition cursor-pointer truncate ${
                                 editForm.cinsiyet === c.val
                                   ? "bg-[#141416] text-[var(--ns-accent,#DFB468)] shadow-2xs"
                                   : "text-stone-600 hover:bg-stone-100"
@@ -2029,8 +2029,8 @@ export default function UmreciTakip({
                         </div>
                       </div>
 
-                      <div className="col-span-1">
-                        <label className="block text-[10px] font-semibold text-stone-500 mb-1 leading-none">
+                      <div className="col-span-1 min-w-0">
+                        <label className="h-3 flex items-center text-[9.5px] sm:text-[10px] font-semibold text-stone-500 mb-1 leading-none truncate">
                           Uyruk
                         </label>
                         <input
@@ -2043,16 +2043,16 @@ export default function UmreciTakip({
                               uyruk: e.target.value.toUpperCase(),
                             })
                           }
-                          className="w-full h-8 border border-stone-300 bg-white rounded-xl px-1.5 text-[11px] font-mono uppercase text-center focus:outline-none focus:border-[var(--ns-accent,#DFB468)]"
+                          className="w-full h-8 border border-stone-300 bg-white rounded-xl px-1 text-[10.5px] sm:text-[11px] font-mono uppercase text-center focus:outline-none focus:border-[var(--ns-accent,#DFB468)]"
                         />
                       </div>
                     </div>
 
-                    <div>
-                      <label className="block text-[10px] font-semibold text-stone-500 mb-1 leading-none">
+                    <div className="min-w-0">
+                      <label className="h-3 flex items-center text-[9.5px] sm:text-[10px] font-semibold text-stone-500 mb-1 leading-none truncate">
                         Oda Tipi
                       </label>
-                      <div className="grid grid-cols-3 gap-1 bg-white p-0.5 rounded-xl border border-stone-300 h-8 items-center">
+                      <div className="grid grid-cols-3 gap-0.5 sm:gap-1 bg-white p-0.5 rounded-xl border border-stone-300 h-8 items-center">
                         {(
                           [
                             { val: "2 Kişilik", etiket: "2'li" },
@@ -2070,7 +2070,7 @@ export default function UmreciTakip({
                                 editForm.yolcuTipi
                               )
                             }
-                            className={`touch-manipulation h-6.5 px-1 rounded-lg text-[10px] font-bold transition cursor-pointer ${
+                            className={`touch-manipulation h-6.5 px-0.5 sm:px-1 rounded-lg text-[9px] sm:text-[10px] font-bold transition cursor-pointer truncate ${
                               editForm.odaTipi === oda.val
                                 ? "bg-[var(--ns-accent,#DFB468)] text-[var(--ns-accent-fg,#111113)] shadow-2xs"
                                 : "text-stone-600 hover:bg-stone-100"
@@ -2108,11 +2108,11 @@ export default function UmreciTakip({
                   );
 
                   return (
-                    <div className="space-y-2.5 pt-2.5 border-t border-stone-100">
+                    <div className="space-y-2 pt-2 border-t border-stone-100">
                       {/* 1-1: KAFİLE / TUR | 1-2: REFERANS / TEMSİLCİ | 1-3: TELEFON */}
-                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 items-end">
-                        <div>
-                          <label className="h-3 flex items-center text-[10px] font-semibold text-stone-500 mb-1 leading-none">
+                      <div className="grid grid-cols-3 gap-1.5 sm:gap-2.5 items-end">
+                        <div className="min-w-0">
+                          <label className="h-3 flex items-center text-[9.5px] sm:text-[10px] font-semibold text-stone-500 mb-1 leading-none truncate">
                             Kafile / Tur
                           </label>
                           <TurSecici
@@ -2129,8 +2129,8 @@ export default function UmreciTakip({
                           />
                         </div>
 
-                        <div>
-                          <label className="h-3 flex items-center text-[10px] font-semibold text-stone-500 mb-1 leading-none truncate">
+                        <div className="min-w-0">
+                          <label className="h-3 flex items-center text-[9.5px] sm:text-[10px] font-semibold text-stone-500 mb-1 leading-none truncate">
                             {editForm.referansKisiMi
                               ? "Prim Alıcısı / Temsilci"
                               : "Referans / Temsilci"}
@@ -2172,8 +2172,8 @@ export default function UmreciTakip({
                           />
                         </div>
 
-                        <div>
-                          <label className="h-3 flex items-center text-[10px] font-semibold text-stone-500 mb-1 leading-none">
+                        <div className="min-w-0">
+                          <label className="h-3 flex items-center text-[9.5px] sm:text-[10px] font-semibold text-stone-500 mb-1 leading-none truncate">
                             Telefon
                           </label>
                           <input
@@ -2183,13 +2183,13 @@ export default function UmreciTakip({
                             onChange={(e) =>
                               setEditForm({ ...editForm, telefon: e.target.value })
                             }
-                            className="w-full h-9 border border-stone-300 rounded-xl px-2.5 text-xs bg-white focus:outline-none focus:border-[var(--ns-accent,#DFB468)]"
+                            className="w-full h-9 border border-stone-300 rounded-xl px-2 sm:px-2.5 text-[11px] sm:text-xs bg-white focus:outline-none focus:border-[var(--ns-accent,#DFB468)]"
                           />
                         </div>
                       </div>
 
                       {!editForm.hocaMi && editDisReferansModu && (
-                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                        <div className="grid grid-cols-3 gap-1.5 sm:gap-2.5">
                           <input
                             type="text"
                             autoFocus
@@ -2201,7 +2201,7 @@ export default function UmreciTakip({
                                 referansHoca: e.target.value,
                               })
                             }
-                            className="sm:col-span-2 h-8 border border-stone-300 rounded-xl px-2.5 bg-white text-xs font-semibold uppercase focus:outline-none focus:border-[var(--ns-accent,#DFB468)]"
+                            className="col-span-2 h-8 border border-stone-300 rounded-xl px-2.5 bg-white text-[11px] sm:text-xs font-semibold uppercase focus:outline-none focus:border-[var(--ns-accent,#DFB468)]"
                           />
                           <input
                             type="number"
@@ -2218,18 +2218,18 @@ export default function UmreciTakip({
                                     : Math.max(0, Number(e.target.value)),
                               })
                             }
-                            className="h-8 border border-stone-300 rounded-xl px-2.5 bg-white text-xs font-bold text-center focus:outline-none focus:border-[var(--ns-accent,#DFB468)]"
+                            className="h-8 border border-stone-300 rounded-xl px-2 bg-white text-[11px] sm:text-xs font-bold text-center focus:outline-none focus:border-[var(--ns-accent,#DFB468)]"
                           />
                         </div>
                       )}
 
                       {/* 2. SATIR (3 EŞİT SÜTUN): GÖREV / ROL | ÜCRETSİZ | ANLAŞILAN TUTAR */}
-                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 items-end">
-                        <div>
-                          <label className="h-3 flex items-center text-[10px] font-semibold text-stone-500 mb-1 leading-none">
+                      <div className="grid grid-cols-3 gap-1.5 sm:gap-2.5 items-end">
+                        <div className="min-w-0">
+                          <label className="h-3 flex items-center text-[9.5px] sm:text-[10px] font-semibold text-stone-500 mb-1 leading-none truncate">
                             Görev / Rol
                           </label>
-                          <div className="grid grid-cols-2 gap-1 bg-white p-0.5 rounded-xl border border-stone-300 h-9 items-center">
+                          <div className="grid grid-cols-2 gap-0.5 sm:gap-1 bg-white p-0.5 rounded-xl border border-stone-300 h-9 items-center">
                             <button
                               type="button"
                               onClick={() =>
@@ -2241,7 +2241,7 @@ export default function UmreciTakip({
                                     : editForm.referansKisiMi,
                                 })
                               }
-                              className={`touch-manipulation h-full px-1.5 rounded-lg text-[10.5px] font-bold transition cursor-pointer truncate ${
+                              className={`touch-manipulation h-full px-1 sm:px-1.5 rounded-lg text-[9.5px] sm:text-[10.5px] font-bold transition cursor-pointer truncate ${
                                 editForm.hocaMi
                                   ? "bg-[#141416] text-[var(--ns-accent,#DFB468)] shadow-2xs"
                                   : "text-stone-600 hover:bg-stone-100"
@@ -2260,7 +2260,7 @@ export default function UmreciTakip({
                                     : editForm.hocaMi,
                                 })
                               }
-                              className={`touch-manipulation h-full px-1.5 rounded-lg text-[10.5px] font-bold transition cursor-pointer truncate ${
+                              className={`touch-manipulation h-full px-1 sm:px-1.5 rounded-lg text-[9.5px] sm:text-[10.5px] font-bold transition cursor-pointer truncate ${
                                 editForm.referansKisiMi
                                   ? "bg-[#141416] text-[var(--ns-accent,#DFB468)] shadow-2xs"
                                   : "text-stone-600 hover:bg-stone-100"
@@ -2271,8 +2271,8 @@ export default function UmreciTakip({
                           </div>
                         </div>
 
-                        <div>
-                          <label className="h-3 flex items-center text-[10px] font-semibold text-stone-500 mb-1 leading-none">
+                        <div className="min-w-0">
+                          <label className="h-3 flex items-center text-[9.5px] sm:text-[10px] font-semibold text-stone-500 mb-1 leading-none truncate">
                             Ücret Durumu
                           </label>
                           <button
@@ -2283,22 +2283,22 @@ export default function UmreciTakip({
                                 ucretsizMi: !editForm.ucretsizMi,
                               })
                             }
-                            className={`touch-manipulation w-full h-9 px-3 rounded-xl border text-[11px] font-bold inline-flex items-center justify-center gap-1.5 transition cursor-pointer ${
+                            className={`touch-manipulation w-full h-9 px-2 sm:px-3 rounded-xl border text-[10px] sm:text-[11px] font-bold inline-flex items-center justify-center gap-1 transition cursor-pointer truncate ${
                               editForm.ucretsizMi
                                 ? "bg-[#141416] text-[var(--ns-accent,#DFB468)] border-[#141416] shadow-2xs"
                                 : "bg-white text-stone-600 border-stone-300 hover:bg-stone-50"
                             }`}
                           >
                             {editForm.ucretsizMi && (
-                              <Check className="w-3.5 h-3.5 shrink-0" />
+                              <Check className="w-3 h-3 shrink-0" />
                             )}
-                            <span>Ücretsiz (0 $)</span>
+                            <span className="truncate">Ücretsiz (0 $)</span>
                           </button>
                         </div>
 
-                        <div>
-                          <label className="h-3 flex items-center justify-between text-[10px] font-semibold text-stone-500 mb-1 leading-none">
-                            <span>Anlaşılan Tutar ($)</span>
+                        <div className="min-w-0">
+                          <label className="h-3 flex items-center justify-between gap-1 text-[9.5px] sm:text-[10px] font-semibold text-stone-500 mb-1 leading-none">
+                            <span className="truncate">Anlaşılan ($)</span>
                             {!editForm.ucretsizMi &&
                               listeFiyati > 0 &&
                               editForm.toplamTutar !== listeFiyati && (
@@ -2311,18 +2311,18 @@ export default function UmreciTakip({
                                     })
                                   }
                                   title="Standart liste fiyatını uygula"
-                                  className="px-1.5 py-[1px] rounded bg-[var(--ns-accent-soft,rgba(223,180,104,0.18))] text-[9.5px] font-bold text-[var(--ns-accent-text,#9E7538)] hover:opacity-80 transition cursor-pointer"
+                                  className="px-1 py-[1px] rounded bg-[var(--ns-accent-soft,rgba(223,180,104,0.18))] text-[8.5px] sm:text-[9.5px] font-bold text-[var(--ns-accent-text,#9E7538)] hover:opacity-80 transition cursor-pointer shrink-0"
                                 >
-                                  Liste: {listeFiyati}$
+                                  {listeFiyati}$
                                 </button>
                               )}
                           </label>
                           {editForm.ucretsizMi ? (
-                            <div className="w-full h-9 px-3 rounded-xl border border-stone-200 bg-stone-50 flex items-center justify-center text-xs font-bold text-stone-400 tabular-nums select-none">
+                            <div className="w-full h-9 px-2 rounded-xl border border-stone-200 bg-stone-50 flex items-center justify-center text-[11px] sm:text-xs font-bold text-stone-400 tabular-nums select-none truncate">
                               0 $ (Ücretsiz)
                             </div>
                           ) : (
-                            <div className="w-full h-9 px-2.5 rounded-xl border border-stone-300 bg-white focus-within:border-[var(--ns-accent,#DFB468)] flex items-center transition-colors">
+                            <div className="w-full h-9 px-2 sm:px-2.5 rounded-xl border border-stone-300 bg-white focus-within:border-[var(--ns-accent,#DFB468)] flex items-center transition-colors">
                               <input
                                 type="number"
                                 min={0}
@@ -2339,9 +2339,9 @@ export default function UmreciTakip({
                                         : Math.max(0, Number(e.target.value)),
                                   })
                                 }
-                                className="flex-1 min-w-0 h-full text-center font-bold text-xs text-stone-900 bg-transparent focus:outline-none tabular-nums"
+                                className="flex-1 min-w-0 h-full text-center font-bold text-[11px] sm:text-xs text-stone-900 bg-transparent focus:outline-none tabular-nums"
                               />
-                              <span className="text-[11px] font-bold text-stone-400 select-none shrink-0">
+                              <span className="text-[10.5px] sm:text-[11px] font-bold text-stone-400 select-none shrink-0">
                                 $
                               </span>
                             </div>
@@ -2351,7 +2351,7 @@ export default function UmreciTakip({
 
                       {/* 3. SATIR: MALİYET MUAFİYETLERİ */}
                       <div>
-                        <label className="h-3 flex items-center text-[10px] font-semibold text-stone-500 mb-1 leading-none">
+                        <label className="h-3 flex items-center text-[9.5px] sm:text-[10px] font-semibold text-stone-500 mb-1 leading-none">
                           Maliyet Muafiyetleri (Ödenmeyecek Giderler)
                         </label>
                         <div className="grid grid-cols-5 gap-1 bg-white p-0.5 rounded-xl border border-stone-300 h-9 items-center">
@@ -2371,7 +2371,7 @@ export default function UmreciTakip({
                                     muafGiderler: guncel.length > 0 ? guncel : undefined,
                                   });
                                 }}
-                                className={`touch-manipulation h-full px-1 rounded-lg text-[11px] font-bold transition cursor-pointer ${
+                                className={`touch-manipulation h-full px-1 rounded-lg text-[10px] sm:text-[11px] font-bold transition cursor-pointer ${
                                   secili
                                     ? "bg-[#141416] text-[var(--ns-accent,#DFB468)] shadow-2xs"
                                     : "text-stone-600 hover:bg-stone-100"
@@ -3310,15 +3310,15 @@ export default function UmreciTakip({
           </div>
 
           {kayitYontemi === "excel-aktar" ? (
-            <div className="bg-white p-4 sm:p-5 rounded-2xl border border-stone-200/90 shadow-xs space-y-4">
+            <div className="w-full bg-white p-4 sm:px-5 sm:py-4 min-h-[124px] sm:min-h-[84px] rounded-2xl border border-stone-200/90 shadow-xs flex flex-col justify-center space-y-3 transition-opacity duration-200">
               <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
                 <div className="flex items-start sm:items-center gap-3 min-w-0 flex-1">
                   <FileSpreadsheet className="w-7 h-7 text-[var(--ns-accent-text,#9E7538)] shrink-0" strokeWidth={1.75} />
-                  <div className="min-w-0">
+                  <div className="min-w-0 flex-1">
                     <h4 className="text-xs sm:text-sm font-bold text-stone-800 leading-snug">
                       Excel&apos;den Toplu Yolcu Aktarımı
                     </h4>
-                    <p className="text-[11px] text-stone-500 leading-relaxed mt-0.5">
+                    <p className="text-[11px] text-stone-500 leading-snug line-clamp-2 min-h-[28px] mt-0.5">
                       Hedef kafileyi seçin, Excel dosyanızı yükleyin ve eşleşen sütunları onaylayın.
                     </p>
                   </div>

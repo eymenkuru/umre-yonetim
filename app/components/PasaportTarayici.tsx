@@ -959,45 +959,6 @@ export default function PasaportTarayici({
     kalanAdet?: number;
   } | null>(() => arkaPlanDurumStore[depolamaAnahtari]?.taramaDurum ?? null);
   const [tekrarTarananId, setTekrarTarananId] = useState<number | null>(null);
-  const turDepolamaAnahtari = `ns_pasaport_secili_tur_${varsayilanTurId ?? "genel"}`;
-
-  const [seciliTurId, setSeciliTurId] = useState<number | "">(() => {
-    if (varsayilanTurId !== undefined) return varsayilanTurId;
-    if (typeof window === "undefined") return "";
-    try {
-      const kayitli = sessionStorage.getItem(turDepolamaAnahtari);
-      if (kayitli && kayitli !== "") {
-        const num = Number(kayitli);
-        if (!Number.isNaN(num)) return num;
-      }
-    } catch {}
-    return "";
-  });
-
-  useEffect(() => {
-    if (varsayilanTurId !== undefined || typeof window === "undefined") return;
-    try {
-      if (seciliTurId !== "") {
-        sessionStorage.setItem(turDepolamaAnahtari, String(seciliTurId));
-      } else {
-        sessionStorage.removeItem(turDepolamaAnahtari);
-      }
-    } catch {}
-  }, [seciliTurId, varsayilanTurId, turDepolamaAnahtari]);
-  const [turSecimUyarisi, setTurSecimUyarisi] = useState<boolean>(false);
-  const [turUyariMesaji, setTurUyariMesaji] = useState<string>("");
-  const turUyariTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-
-  const turUyarisiTetikle = (
-    mesaj = "Pasaport yüklemeden önce hedef turu seçmelisiniz."
-  ) => {
-    setTurSecimUyarisi(true);
-    setTurUyariMesaji(mesaj);
-    if (turUyariTimerRef.current) clearTimeout(turUyariTimerRef.current);
-    turUyariTimerRef.current = setTimeout(() => {
-      setTurSecimUyarisi(false);
-    }, 3000);
-  };
   const [kaydediliyor, setKaydediliyor] = useState<boolean>(false);
   const [taslakListe, _setTaslakListe] = useState<TarananKisi[]>(() => {
     if (arkaPlanTaslakStore[depolamaAnahtari]) {
@@ -1013,6 +974,50 @@ export default function PasaportTarayici({
       return [];
     }
   });
+
+  const turDepolamaAnahtari = `ns_pasaport_secili_tur_${varsayilanTurId ?? "genel"}`;
+
+  const [seciliTurId, setSeciliTurId] = useState<number | "">(() => {
+    if (varsayilanTurId !== undefined) return varsayilanTurId;
+    if (typeof window === "undefined") return "";
+    try {
+      const aktifTaslakVar = pasaportTaramaAktifVeyaTaslakVarMi(varsayilanTurId);
+      const kayitli = sessionStorage.getItem(turDepolamaAnahtari);
+      if (aktifTaslakVar && kayitli && kayitli !== "") {
+        const num = Number(kayitli);
+        if (!Number.isNaN(num)) return num;
+      }
+      sessionStorage.removeItem(turDepolamaAnahtari);
+    } catch {}
+    return "";
+  });
+
+  useEffect(() => {
+    if (varsayilanTurId !== undefined || typeof window === "undefined") return;
+    try {
+      const aktifTaslakVar = taraniyor || taslakListe.length > 0;
+      if (seciliTurId !== "" && aktifTaslakVar) {
+        sessionStorage.setItem(turDepolamaAnahtari, String(seciliTurId));
+      } else {
+        sessionStorage.removeItem(turDepolamaAnahtari);
+      }
+    } catch {}
+  }, [seciliTurId, varsayilanTurId, turDepolamaAnahtari, taraniyor, taslakListe.length]);
+
+  const [turSecimUyarisi, setTurSecimUyarisi] = useState<boolean>(false);
+  const [turUyariMesaji, setTurUyariMesaji] = useState<string>("");
+  const turUyariTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const turUyarisiTetikle = (
+    mesaj = "Pasaport yüklemeden önce hedef turu seçmelisiniz."
+  ) => {
+    setTurSecimUyarisi(true);
+    setTurUyariMesaji(mesaj);
+    if (turUyariTimerRef.current) clearTimeout(turUyariTimerRef.current);
+    turUyariTimerRef.current = setTimeout(() => {
+      setTurSecimUyarisi(false);
+    }, 3000);
+  };
 
   const setTaslakListe = (
     guncelleyici:
@@ -3412,7 +3417,7 @@ const cokluDosyaSecildi = async (e: React.ChangeEvent<HTMLInputElement>) => {
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
                   <div>
                     <label className="block text-[10px] font-semibold text-stone-500 mb-1 leading-none">
-                      Ad Soyad *
+                      Ad Soyad
                     </label>
                     <input
                       type="text"
@@ -3687,75 +3692,192 @@ const cokluDosyaSecildi = async (e: React.ChangeEvent<HTMLInputElement>) => {
           document.body
         )}
 
-      <div className="bg-white p-4 sm:p-5 rounded-2xl border border-stone-200/90 shadow-xs space-y-3.5">
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-          <div className="flex items-start sm:items-center gap-3 min-w-0 flex-1">
-            <ScanLine className="w-7 h-7 text-[var(--ns-accent-text,#9E7538)] shrink-0" strokeWidth={1.75} />
-            <div className="min-w-0">
-              <div className="flex flex-wrap items-center gap-2">
-                <h4 className="text-xs sm:text-sm font-bold text-stone-800 leading-snug">
-                  Toplu Pasaport Tarama
-                </h4>
-                <span
-                  title={
-                    cevrimiciMi
-                      ? "Yapay zeka destekli yüksek doğruluklu pasaport tarama aktif"
-                      : "İnternet yok — pasaportlar çevrimdışı yerel tarayıcı ile okunur"
-                  }
-                  className="inline-flex items-center gap-1.5 text-[11px] font-medium text-stone-400"
-                >
+      {!(taraniyor || taslakListe.length > 0) && (
+        <div className="w-full bg-white p-4 sm:px-5 sm:py-4 min-h-[124px] sm:min-h-[84px] rounded-2xl border border-stone-200/90 shadow-xs flex flex-col justify-center space-y-3 transition-opacity duration-200">
+          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+            <div className="flex items-start sm:items-center gap-3 min-w-0 flex-1">
+              <ScanLine className="w-7 h-7 text-[var(--ns-accent-text,#9E7538)] shrink-0" strokeWidth={1.75} />
+              <div className="min-w-0 flex-1">
+                <div className="flex flex-wrap items-center gap-2">
+                  <h4 className="text-xs sm:text-sm font-bold text-stone-800 leading-snug">
+                    Toplu Pasaport Tarama
+                  </h4>
                   <span
-                    className={`w-1.5 h-1.5 rounded-full shrink-0 ${
-                      cevrimiciMi ? "bg-emerald-500" : "bg-amber-500"
-                    }`}
-                  />
-                  <span>{cevrimiciMi ? "Yapay Zeka" : "Çevrimdışı"}</span>
-                </span>
+                    title={
+                      cevrimiciMi
+                        ? "Yapay zeka destekli yüksek doğruluklu pasaport tarama aktif"
+                        : "İnternet yok — pasaportlar çevrimdışı yerel tarayıcı ile okunur"
+                    }
+                    className="inline-flex items-center gap-1.5 text-[11px] font-medium text-stone-400"
+                  >
+                    <span
+                      className={`w-1.5 h-1.5 rounded-full shrink-0 ${
+                        cevrimiciMi ? "bg-emerald-500" : "bg-amber-500"
+                      }`}
+                    />
+                    <span>{cevrimiciMi ? "Yapay Zeka" : "Çevrimdışı"}</span>
+                  </span>
+                </div>
+                <p className="text-[11px] text-stone-500 leading-snug line-clamp-2 min-h-[28px] mt-0.5">
+                  Pasaport fotoğraflarını toplu yükleyin; ad soyad, pasaport no, T.C., cinsiyet ve tarihler otomatik okunsun.
+                </p>
               </div>
-              <p className="text-[11px] text-stone-500 leading-relaxed mt-0.5">
-                Pasaport fotoğraflarını toplu yükleyin;{" "}
-                <strong className="text-stone-700">
-                  ad soyad, pasaport no, T.C., cinsiyet ve tüm tarihler
-                </strong>{" "}
-                otomatik okunup doğrulanarak seçtiğiniz tura aktarılsın.
-              </p>
+            </div>
+
+            <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 shrink-0">
+              {!varsayilanTurId && (
+                <div
+                  onMouseDown={() => setTurSecimUyarisi(false)}
+                  className={`w-full sm:w-64 rounded-xl transition ${
+                    turSecimUyarisi && !hedefTurSeciliMi
+                      ? "ring-2 ring-red-400"
+                      : ""
+                  }`}
+                >
+                  <OzelSecici
+                    compact={true}
+                    secenekler={[
+                      { value: "", label: "Hedef Turu Seçin" },
+                      ...turlar.map((t) => ({
+                        value: String(t.id),
+                        label: `${t.ad} (${
+                          umreciler.filter((u) => u.turId === t.id).length
+                        }/${t.kontenjan})`,
+                      })),
+                    ]}
+                    seciliDeger={seciliTurId === "" ? "" : String(seciliTurId)}
+                    onDegistir={hedefTurDegistir}
+                  />
+                </div>
+              )}
+
+              {hedefTurSeciliMi ? (
+                <label className="touch-manipulation cursor-pointer w-full sm:w-44 h-9 inline-flex items-center justify-center gap-2 ns-grad-btn font-bold px-3 rounded-xl text-xs whitespace-nowrap transition shrink-0 shadow-xs">
+                  <Upload className="w-4 h-4 shrink-0" />
+                  <span>Pasaport Seç</span>
+                  <input
+                    ref={dosyaInputRef}
+                    type="file"
+                    accept="image/*"
+                    multiple
+                    onChange={cokluDosyaSecildi}
+                    className="hidden"
+                  />
+                </label>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => turUyarisiTetikle()}
+                  className="touch-manipulation w-full sm:w-44 h-9 inline-flex items-center justify-center gap-2 bg-stone-100 hover:bg-stone-200 text-stone-500 border border-stone-200 font-bold px-3 rounded-xl text-xs whitespace-nowrap transition shrink-0 cursor-not-allowed"
+                >
+                  <Upload className="w-4 h-4 shrink-0" />
+                  <span>Pasaport Seç</span>
+                </button>
+              )}
             </div>
           </div>
 
-          <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 shrink-0">
-            {!varsayilanTurId && (
+          {turUyariMesaji && !hedefTurSeciliMi && !varsayilanTurId && (
+            <div className="flex items-center justify-between gap-2 text-xs font-semibold text-red-700 bg-red-50 border border-red-200 px-3.5 py-2.5 rounded-xl">
+              <span>{turUyariMesaji}</span>
+              <button
+                type="button"
+                onClick={() => {
+                  setTurUyariMesaji("");
+                  setTurSecimUyarisi(false);
+                }}
+                className="text-red-600 hover:text-red-900 transition cursor-pointer"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          )}
+        </div>
+      )}
+
+      {(taslakListe.length > 0 || taraniyor) && (
+        <div className="w-full space-y-3 transition-opacity duration-200">
+          <div className="w-full bg-white p-4 sm:px-5 sm:py-4 min-h-[84px] rounded-2xl border border-stone-200/90 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+            <div className="flex items-center gap-2 min-w-0">
+              <Users className="w-4 h-4 text-[var(--ns-accent-text,#B88B4A)] shrink-0" />
+              <h3 className="font-bold text-stone-800 text-xs sm:text-sm md:text-base truncate">
+                Taranan Pasaportlar
+              </h3>
+              <span className="px-2 py-0.5 rounded-lg bg-stone-100 text-stone-700 text-[10.5px] sm:text-xs font-extrabold shrink-0">
+                {taslakListe.length} Kişi
+              </span>
+            </div>
+
+            <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 shrink-0">
               <div
-                onMouseDown={() => setTurSecimUyarisi(false)}
-                className={`w-full sm:w-64 rounded-xl transition ${
-                  turSecimUyarisi && !hedefTurSeciliMi
-                    ? "ring-2 ring-red-400"
-                    : ""
+                className={`grid grid-cols-2 sm:flex items-center gap-1.5 transition-opacity duration-300 ${
+                  taslakListe.length > 0
+                    ? "opacity-100"
+                    : "opacity-40 pointer-events-none"
                 }`}
               >
-                <OzelSecici
-                  compact={true}
-                  secenekler={[
-                    { value: "", label: "Hedef Turu Seçin" },
-                    ...turlar.map((t) => ({
-                      value: String(t.id),
-                      label: `${t.ad} (${
-                        umreciler.filter((u) => u.turId === t.id).length
-                      }/${t.kontenjan})`,
-                    })),
-                  ]}
-                  seciliDeger={seciliTurId === "" ? "" : String(seciliTurId)}
-                  onDegistir={hedefTurDegistir}
-                />
-              </div>
-            )}
+                {tumunuSilOnay ? (
+                  <div className="inline-flex items-center justify-between gap-1 bg-stone-100 border border-stone-300 rounded-xl p-0.5 pl-2 h-9 min-w-0">
+                    <span className="text-[10px] sm:text-[11px] font-semibold text-stone-700 truncate">
+                      Sil?
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setTaslakListe([]);
+                        setSeciliRefIds([]);
+                        setTopluRefModu(false);
+                        setTumunuSilOnay(false);
+                        bildirimGoster("Taranan tüm pasaportlar listeden çıkarıldı.");
+                      }}
+                      className="touch-manipulation px-2 h-7 rounded-lg bg-red-600 hover:bg-red-700 text-white text-[10px] sm:text-[11px] font-bold transition cursor-pointer shrink-0"
+                    >
+                      Evet
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setTumunuSilOnay(false)}
+                      className="touch-manipulation p-1 rounded-lg text-stone-400 hover:text-stone-700 transition cursor-pointer shrink-0"
+                      title="Vazgeç"
+                    >
+                      <X className="w-3 h-3" />
+                    </button>
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    disabled={taslakListe.length === 0}
+                    onClick={() => setTumunuSilOnay(true)}
+                    className="touch-manipulation h-9 inline-flex items-center justify-center gap-1 px-2.5 rounded-xl border border-stone-200 bg-white hover:bg-red-50 hover:border-red-200 text-stone-500 hover:text-red-600 text-[10.5px] sm:text-[11px] font-semibold transition cursor-pointer whitespace-nowrap min-w-0 sm:min-w-[136px] disabled:cursor-not-allowed"
+                  >
+                    <Trash2 className="w-3 h-3 sm:w-3.5 sm:h-3.5 shrink-0" />
+                    <span className="truncate">Tümünü Çıkar</span>
+                  </button>
+                )}
 
-            {hedefTurSeciliMi ? (
-              taraniyor ? (
+                <button
+                  type="button"
+                  disabled={taslakListe.length === 0}
+                  onClick={() =>
+                    topluRefModu ? setTopluRefModu(false) : topluRefModuAc()
+                  }
+                  className={`touch-manipulation h-9 inline-flex items-center justify-center gap-1 px-2.5 rounded-xl border text-[10.5px] sm:text-[11px] font-bold transition cursor-pointer whitespace-nowrap min-w-0 disabled:cursor-not-allowed ${
+                    topluRefModu
+                      ? "bg-[#141416] text-[var(--ns-accent,#DFB468)] border-[#141416] min-w-[116px] sm:w-[136px] sm:min-w-[136px]"
+                      : "bg-stone-50 hover:bg-[#141416] text-stone-700 hover:text-[var(--ns-accent,#DFB468)] border-stone-200 hover:border-[#141416] sm:min-w-[136px]"
+                  }`}
+                >
+                  <UserCheck className="w-3 h-3 sm:w-3.5 sm:h-3.5 shrink-0" />
+                  <span>{topluRefModu ? "Kapat" : "Toplu Referans"}</span>
+                </button>
+              </div>
+
+              {taraniyor ? (
                 <button
                   type="button"
                   onClick={taramayiDurdur}
                   title="Taramayı durdurmak için tıklayın"
-                  className="touch-manipulation group relative overflow-hidden w-full sm:w-48 h-9 inline-flex items-center justify-center gap-2 font-bold px-3 rounded-xl text-xs whitespace-nowrap transition shrink-0 shadow-xs cursor-pointer bg-white border border-[var(--ns-accent,#DFB468)] text-stone-900 hover:border-red-400"
+                  className="touch-manipulation group relative overflow-hidden w-full sm:w-44 h-9 inline-flex items-center justify-center gap-2 font-bold px-3 rounded-xl text-xs whitespace-nowrap transition shrink-0 shadow-xs cursor-pointer bg-white border border-[var(--ns-accent,#DFB468)] text-stone-900 hover:border-red-400"
                 >
                   <span
                     className="pointer-events-none absolute inset-y-0 left-0 bg-gradient-to-r from-[var(--ns-accent,#DFB468)] to-[var(--ns-accent-dark,#C59B52)] transition-[width] duration-300 ease-out"
@@ -3770,11 +3892,9 @@ const cokluDosyaSecildi = async (e: React.ChangeEvent<HTMLInputElement>) => {
                   </span>
                 </button>
               ) : (
-                <label className="touch-manipulation cursor-pointer w-full sm:w-48 h-9 inline-flex items-center justify-center gap-2 ns-grad-btn font-bold px-3 rounded-xl text-xs whitespace-nowrap transition shrink-0 shadow-xs">
+                <label className="touch-manipulation cursor-pointer w-full sm:w-44 h-9 inline-flex items-center justify-center gap-2 ns-grad-btn font-bold px-3 rounded-xl text-xs whitespace-nowrap transition shrink-0 shadow-xs">
                   <Upload className="w-4 h-4 shrink-0" />
-                  <span>
-                    {taslakListe.length > 0 ? "Pasaport Ekle" : "Pasaport Seç"}
-                  </span>
+                  <span>Pasaport Ekle</span>
                   <input
                     ref={dosyaInputRef}
                     type="file"
@@ -3784,112 +3904,6 @@ const cokluDosyaSecildi = async (e: React.ChangeEvent<HTMLInputElement>) => {
                     className="hidden"
                   />
                 </label>
-              )
-            ) : (
-              <button
-                type="button"
-                onClick={() => turUyarisiTetikle()}
-                className="touch-manipulation w-full sm:w-44 h-9 inline-flex items-center justify-center gap-2 bg-stone-100 hover:bg-stone-200 text-stone-500 border border-stone-200 font-bold px-3 rounded-xl text-xs whitespace-nowrap transition shrink-0 cursor-not-allowed"
-              >
-                <Upload className="w-4 h-4 shrink-0" />
-                <span>Pasaport Seç</span>
-              </button>
-            )}
-          </div>
-        </div>
-
-        {turUyariMesaji && !hedefTurSeciliMi && !varsayilanTurId && (
-          <div className="flex items-center justify-between gap-2 text-xs font-semibold text-red-700 bg-red-50 border border-red-200 px-3.5 py-2.5 rounded-xl">
-            <span>{turUyariMesaji}</span>
-            <button
-              type="button"
-              onClick={() => {
-                setTurUyariMesaji("");
-                setTurSecimUyarisi(false);
-              }}
-              className="text-red-600 hover:text-red-900 transition cursor-pointer"
-            >
-              <X className="w-3.5 h-3.5" />
-            </button>
-          </div>
-        )}
-      </div>
-
-      {(taslakListe.length > 0 || taraniyor) && (
-        <div className="space-y-3">
-          <div className="bg-white px-4 py-3 rounded-2xl border border-stone-200/90 shadow-xs flex flex-wrap items-center justify-between gap-2.5">
-            <h3 className="font-bold text-stone-800 flex items-center gap-2 text-sm md:text-base">
-              <Users className="w-4 h-4 text-[var(--ns-accent-text,#B88B4A)] shrink-0" />
-              <span>Taranan Pasaportlar</span>
-              <span className="px-2 py-0.5 rounded-lg bg-stone-100 text-stone-700 text-xs font-extrabold">
-                {taslakListe.length} Kişi
-              </span>
-            </h3>
-
-            <div className="flex flex-wrap items-center gap-2">
-              {taslakListe.length > 0 && (
-                <>
-                  {tumunuSilOnay ? (
-                    <div className="inline-flex items-center gap-1 bg-stone-100 border border-stone-300 rounded-xl p-0.5 pl-2.5">
-                      <span className="text-[11px] font-semibold text-stone-700">
-                        Listeyi temizle?
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setTaslakListe([]);
-                          setSeciliRefIds([]);
-                          setTopluRefModu(false);
-                          setTumunuSilOnay(false);
-                          bildirimGoster("Taranan tüm pasaportlar listeden çıkarıldı.");
-                        }}
-                        className="touch-manipulation px-2.5 py-1 rounded-lg bg-red-600 hover:bg-red-700 text-white text-[11px] font-bold transition cursor-pointer"
-                      >
-                        Çıkar
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setTumunuSilOnay(false)}
-                        className="touch-manipulation p-1 rounded-lg text-stone-400 hover:text-stone-700 transition cursor-pointer"
-                        title="Vazgeç"
-                      >
-                        <X className="w-3.5 h-3.5" />
-                      </button>
-                    </div>
-                  ) : (
-                    <button
-                      type="button"
-                      onClick={() => setTumunuSilOnay(true)}
-                      className="touch-manipulation inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-stone-200 bg-white hover:bg-red-50 hover:border-red-200 text-stone-500 hover:text-red-600 text-[11px] font-semibold transition cursor-pointer"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                      <span>Tümünü Çıkar</span>
-                    </button>
-                  )}
-
-                  <button
-                    type="button"
-                    onClick={() =>
-                      topluRefModu ? setTopluRefModu(false) : topluRefModuAc()
-                    }
-                    className={`touch-manipulation inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-[11px] font-bold transition cursor-pointer ${
-                      topluRefModu
-                        ? "bg-[#141416] text-[var(--ns-accent,#DFB468)] border-[#141416]"
-                        : "bg-stone-50 hover:bg-[#141416] text-stone-700 hover:text-[var(--ns-accent,#DFB468)] border-stone-200 hover:border-[#141416]"
-                    }`}
-                  >
-                    <UserCheck className="w-3.5 h-3.5" />
-                    <span>
-                      {topluRefModu ? "Seçimi Kapat" : "Toplu Referans Ata"}
-                    </span>
-                  </button>
-                </>
-              )}
-
-              {aktifTurObj && (
-                <span className="px-2.5 py-1.5 rounded-xl bg-[var(--ns-accent-soft,rgba(223,180,104,0.16))] text-[var(--ns-accent-text,#9E7538)] text-[11px] font-bold truncate max-w-[260px]">
-                  Hedef: {aktifTurObj.ad}
-                </span>
               )}
             </div>
           </div>
@@ -4083,7 +4097,7 @@ const cokluDosyaSecildi = async (e: React.ChangeEvent<HTMLInputElement>) => {
 
                   {/* KARTIN SAĞ TARAFINA OTURAN KARE EK SEÇENEKLER PANELİ */}
                   {kisi.ozelAcik && (
-                    <div className="absolute top-0 bottom-0 right-0 z-30 w-full sm:w-72 rounded-2xl bg-white border border-stone-300 shadow-xl px-3 pb-3 pt-8 flex flex-col justify-center animate-ns-pop">
+                    <div className="absolute top-0 bottom-0 right-0 z-30 w-[54%] max-w-[235px] sm:w-72 sm:max-w-none rounded-2xl bg-white border border-stone-300 shadow-xl px-2.5 sm:px-3 pb-2.5 sm:pb-3 pt-8 flex flex-col justify-center animate-ns-pop">
                       <div className="space-y-1.5 flex-1 flex flex-col justify-center">
                         <div>
                           <label className="block text-[10px] font-semibold text-stone-500 mb-1 leading-none">
@@ -4283,7 +4297,7 @@ const cokluDosyaSecildi = async (e: React.ChangeEvent<HTMLInputElement>) => {
                   )}
 
                   {/* SOL SÜTUN */}
-                  <div className="flex flex-row lg:flex-col items-center lg:items-stretch justify-between gap-2.5 shrink-0 w-full lg:w-44 lg:border-r lg:border-stone-200/80 lg:pr-4">
+                  <div className="relative z-20 flex flex-row lg:flex-col items-center lg:items-stretch justify-between gap-2.5 shrink-0 w-full lg:w-44 lg:border-r lg:border-stone-200/80 lg:pr-4">
                     <div className="relative w-32 sm:w-36 lg:w-full aspect-[1.48/1] shrink-0 lg:order-2">
                       <button
                         type="button"
@@ -4368,12 +4382,12 @@ const cokluDosyaSecildi = async (e: React.ChangeEvent<HTMLInputElement>) => {
                   </div>
 
                   {/* ANA ALAN: 3 SATIR */}
-                  <div className="flex-1 min-w-0 space-y-2.5 flex flex-col justify-center">
+                  <div className="flex-1 min-w-0 space-y-2 sm:space-y-2.5 flex flex-col justify-center">
                     {/* SATIR 1: AD SOYAD + PASAPORT NO + TC NO */}
-                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-                      <div>
-                        <label className="block text-[10px] font-semibold text-stone-500 mb-1 leading-none">
-                          Ad Soyad *
+                    <div className="grid grid-cols-3 gap-1.5 sm:gap-2.5">
+                      <div className="min-w-0">
+                        <label className="block text-[9.5px] sm:text-[10px] font-semibold text-stone-500 mb-1 leading-none truncate">
+                          Ad Soyad
                         </label>
                         <input
                           type="text"
@@ -4382,7 +4396,7 @@ const cokluDosyaSecildi = async (e: React.ChangeEvent<HTMLInputElement>) => {
                           onChange={(e) =>
                             taslakGuncelle(kisi.geciciId, "adSoyad", e.target.value)
                           }
-                          className={`w-full h-8 border rounded-xl px-2.5 text-xs font-bold uppercase disabled:opacity-60 transition ${
+                          className={`w-full h-8 border rounded-xl px-2 sm:px-2.5 text-[11px] sm:text-xs font-bold uppercase disabled:opacity-60 transition ${
                             !kisi.adSoyad.trim()
                               ? "border-red-400 bg-red-50/50"
                               : "border-stone-300 bg-white"
@@ -4390,21 +4404,24 @@ const cokluDosyaSecildi = async (e: React.ChangeEvent<HTMLInputElement>) => {
                         />
                       </div>
 
-                      <div>
-                        <label className="flex items-center justify-between text-[10px] font-semibold text-stone-500 mb-1 leading-none">
-                          <span>Pasaport No</span>
+                      <div className="min-w-0">
+                        <label className="flex items-center justify-between gap-1 text-[9.5px] sm:text-[10px] font-semibold text-stone-500 mb-1 leading-none">
+                          <span className="truncate">Pasaport No</span>
                           {!kisi.pasaportNo.trim() ? null : kisi.pasaportManuelOnay ? (
-                            <span className="text-emerald-700 flex items-center gap-0.5 font-bold">
-                              <CheckCircle2 className="w-3 h-3" /> Onaylı
+                            <span className="text-emerald-700 flex items-center gap-0.5 font-bold shrink-0">
+                              <CheckCircle2 className="w-2.5 h-2.5 sm:w-3 sm:h-3" />
+                              <span className="hidden sm:inline">Onaylı</span>
                             </span>
                           ) : kisi.caprazDogrulandi ||
                             (kisi.pasaportDogrulandi && kisi.compositeDogrulandi) ? (
-                            <span className="text-emerald-700 flex items-center gap-0.5 font-bold">
-                              <ShieldCheck className="w-3 h-3" /> Çift Onaylı
+                            <span className="text-emerald-700 flex items-center gap-0.5 font-bold shrink-0">
+                              <ShieldCheck className="w-2.5 h-2.5 sm:w-3 sm:h-3" />
+                              <span className="hidden sm:inline">Çift Onaylı</span>
                             </span>
                           ) : kisi.pasaportDogrulandi ? (
-                            <span className="text-emerald-600 flex items-center gap-0.5 font-bold">
-                              <CheckCircle2 className="w-3 h-3" /> MRZ Onaylı
+                            <span className="text-emerald-600 flex items-center gap-0.5 font-bold shrink-0">
+                              <CheckCircle2 className="w-2.5 h-2.5 sm:w-3 sm:h-3" />
+                              <span className="hidden sm:inline">MRZ Onaylı</span>
                             </span>
                           ) : (
                             <button
@@ -4413,9 +4430,10 @@ const cokluDosyaSecildi = async (e: React.ChangeEvent<HTMLInputElement>) => {
                                 taslakGuncelle(kisi.geciciId, "pasaportManuelOnay", true)
                               }
                               title="Numara doğruysa tıklayıp onaylayın"
-                              className="text-amber-700 hover:text-emerald-700 bg-amber-100/80 hover:bg-emerald-50 px-1.5 py-0.5 rounded flex items-center gap-0.5 font-bold transition cursor-pointer"
+                              className="text-amber-700 hover:text-emerald-700 bg-amber-100/80 hover:bg-emerald-50 px-1 py-0.5 rounded flex items-center gap-0.5 font-bold transition cursor-pointer shrink-0"
                             >
-                              <AlertTriangle className="w-2.5 h-2.5" /> Kontrol Et
+                              <AlertTriangle className="w-2.5 h-2.5" />
+                              <span className="hidden sm:inline">Kontrol Et</span>
                             </button>
                           )}
                         </label>
@@ -4427,7 +4445,7 @@ const cokluDosyaSecildi = async (e: React.ChangeEvent<HTMLInputElement>) => {
                           onChange={(e) =>
                             taslakGuncelle(kisi.geciciId, "pasaportNo", e.target.value)
                           }
-                          className={`w-full h-8 border rounded-xl px-2.5 text-xs font-mono font-bold uppercase transition ${
+                          className={`w-full h-8 border rounded-xl px-2 sm:px-2.5 text-[11px] sm:text-xs font-mono font-bold uppercase transition ${
                             !kisi.pasaportNo.trim()
                               ? "border-red-400 bg-red-50/50"
                               : kisi.pasaportDogrulandi || kisi.pasaportManuelOnay
@@ -4437,16 +4455,18 @@ const cokluDosyaSecildi = async (e: React.ChangeEvent<HTMLInputElement>) => {
                         />
                       </div>
 
-                      <div>
-                        <label className="flex items-center justify-between text-[10px] font-semibold text-stone-500 mb-1 leading-none">
-                          <span>T.C. Kimlik No</span>
+                      <div className="min-w-0">
+                        <label className="flex items-center justify-between gap-1 text-[9.5px] sm:text-[10px] font-semibold text-stone-500 mb-1 leading-none">
+                          <span className="truncate">T.C. No</span>
                           {!kisi.tcNo.trim() ? null : kisi.tcDogrulandi ? (
-                            <span className="text-emerald-600 flex items-center gap-0.5 font-bold">
-                              <CheckCircle2 className="w-3 h-3" /> Geçerli
+                            <span className="text-emerald-600 flex items-center gap-0.5 font-bold shrink-0">
+                              <CheckCircle2 className="w-2.5 h-2.5 sm:w-3 sm:h-3" />
+                              <span className="hidden sm:inline">Geçerli</span>
                             </span>
                           ) : (
-                            <span className="text-amber-600 flex items-center gap-0.5 font-bold">
-                              <AlertTriangle className="w-2.5 h-2.5" /> Kontrol Et
+                            <span className="text-amber-600 flex items-center gap-0.5 font-bold shrink-0">
+                              <AlertTriangle className="w-2.5 h-2.5" />
+                              <span className="hidden sm:inline">Kontrol</span>
                             </span>
                           )}
                         </label>
@@ -4458,7 +4478,7 @@ const cokluDosyaSecildi = async (e: React.ChangeEvent<HTMLInputElement>) => {
                           onChange={(e) =>
                             taslakGuncelle(kisi.geciciId, "tcNo", e.target.value)
                           }
-                          className={`w-full h-8 border rounded-xl px-2.5 text-xs font-mono font-bold bg-white transition ${
+                          className={`w-full h-8 border rounded-xl px-2 sm:px-2.5 text-[11px] sm:text-xs font-mono font-bold bg-white transition ${
                             !(kisi.tcNo || "").trim()
                               ? "!border-red-300"
                               : kisi.tcDogrulandi
@@ -4470,9 +4490,9 @@ const cokluDosyaSecildi = async (e: React.ChangeEvent<HTMLInputElement>) => {
                     </div>
 
                     {/* SATIR 2: DOĞUM, PAS. VERİLİŞ, PAS. BİTİŞ */}
-                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-                      <div>
-                        <label className="block text-[10px] font-semibold text-stone-500 mb-1 leading-none">
+                    <div className="grid grid-cols-3 gap-1.5 sm:gap-2.5">
+                      <div className="min-w-0">
+                        <label className="block text-[9.5px] sm:text-[10px] font-semibold text-stone-500 mb-1 leading-none truncate">
                           Doğum Tarihi
                         </label>
                         <OzelTarihSecici
@@ -4484,8 +4504,8 @@ const cokluDosyaSecildi = async (e: React.ChangeEvent<HTMLInputElement>) => {
                         />
                       </div>
 
-                      <div>
-                        <label className="block text-[10px] font-semibold text-stone-500 mb-1 leading-none">
+                      <div className="min-w-0">
+                        <label className="block text-[9.5px] sm:text-[10px] font-semibold text-stone-500 mb-1 leading-none truncate">
                           Pas. Veriliş
                         </label>
                         <OzelTarihSecici
@@ -4497,8 +4517,8 @@ const cokluDosyaSecildi = async (e: React.ChangeEvent<HTMLInputElement>) => {
                         />
                       </div>
 
-                      <div>
-                        <label className="block text-[10px] font-semibold text-stone-500 mb-1 leading-none">
+                      <div className="min-w-0">
+                        <label className="block text-[9.5px] sm:text-[10px] font-semibold text-stone-500 mb-1 leading-none truncate">
                           Pas. Bitiş
                         </label>
                         <OzelTarihSecici
@@ -4512,12 +4532,12 @@ const cokluDosyaSecildi = async (e: React.ChangeEvent<HTMLInputElement>) => {
                     </div>
 
                     {/* SATIR 3: YAŞ KATEGORİSİ, CİNSİYET + UYRUK, ODA TİPİ */}
-                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 items-end">
-                      <div>
-                        <label className="block text-[10px] font-semibold text-stone-500 mb-1 leading-none">
+                    <div className="grid grid-cols-3 gap-1.5 sm:gap-2.5 items-end">
+                      <div className="min-w-0">
+                        <label className="block text-[9.5px] sm:text-[10px] font-semibold text-stone-500 mb-1 leading-none truncate">
                           Yaş Kategorisi
                         </label>
-                        <div className="grid grid-cols-3 gap-1 bg-white p-0.5 rounded-xl border border-stone-300 h-8 items-center">
+                        <div className="grid grid-cols-3 gap-0.5 sm:gap-1 bg-white p-0.5 rounded-xl border border-stone-300 h-8 items-center">
                           {(["Yetişkin", "Çocuk", "Bebek"] as const).map((tip) => {
                             const secili = kisi.yolcuTipi === tip;
                             return (
@@ -4531,7 +4551,7 @@ const cokluDosyaSecildi = async (e: React.ChangeEvent<HTMLInputElement>) => {
                                     kisi.yolcuTipi === tip ? "" : tip
                                   )
                                 }
-                                className={`touch-manipulation h-6.5 px-1 rounded-lg text-[10px] font-bold transition ${
+                                className={`touch-manipulation h-6.5 px-0.5 sm:px-1 rounded-lg text-[9px] sm:text-[10px] font-bold transition truncate ${
                                   secili
                                     ? "bg-[#141416] text-[var(--ns-accent,#DFB468)] shadow-2xs"
                                     : "text-stone-600 hover:bg-stone-100"
@@ -4544,13 +4564,13 @@ const cokluDosyaSecildi = async (e: React.ChangeEvent<HTMLInputElement>) => {
                         </div>
                       </div>
 
-                      <div className="grid grid-cols-3 gap-1.5 items-end">
-                        <div className="col-span-2">
-                          <label className="block text-[10px] font-semibold text-stone-500 mb-1 leading-none">
+                      <div className="grid grid-cols-3 gap-1 sm:gap-1.5 items-end min-w-0">
+                        <div className="col-span-2 min-w-0">
+                          <label className="block text-[9.5px] sm:text-[10px] font-semibold text-stone-500 mb-1 leading-none truncate">
                             Cinsiyet
                           </label>
                           <div
-                            className={`grid grid-cols-2 gap-1 h-8 p-0.5 rounded-xl border items-center ${
+                            className={`grid grid-cols-2 gap-0.5 sm:gap-1 h-8 p-0.5 rounded-xl border items-center ${
                               !kisi.cinsiyet
                                 ? "border-red-300 bg-red-50/40"
                                 : "border-stone-300 bg-white"
@@ -4572,7 +4592,7 @@ const cokluDosyaSecildi = async (e: React.ChangeEvent<HTMLInputElement>) => {
                                     kisi.cinsiyet === c.val ? "" : c.val
                                   )
                                 }
-                                className={`touch-manipulation h-6.5 px-1 rounded-lg text-[10px] font-bold transition ${
+                                className={`touch-manipulation h-6.5 px-0.5 sm:px-1 rounded-lg text-[9px] sm:text-[10px] font-bold transition truncate ${
                                   kisi.cinsiyet === c.val
                                     ? "bg-[#141416] text-[var(--ns-accent,#DFB468)] shadow-2xs"
                                     : "text-stone-600 hover:bg-stone-100"
@@ -4584,8 +4604,8 @@ const cokluDosyaSecildi = async (e: React.ChangeEvent<HTMLInputElement>) => {
                           </div>
                         </div>
 
-                        <div className="col-span-1">
-                          <label className="block text-[10px] font-semibold text-stone-500 mb-1 leading-none">
+                        <div className="col-span-1 min-w-0">
+                          <label className="block text-[9.5px] sm:text-[10px] font-semibold text-stone-500 mb-1 leading-none truncate">
                             Uyruk
                           </label>
                           <input
@@ -4599,7 +4619,7 @@ const cokluDosyaSecildi = async (e: React.ChangeEvent<HTMLInputElement>) => {
                                 e.target.value.toUpperCase()
                               )
                             }
-                            className={`w-full h-8 border rounded-xl px-1.5 text-[11px] font-mono uppercase text-center ${
+                            className={`w-full h-8 border rounded-xl px-1 text-[10.5px] sm:text-[11px] font-mono uppercase text-center ${
                               !kisi.uyruk
                                 ? "border-red-300 bg-red-50/40"
                                 : "border-stone-300 bg-white"
@@ -4608,11 +4628,11 @@ const cokluDosyaSecildi = async (e: React.ChangeEvent<HTMLInputElement>) => {
                         </div>
                       </div>
 
-                      <div>
-                        <label className="block text-[10px] font-semibold text-stone-500 mb-1 leading-none">
+                      <div className="min-w-0">
+                        <label className="block text-[9.5px] sm:text-[10px] font-semibold text-stone-500 mb-1 leading-none truncate">
                           Oda Tipi
                         </label>
-                        <div className="grid grid-cols-3 gap-1 bg-white p-0.5 rounded-xl border border-stone-300 h-8 items-center">
+                        <div className="grid grid-cols-3 gap-0.5 sm:gap-1 bg-white p-0.5 rounded-xl border border-stone-300 h-8 items-center">
                           {(
                             [
                               { val: "2 Kişilik", kisa: "2'li" },
@@ -4632,7 +4652,7 @@ const cokluDosyaSecildi = async (e: React.ChangeEvent<HTMLInputElement>) => {
                                     kisi.odaTipi === oda.val ? "" : oda.val
                                   )
                                 }
-                                className={`touch-manipulation h-6.5 px-1 rounded-lg text-[10px] font-bold transition ${
+                                className={`touch-manipulation h-6.5 px-0.5 sm:px-1 rounded-lg text-[9px] sm:text-[10px] font-bold transition truncate ${
                                   secili
                                     ? "bg-[var(--ns-accent,#DFB468)] text-[var(--ns-accent-fg,#111113)] shadow-2xs"
                                     : "text-stone-600 hover:bg-stone-100"
