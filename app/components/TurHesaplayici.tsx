@@ -103,6 +103,9 @@ interface Props {
   aktifSekme?: string;
   disAltSekme?: "aktif" | "gecmis" | "yeni" | "arsiv";
   onAltSekmeDegistir?: (sekme: "aktif" | "gecmis" | "yeni" | "arsiv") => void;
+  yeniTurSekmesiniGizle?: boolean;
+  sadeceYeniForm?: boolean;
+  onYeniTurKaydedildi?: () => void;
   varsayilanDoviz?: "USD" | "SAR" | "TL";
   usdKur: number;
   sarKur: number;
@@ -171,6 +174,9 @@ const SABIT_GIDER_KILIT_KEY = "nurusiyah_sabit_gider_kilitli_v4";
 export default function TurHesaplayici({
   disAltSekme,
   onAltSekmeDegistir,
+  yeniTurSekmesiniGizle = false,
+  sadeceYeniForm = false,
+  onYeniTurKaydedildi,
   varsayilanDoviz = "USD",
   usdKur,
   sarKur,
@@ -183,7 +189,12 @@ export default function TurHesaplayici({
   onTurDetayAc,
 }: Props) {
   const [yerelAltSekme, setYerelAltSekme] = useState<"aktif" | "gecmis" | "yeni" | "arsiv">("aktif");
-  const altSekme = disAltSekme ?? yerelAltSekme;
+  const hamAltSekme = disAltSekme ?? yerelAltSekme;
+  const altSekme = sadeceYeniForm
+    ? "yeni"
+    : yeniTurSekmesiniGizle && hamAltSekme === "yeni"
+    ? "aktif"
+    : hamAltSekme;
 
   const setAltSekme = (yeni: "aktif" | "gecmis" | "yeni" | "arsiv") => {
     setYerelAltSekme(yeni);
@@ -446,16 +457,20 @@ export default function TurHesaplayici({
     onTurKaydet(paket, false);
 
     formuSifirla();
-    setAltSekme("aktif");
+    if (onYeniTurKaydedildi) {
+      onYeniTurKaydedildi();
+    } else {
+      setAltSekme("aktif");
+    }
   };
 
-  // Üst sekme sayısı: 2 (Aktif + Yeni), 3 (Geçmiş veya Silinen varsa), 4 (İkisi de varsa)
-  const gecmisVar = gecmisTurlarListesi.length > 0;
   const silinenVar = silinenTurlar.length > 0;
+  const gorunenSekmeSayisi =
+    2 + (yeniTurSekmesiniGizle ? 0 : 1) + (silinenVar ? 1 : 0);
   const sekmeGridSinifi =
-    gecmisVar && silinenVar
+    gorunenSekmeSayisi >= 4
       ? "grid-cols-2 md:grid-cols-4"
-      : gecmisVar || silinenVar
+      : gorunenSekmeSayisi === 3
       ? "grid-cols-3"
       : "grid-cols-2";
 
@@ -484,66 +499,68 @@ export default function TurHesaplayici({
         />
       )}
 
-      {/* ÜST SEKME ÇUBUĞU: SİYAH → TEMA → SİYAH → TEMA DÜZENİ */}
-      <div
-        className={`bg-white p-1.5 rounded-2xl border border-stone-200 shadow-xs grid gap-1.5 ${sekmeGridSinifi}`}
-      >
-        <button
-          type="button"
-          onClick={() => setAltSekme("aktif")}
-          className={`touch-manipulation flex items-center justify-center gap-1.5 py-3 px-2 rounded-xl text-xs md:text-sm font-bold transition ${
-            altSekme === "aktif"
-              ? "bg-[#141416] text-[var(--ns-accent,#DFB468)] shadow-xs"
-              : "text-stone-600 hover:bg-stone-100"
-          }`}
+      {/* ÜST SEKME ÇUBUĞU: AKTİF VE GEÇMİŞ HER ZAMAN GÖRÜNÜR */}
+      {!sadeceYeniForm && (
+        <div
+          className={`bg-white p-1.5 rounded-2xl border border-stone-200 shadow-xs grid gap-1.5 ${sekmeGridSinifi}`}
         >
-          <Plane className="w-4 h-4 shrink-0" />
-          <span className="truncate">Aktif ({aktifTurlarListesi.length})</span>
-        </button>
+          <button
+            type="button"
+            onClick={() => setAltSekme("aktif")}
+            className={`touch-manipulation flex items-center justify-center gap-1.5 py-3 px-2 rounded-xl text-xs md:text-sm font-bold transition ${
+              altSekme === "aktif"
+                ? "bg-[#141416] text-[var(--ns-accent,#DFB468)] shadow-xs"
+                : "text-stone-600 hover:bg-stone-100"
+            }`}
+          >
+            <Plane className="w-4 h-4 shrink-0" />
+            <span className="truncate">Aktif Turlar ({aktifTurlarListesi.length})</span>
+          </button>
 
-        <button
-          type="button"
-          onClick={() => setAltSekme("yeni")}
-          className={`touch-manipulation flex items-center justify-center gap-1.5 py-3 px-3 rounded-xl text-xs md:text-sm font-bold transition ${
-            altSekme === "yeni"
-              ? "ns-grad-btn shadow-xs"
-              : "text-stone-600 hover:bg-stone-100"
-          }`}
-        >
-          <Calculator className="w-4 h-4 shrink-0" />
-          <span className="truncate">+ Yeni Tur</span>
-        </button>
+          {!yeniTurSekmesiniGizle && (
+            <button
+              type="button"
+              onClick={() => setAltSekme("yeni")}
+              className={`touch-manipulation flex items-center justify-center gap-1.5 py-3 px-3 rounded-xl text-xs md:text-sm font-bold transition ${
+                altSekme === "yeni"
+                  ? "ns-grad-btn shadow-xs"
+                  : "text-stone-600 hover:bg-stone-100"
+              }`}
+            >
+              <Calculator className="w-4 h-4 shrink-0" />
+              <span className="truncate">+ Yeni Tur</span>
+            </button>
+          )}
 
-        {gecmisVar && (
           <button
             type="button"
             onClick={() => setAltSekme("gecmis")}
             className={`touch-manipulation flex items-center justify-center gap-1.5 py-3 px-2 rounded-xl text-xs md:text-sm font-bold transition ${
               altSekme === "gecmis"
-                ? "bg-[#141416] text-[var(--ns-accent,#DFB468)] shadow-xs"
-                : "text-stone-600 hover:bg-stone-100"
-            }`}
-          >
-            <Calendar className="w-4 h-4 shrink-0" />
-            <span className="truncate">Geçmiş ({gecmisTurlarListesi.length})</span>
-          </button>
-        )}
-
-        {silinenVar && (
-          <button
-            type="button"
-            onClick={() => setAltSekme("arsiv")}
-            className={`touch-manipulation flex items-center justify-center gap-1.5 py-3 px-3 rounded-xl text-xs md:text-sm font-bold transition ${
-              altSekme === "arsiv"
                 ? "ns-grad-btn shadow-xs"
                 : "text-stone-600 hover:bg-stone-100"
             }`}
           >
-            <Trash2 className="w-4 h-4 shrink-0" />
-            <span className="truncate">Silinen ({silinenTurlar.length})</span>
+            <Calendar className="w-4 h-4 shrink-0" />
+            <span className="truncate">Geçmiş Turlar ({gecmisTurlarListesi.length})</span>
           </button>
-        )}
-      </div>
+
+          {silinenVar && (
+            <button
+              type="button"
+              onClick={() => setAltSekme("arsiv")}
+              className={`touch-manipulation flex items-center justify-center gap-1.5 py-3 px-3 rounded-xl text-xs md:text-sm font-bold transition ${
+                altSekme === "arsiv"
+                  ? "bg-[#141416] text-[var(--ns-accent,#DFB468)] shadow-xs"
+                  : "text-stone-600 hover:bg-stone-100"
+              }`}
+            >
+              <Trash2 className="w-4 h-4 shrink-0" />
+              <span className="truncate">Silinen ({silinenTurlar.length})</span>
+            </button>
+          )}
+        </div>
+      )}
 
       {/* SEKME 1: AKTİF TURLAR */}
       {altSekme === "aktif" && (
@@ -1524,10 +1541,13 @@ export default function TurHesaplayici({
           <div className="flex flex-wrap items-center justify-end gap-3 pt-1">
             <button
               type="button"
-              onClick={() => { formuSifirla(); setAltSekme("aktif"); }}
+              onClick={() => {
+                formuSifirla();
+                if (!sadeceYeniForm) setAltSekme("aktif");
+              }}
               className="touch-manipulation px-5 py-3 rounded-xl bg-white border border-stone-300 text-stone-700 font-bold hover:bg-stone-100 text-sm transition shadow-sm"
             >
-              Vazgeç
+              {sadeceYeniForm ? "Formu Temizle" : "Vazgeç"}
             </button>
             <button
               type="submit"

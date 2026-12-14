@@ -1,4 +1,5 @@
 import type { Metadata, Viewport } from "next";
+import Script from "next/script";
 import { Geist, Geist_Mono, Plus_Jakarta_Sans } from "next/font/google";
 import "./globals.css";
 
@@ -36,26 +37,22 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="tr" suppressHydrationWarning>
-      <head>
-        <script
-          dangerouslySetInnerHTML={{
-            __html: `
-              (function() {
-                try {
-                  var v = localStorage.getItem("nurusiyah_vurgu_rengi") || "gold";
-                  var k = localStorage.getItem("nurusiyah_koyu_tema") === "true";
-                  var root = document.documentElement;
-                  root.classList.add("ns-accent-" + v);
-                  if (k) root.classList.add("ns-dark");
-                } catch (e) {}
-              })();
-            `,
-          }}
-        />
-      </head>
       <body
         className={`${geistSans.variable} ${geistMono.variable} ${plusJakarta.variable} antialiased`}
       >
+        <Script id="ns-tema-init" strategy="beforeInteractive">
+          {`
+            (function() {
+              try {
+                var v = localStorage.getItem("nurusiyah_vurgu_rengi") || "gold";
+                var k = localStorage.getItem("nurusiyah_koyu_tema") === "true";
+                var root = document.documentElement;
+                root.classList.add("ns-accent-" + v);
+                if (k) root.classList.add("ns-dark");
+              } catch (e) {}
+            })();
+          `}
+        </Script>
         {children}
       </body>
     </html>

@@ -36,6 +36,7 @@ import {
   Zap,
   ScanLine,
   UserPlus,
+  Plus,
   PlusCircle,
   ChevronLeft,
   ChevronRight,
@@ -123,7 +124,7 @@ const yerelOdalariYaz = (
 const SUPABASE_URL = "https://qujpptzycjoiesrmuhmw.supabase.co";
 const SUPABASE_KEY = "sb_publishable_vHKonYCTIWcLekgvLi-RaA_0QvVtmJw";
 
-const MEVCUT_SURUM = "1.5.8";
+const MEVCUT_SURUM = "1.5.9";
 const SURUM_KONTROL_URL =
   "https://raw.githubusercontent.com/eymenkuru/umre-yonetim/main/public/version.json";
 
@@ -181,10 +182,20 @@ const VARSAYILAN_TURLAR: TurPaketi[] = [
   },
 ];
 
-const SEKME_SIRASI = [
+const KLASIK_SEKME_SIRASI = [
   "genel-bakis",
   "turlar",
   "umreciler",
+  "yazdir",
+  "kasa",
+  "ayarlar",
+] as const;
+
+const YENI_SEKME_SIRASI = [
+  "genel-bakis",
+  "turlar",
+  "umreciler",
+  "yeni",
   "yazdir",
   "kasa",
   "ayarlar",
@@ -240,6 +251,7 @@ interface NavigasyonDurumu {
   turAlt: "aktif" | "gecmis" | "yeni" | "arsiv";
   kasaAlt: "rapor" | "hareketler" | "islem-ekle";
   umreciMod: "liste" | "kayit-al";
+  yeniAlt: "tur" | "yolcu";
   ayarlarAlt: "menu" | "gorunum" | "operasyon" | "veri-bulut" | "kilavuz";
   eksikFiltre: boolean;
 }
@@ -303,6 +315,9 @@ export default function UmreYonetimApp() {
     "rapor"
   );
   const [umreciAnaMod, setUmreciAnaMod] = useState<"liste" | "kayit-al">("liste");
+  const [yeniAltSekme, setYeniAltSekme] = useState<"tur" | "yolcu">("tur");
+  const [merkezEkleModu, setMerkezEkleModu] = useState<boolean>(true);
+  const [yeniDuzenPopupAcik, setYeniDuzenPopupAcik] = useState<boolean>(false);
   const [yazdirCiktiModu, setYazdirCiktiModu] = useState<"yolcu-listesi" | "oda-dagilimi">(
     "yolcu-listesi"
   );
@@ -325,12 +340,17 @@ export default function UmreYonetimApp() {
         turAlt: "aktif",
         kasaAlt: "rapor",
         umreciMod: "liste",
+        yeniAlt: "tur",
         ayarlarAlt: "menu",
         eksikFiltre: false,
       },
     ],
     indeks: 0,
   });
+
+  const sekmeSirasi = merkezEkleModu ? YENI_SEKME_SIRASI : KLASIK_SEKME_SIRASI;
+  const sekmeIdx = (id: string) =>
+    (sekmeSirasi as readonly string[]).indexOf(id);
 
   const gecmisIndeks = navGecmis.indeks;
 
@@ -691,7 +711,7 @@ export default function UmreYonetimApp() {
 
   const suAnkiSekmeIndex = Math.max(
     0,
-    SEKME_SIRASI.indexOf(aktifSekme as (typeof SEKME_SIRASI)[number])
+    (sekmeSirasi as readonly string[]).indexOf(aktifSekme)
   );
 
   const pagerPozisyonuUygula = useCallback(
@@ -799,6 +819,7 @@ export default function UmreYonetimApp() {
     setTurAltSekme(hedef.turAlt);
     setKasaAltSekme(hedef.kasaAlt);
     setUmreciAnaMod(hedef.umreciMod);
+    setYeniAltSekme(hedef.yeniAlt || "tur");
     setAyarlarAltSekme(hedef.ayarlarAlt);
     setUmreciEksikFiltresi(hedef.eksikFiltre);
     setZiyaretEdilenSekmeler((prev) =>
@@ -814,6 +835,7 @@ export default function UmreYonetimApp() {
         turAlt: "aktif" as const,
         kasaAlt: "rapor" as const,
         umreciMod: "liste" as const,
+        yeniAlt: "tur" as const,
         ayarlarAlt: "menu" as const,
         eksikFiltre: false,
       };
@@ -825,6 +847,7 @@ export default function UmreYonetimApp() {
         mevcut.turAlt === yeniDurum.turAlt &&
         mevcut.kasaAlt === yeniDurum.kasaAlt &&
         mevcut.umreciMod === yeniDurum.umreciMod &&
+        mevcut.yeniAlt === yeniDurum.yeniAlt &&
         mevcut.ayarlarAlt === yeniDurum.ayarlarAlt &&
         mevcut.eksikFiltre === yeniDurum.eksikFiltre
       ) {
@@ -1144,21 +1167,33 @@ export default function UmreYonetimApp() {
         } catch {}
       }
 
+      const kayitliMerkezMod = localStorage.getItem("nurusiyah_merkez_ekle_modu_v1");
+      const baslangicMerkezMod = kayitliMerkezMod !== "klasik";
+      setMerkezEkleModu(baslangicMerkezMod);
+      if (localStorage.getItem("nurusiyah_yeni_duzen_popup_v1") !== "1") {
+        setYeniDuzenPopupAcik(true);
+      }
+
       const kayitliAcilis = localStorage.getItem("nurusiyah_acilis_sekme");
-      if (kayitliAcilis) {
-        setAcilisSekmesi(kayitliAcilis);
-        setAktifSekme(kayitliAcilis);
+      const gecerliAcilis =
+        kayitliAcilis && (baslangicMerkezMod || kayitliAcilis !== "yeni")
+          ? kayitliAcilis
+          : null;
+      if (gecerliAcilis) {
+        setAcilisSekmesi(gecerliAcilis);
+        setAktifSekme(gecerliAcilis);
         setZiyaretEdilenSekmeler((prev) =>
-          prev.includes(kayitliAcilis) ? prev : [...prev, kayitliAcilis]
+          prev.includes(gecerliAcilis) ? prev : [...prev, gecerliAcilis]
         );
         setNavGecmis({
           yigin: [
             {
-              sekme: kayitliAcilis,
+              sekme: gecerliAcilis,
               turDetayId: null,
               turAlt: "aktif",
               kasaAlt: "rapor",
               umreciMod: "liste",
+              yeniAlt: "tur",
               ayarlarAlt: "menu",
               eksikFiltre: false,
             },
@@ -1311,7 +1346,7 @@ export default function UmreYonetimApp() {
       if (typeof document === "undefined" || !arananMetin) return;
       const hedefNorm = trNormal(arananMetin);
       const hedefIdx = hedefSekme
-        ? SEKME_SIRASI.indexOf(hedefSekme as (typeof SEKME_SIRASI)[number])
+        ? (sekmeSirasi as readonly string[]).indexOf(hedefSekme)
         : -1;
       let deneme = 0;
 
@@ -1366,7 +1401,7 @@ export default function UmreYonetimApp() {
 
       setTimeout(bulVeVurgula, 240);
     },
-    []
+    [sekmeSirasi]
   );
 
   const altSekmeyeGit = useCallback((hedef: string) => {
@@ -1456,12 +1491,12 @@ export default function UmreYonetimApp() {
           return;
         }
 
-        if (e.key === "ArrowRight" && suAnkiSekmeIndex < SEKME_SIRASI.length - 1) {
+        if (e.key === "ArrowRight" && suAnkiSekmeIndex < sekmeSirasi.length - 1) {
           e.preventDefault();
-          sekmeyeGec(SEKME_SIRASI[suAnkiSekmeIndex + 1]);
+          sekmeyeGec(sekmeSirasi[suAnkiSekmeIndex + 1]);
         } else if (e.key === "ArrowLeft" && suAnkiSekmeIndex > 0) {
           e.preventDefault();
-          sekmeyeGec(SEKME_SIRASI[suAnkiSekmeIndex - 1]);
+          sekmeyeGec(sekmeSirasi[suAnkiSekmeIndex - 1]);
         }
       }
     };
@@ -2271,6 +2306,30 @@ export default function UmreYonetimApp() {
     return () => clearInterval(zamanlayici);
   }, [acilisGoster, kurlariCek, kurModlari]);
 
+  const merkezEkleModuDegistir = (yeniMod: boolean) => {
+    titresimVer(12);
+    setMerkezEkleModu(yeniMod);
+    localStorage.setItem(
+      "nurusiyah_merkez_ekle_modu_v1",
+      yeniMod ? "yeni" : "klasik"
+    );
+    if (!yeniMod && aktifSekme === "yeni") {
+      navigasyonKaydet({ sekme: "genel-bakis", turDetayId: null });
+    }
+    setYedekMesaji(
+      yeniMod
+        ? 'Yeni düzen aktif: Ortada "+ Yeni" merkezi açıldı.'
+        : "Klasik 6 sekmeli düzene geçildi."
+    );
+    setTimeout(() => setYedekMesaji(""), 3000);
+  };
+
+  const yeniDuzenSecimiTamamla = (yeniKullan: boolean) => {
+    localStorage.setItem("nurusiyah_yeni_duzen_popup_v1", "1");
+    setYeniDuzenPopupAcik(false);
+    merkezEkleModuDegistir(yeniKullan);
+  };
+
   const sekmeyeGec = (yeniSekmeId: string) => {
     titresimVer(14);
     const guncelleme: Partial<NavigasyonDurumu> = {
@@ -2284,8 +2343,13 @@ export default function UmreYonetimApp() {
         guncelleme.turAlt = "aktif";
       }
     }
-    if (yeniSekmeId === "umreciler") {
+    if (yeniSekmeId === "yeni") {
       if (pasaportTaramaAktifVeyaTaslakVarMi()) {
+        guncelleme.yeniAlt = "yolcu";
+        altSekmeyeGit("pasaport-tara");
+      }
+    } else if (yeniSekmeId === "umreciler") {
+      if (!merkezEkleModu && pasaportTaramaAktifVeyaTaslakVarMi()) {
         guncelleme.umreciMod = "kayit-al";
         altSekmeyeGit("pasaport-tara");
       } else if (!sekmeHafizasi.umreciler) {
@@ -2312,6 +2376,7 @@ export default function UmreYonetimApp() {
       turAlt: "aktif",
       kasaAlt: "rapor",
       umreciMod: "liste",
+      yeniAlt: "tur",
       ayarlarAlt: "menu",
       eksikFiltre: false,
     };
@@ -2449,7 +2514,7 @@ export default function UmreYonetimApp() {
     if (aktifSekme === "turlar" && seciliTurDetayId) return;
 
     let efektifDelta = deltaX;
-    if (suAnkiSekmeIndex === SEKME_SIRASI.length - 1 && deltaX < 0) {
+    if (suAnkiSekmeIndex === sekmeSirasi.length - 1 && deltaX < 0) {
       efektifDelta = deltaX * 0.25;
     }
 
@@ -2505,10 +2570,10 @@ export default function UmreYonetimApp() {
       !menuAcik &&
       !(aktifSekme === "turlar" && seciliTurDetayId)
     ) {
-      if (deltaX < 0 && gecisYeterli && suAnkiSekmeIndex < SEKME_SIRASI.length - 1) {
-        sekmeyeGec(SEKME_SIRASI[suAnkiSekmeIndex + 1]);
+      if (deltaX < 0 && gecisYeterli && suAnkiSekmeIndex < sekmeSirasi.length - 1) {
+        sekmeyeGec(sekmeSirasi[suAnkiSekmeIndex + 1]);
       } else if (deltaX > 0 && gecisYeterli && suAnkiSekmeIndex > 0) {
-        sekmeyeGec(SEKME_SIRASI[suAnkiSekmeIndex - 1]);
+        sekmeyeGec(sekmeSirasi[suAnkiSekmeIndex - 1]);
       } else {
         pagerPozisyonuUygula(0, true);
       }
@@ -3329,10 +3394,22 @@ const handleYedekIndir = async () => {
   const aktifUmreciler = umreciler.filter((u) => aktifTurIdSet.has(u.turId));
 
   const toplamKontenjan = aktifTurlar.reduce((acc, t) => acc + t.kontenjan, 0);
+  const eksikPasaportSayisi = aktifUmreciler.filter(
+    (u) => !u.pasaportTeslim
+  ).length;
+  const eksikVizeSayisi = aktifUmreciler.filter(
+    (u) => !(u.muafGiderler || []).includes("vize") && u.vizeDurumu !== "Onaylandı"
+  ).length;
   const eksikEvrakListesi = aktifUmreciler.filter(
-    (u) => !u.pasaportTeslim || u.vizeDurumu !== "Onaylandı"
+    (u) =>
+      !u.pasaportTeslim ||
+      (!(u.muafGiderler || []).includes("vize") && u.vizeDurumu !== "Onaylandı")
   );
-  const eksikEvrakSayisi = eksikEvrakListesi.length;
+  const eksikPasaportAdet = aktifUmreciler.filter((u) => !u.pasaportTeslim).length;
+  const eksikVizeAdet = aktifUmreciler.filter(
+    (u) => !(u.muafGiderler || []).includes("vize") && u.vizeDurumu !== "Onaylandı"
+  ).length;
+  const eksikEvrakSayisi = eksikPasaportAdet + eksikVizeAdet;
 
   const beklenenToplamCiro = aktifUmreciler.reduce(
     (acc, u) => acc + (u.ucretsizMi ? 0 : Number(u.toplamTutar || 0)),
@@ -3349,7 +3426,9 @@ const handleYedekIndir = async () => {
       doviz === "USD"
         ? tutar
         : doviz === "SAR"
-        ? usdKur > 0
+        ? !kurModlari.sarTrySabit && usdSarKur > 0
+          ? tutar / usdSarKur
+          : usdKur > 0
           ? (tutar * sarKur) / usdKur
           : 0
         : usdKur > 0
@@ -3361,7 +3440,9 @@ const handleYedekIndir = async () => {
     varsayilanDoviz === "USD"
       ? kasaNetUsd
       : varsayilanDoviz === "SAR"
-      ? sarKur > 0
+      ? !kurModlari.sarTrySabit && usdSarKur > 0
+        ? kasaNetUsd * usdSarKur
+        : sarKur > 0
         ? (kasaNetUsd * usdKur) / sarKur
         : 0
       : kasaNetUsd * usdKur;
@@ -3370,6 +3451,9 @@ const handleYedekIndir = async () => {
   const usdToSeciliDoviz = (usdTutar: number): number => {
     if (varsayilanDoviz === "USD") return usdTutar;
     if (varsayilanDoviz === "SAR") {
+      if (!kurModlari.sarTrySabit && usdSarKur > 0) {
+        return usdTutar * usdSarKur;
+      }
       return sarKur > 0 ? (usdTutar * usdKur) / sarKur : 0;
     }
     return usdTutar * usdKur;
@@ -3416,14 +3500,24 @@ const handleYedekIndir = async () => {
 
   const seciliDetayTuru = turlar.find((t) => t.id === seciliTurDetayId) || null;
 
-  const menuElemanlari = [
-    { id: "genel-bakis", ad: "Genel Bakış", kisaAd: "Özet", ikon: LayoutDashboard },
-    { id: "turlar", ad: "Turlar & Hesaplayıcı", kisaAd: "Turlar", ikon: Plane },
-    { id: "umreciler", ad: "Umreciler & Evrak", kisaAd: "Umreciler", ikon: Users },
-    { id: "yazdir", ad: "Listeler & Excel/PDF", kisaAd: "Çıktı", ikon: Printer },
-    { id: "kasa", ad: "Kasa & Ödemeler", kisaAd: "Kasa", ikon: Wallet },
-    { id: "ayarlar", ad: "Ayarlar & Kılavuz", kisaAd: "Ayarlar", ikon: Settings },
-  ];
+  const menuElemanlari = merkezEkleModu
+    ? [
+        { id: "genel-bakis", ad: "Genel Bakış", kisaAd: "Özet", ikon: LayoutDashboard },
+        { id: "turlar", ad: "Turlar & Kafileler", kisaAd: "Turlar", ikon: Plane },
+        { id: "umreciler", ad: "Umreciler & Evrak", kisaAd: "Umreciler", ikon: Users },
+        { id: "yeni", ad: "Yeni Ekle", kisaAd: "Yeni", ikon: PlusCircle },
+        { id: "yazdir", ad: "Listeler & Excel/PDF", kisaAd: "Çıktı", ikon: Printer },
+        { id: "kasa", ad: "Kasa & Ödemeler", kisaAd: "Kasa", ikon: Wallet },
+        { id: "ayarlar", ad: "Ayarlar & Kılavuz", kisaAd: "Ayarlar", ikon: Settings },
+      ]
+    : [
+        { id: "genel-bakis", ad: "Genel Bakış", kisaAd: "Özet", ikon: LayoutDashboard },
+        { id: "turlar", ad: "Turlar & Hesaplayıcı", kisaAd: "Turlar", ikon: Plane },
+        { id: "umreciler", ad: "Umreciler & Evrak", kisaAd: "Umreciler", ikon: Users },
+        { id: "yazdir", ad: "Listeler & Excel/PDF", kisaAd: "Çıktı", ikon: Printer },
+        { id: "kasa", ad: "Kasa & Ödemeler", kisaAd: "Kasa", ikon: Wallet },
+        { id: "ayarlar", ad: "Ayarlar & Kılavuz", kisaAd: "Ayarlar", ikon: Settings },
+      ];
 
   const sabitKomutlar: EvrenselAramaOgesi[] = [
     {
@@ -3518,49 +3612,69 @@ const handleYedekIndir = async () => {
       id: "cmd-umreci-ekle",
       grup: "Özellikler & Sayfalar",
       baslik: "Yeni Umreci / Yolcu Kaydı Ekle",
-      altBilgi: "Umreciler & Evrak → Manuel kayıt veya pasaport tarama",
+      altBilgi: merkezEkleModu
+        ? "+ Yeni → Yeni Yolcu (Manuel, Pasaport, Excel)"
+        : "Umreciler & Evrak → Manuel kayıt veya pasaport tarama",
       etiket: "Yolcu",
       anahtarKelimeler:
         "umreci ekle yolcu kayit yeni kisi musteri kaydet manuel bebek cocuk hoca",
       aksiyon: () =>
-        navigasyonKaydet({
-          sekme: "umreciler",
-          turDetayId: null,
-          umreciMod: "kayit-al",
-        }),
+        merkezEkleModu
+          ? navigasyonKaydet({ sekme: "yeni", turDetayId: null, yeniAlt: "yolcu" })
+          : navigasyonKaydet({
+              sekme: "umreciler",
+              turDetayId: null,
+              umreciMod: "kayit-al",
+            }),
     },
     {
       id: "cmd-ocr",
       grup: "Özellikler & Sayfalar",
       baslik: "Pasaport Tara (OCR)",
-      altBilgi: "Umreciler → Kayıt & Güncelleme → Pasaport Tara",
+      altBilgi: merkezEkleModu
+        ? "+ Yeni → Yeni Yolcu → Pasaport Tara"
+        : "Umreciler → Kayıt & Güncelleme → Pasaport Tara",
       etiket: "Pasaport",
       anahtarKelimeler: "pasaport tara ocr kamera fotograf okut mrz kimlik tc okuma",
       aksiyon: () => {
-        navigasyonKaydet({
-          sekme: "umreciler",
-          turDetayId: null,
-          umreciMod: "kayit-al",
-        });
-        altSekmeyeGit("pasaport-tara");
-        metinIleHedefeOdakla("Pasaport", "umreciler");
+        if (merkezEkleModu) {
+          navigasyonKaydet({ sekme: "yeni", turDetayId: null, yeniAlt: "yolcu" });
+          altSekmeyeGit("pasaport-tara");
+          metinIleHedefeOdakla("Pasaport", "yeni");
+        } else {
+          navigasyonKaydet({
+            sekme: "umreciler",
+            turDetayId: null,
+            umreciMod: "kayit-al",
+          });
+          altSekmeyeGit("pasaport-tara");
+          metinIleHedefeOdakla("Pasaport", "umreciler");
+        }
       },
     },
     {
       id: "cmd-excel-aktar",
       grup: "Özellikler & Sayfalar",
       baslik: "Excel'den Toplu Yolcu Aktar",
-      altBilgi: "Umreciler → Kayıt & Güncelleme → Excel Aktar",
+      altBilgi: merkezEkleModu
+        ? "+ Yeni → Yeni Yolcu → Excel Aktar"
+        : "Umreciler → Kayıt & Güncelleme → Excel Aktar",
       etiket: "Excel",
       anahtarKelimeler: "excel aktar toplu yukle guncelleme xlsx csv dosya",
       aksiyon: () => {
-        navigasyonKaydet({
-          sekme: "umreciler",
-          turDetayId: null,
-          umreciMod: "kayit-al",
-        });
-        altSekmeyeGit("excel-aktar");
-        metinIleHedefeOdakla("Excel Dosyası Seç", "umreciler");
+        if (merkezEkleModu) {
+          navigasyonKaydet({ sekme: "yeni", turDetayId: null, yeniAlt: "yolcu" });
+          altSekmeyeGit("excel-aktar");
+          metinIleHedefeOdakla("Excel Dosyası Seç", "yeni");
+        } else {
+          navigasyonKaydet({
+            sekme: "umreciler",
+            turDetayId: null,
+            umreciMod: "kayit-al",
+          });
+          altSekmeyeGit("excel-aktar");
+          metinIleHedefeOdakla("Excel Dosyası Seç", "umreciler");
+        }
       },
     },
     {
@@ -3599,12 +3713,16 @@ const handleYedekIndir = async () => {
       id: "cmd-tur-olustur",
       grup: "Özellikler & Sayfalar",
       baslik: "Yeni Tur Oluştur & Maliyet Hesaplayıcı",
-      altBilgi: "Turlar & Hesaplayıcı → Uçak, otel SAR/USD fiyat ve paket hesabı",
+      altBilgi: merkezEkleModu
+        ? "+ Yeni → Yeni Tur Oluştur & Maliyet Hesaplayıcı"
+        : "Turlar & Hesaplayıcı → Uçak, otel SAR/USD fiyat ve paket hesabı",
       etiket: "Turlar",
       anahtarKelimeler:
         "tur olustur yeni kafile maliyet hesaplayici paket fiyat sar dolar ucak otel",
       aksiyon: () =>
-        navigasyonKaydet({ sekme: "turlar", turDetayId: null, turAlt: "yeni" }),
+        merkezEkleModu
+          ? navigasyonKaydet({ sekme: "yeni", turDetayId: null, yeniAlt: "tur" })
+          : navigasyonKaydet({ sekme: "turlar", turDetayId: null, turAlt: "yeni" }),
     },
     {
       id: "cmd-odalama",
@@ -5823,7 +5941,11 @@ const handleYedekIndir = async () => {
                       <p className="text-lg font-bold text-stone-800">
                         {eksikEvrakSayisi} Eksik Evrak
                       </p>
-                      <p className="text-xs text-stone-500">Bekleyen pasaport/vize →</p>
+                      <p className="text-xs text-stone-500">
+                        {eksikEvrakSayisi > 0
+                          ? `${eksikPasaportSayisi} Pasaport • ${eksikVizeSayisi} Vize →`
+                          : "Tüm evraklar tamam ✓"}
+                      </p>
                     </button>
 
                     <button
@@ -5934,20 +6056,24 @@ const handleYedekIndir = async () => {
           <div
             style={{
               width: `${ekranGenisligi}px`,
-              visibility: Math.abs(1 - suAnkiSekmeIndex) > 1 ? "hidden" : "visible",
+              visibility:
+                Math.abs(sekmeIdx("turlar") - suAnkiSekmeIndex) > 1
+                  ? "hidden"
+                  : "visible",
             }}
             className="h-full shrink-0 overflow-y-auto overscroll-contain px-3 md:px-6 lg:px-8 border-r border-stone-200/40 pb-32"
           >
             <div className="max-w-7xl mx-auto w-full pt-1">
               {yuklendi &&
                 (!acilisGoster || aktifSekme === "turlar") &&
-                (Math.abs(1 - suAnkiSekmeIndex) <= 1 ||
+                (Math.abs(sekmeIdx("turlar") - suAnkiSekmeIndex) <= 1 ||
                   ziyaretEdilenSekmeler.includes("turlar")) && (
                   <SayfaKapsayici
                     aktif={aktifSekme === "turlar"}
                     deps={[
                       seciliDetayTuru,
                       turAltSekme,
+                      merkezEkleModu,
                       varsayilanDoviz,
                       usdKur,
                       sarKur,
@@ -6005,6 +6131,7 @@ const handleYedekIndir = async () => {
                         <TurHesaplayici
                           aktifSekme={aktifSekme}
                           disAltSekme={turAltSekme}
+                          yeniTurSekmesiniGizle={merkezEkleModu}
                           onAltSekmeDegistir={(alt) =>
                             navigasyonKaydet({ turAlt: alt })
                           }
@@ -6033,19 +6160,23 @@ const handleYedekIndir = async () => {
           <div
             style={{
               width: `${ekranGenisligi}px`,
-              visibility: Math.abs(2 - suAnkiSekmeIndex) > 1 ? "hidden" : "visible",
+              visibility:
+                Math.abs(sekmeIdx("umreciler") - suAnkiSekmeIndex) > 1
+                  ? "hidden"
+                  : "visible",
             }}
             className="h-full shrink-0 overflow-y-auto overscroll-contain px-3 md:px-6 lg:px-8 border-r border-stone-200/40 pb-32"
           >
             <div className="max-w-7xl mx-auto w-full pt-1">
               {yuklendi &&
                 (!acilisGoster || aktifSekme === "umreciler") &&
-                (Math.abs(2 - suAnkiSekmeIndex) <= 1 ||
+                (Math.abs(sekmeIdx("umreciler") - suAnkiSekmeIndex) <= 1 ||
                   ziyaretEdilenSekmeler.includes("umreciler")) && (
                   <SayfaKapsayici
                     aktif={aktifSekme === "umreciler"}
                     deps={[
                       umreciAnaMod,
+                      merkezEkleModu,
                       umreciEksikFiltresi,
                       varsayilanDoviz,
                       usdKur,
@@ -6058,6 +6189,7 @@ const handleYedekIndir = async () => {
                   >
                     <UmreciTakip
                       aktifSekme={aktifSekme}
+                      gorunumModu={merkezEkleModu ? "sadece-liste" : "tam"}
                       disAnaMod={umreciAnaMod}
                       onAnaModDegistir={(mod) =>
                         navigasyonKaydet({ umreciMod: mod })
@@ -6082,18 +6214,136 @@ const handleYedekIndir = async () => {
             </div>
           </div>
 
+          {/* ORTA SAYFA: + YENİ MERKEZİ (Sadece Yeni Düzende) */}
+          {merkezEkleModu && (
+            <div
+              style={{
+                width: `${ekranGenisligi}px`,
+                visibility:
+                  Math.abs(sekmeIdx("yeni") - suAnkiSekmeIndex) > 1
+                    ? "hidden"
+                    : "visible",
+              }}
+              className="h-full shrink-0 overflow-y-auto overscroll-contain px-3 md:px-6 lg:px-8 border-r border-stone-200/40 pb-32"
+            >
+              <div className="max-w-7xl mx-auto w-full pt-1 space-y-4">
+                {yuklendi &&
+                  (!acilisGoster || aktifSekme === "yeni") &&
+                  (Math.abs(sekmeIdx("yeni") - suAnkiSekmeIndex) <= 1 ||
+                    ziyaretEdilenSekmeler.includes("yeni")) && (
+                    <SayfaKapsayici
+                      aktif={aktifSekme === "yeni"}
+                      deps={[
+                        yeniAltSekme,
+                        varsayilanDoviz,
+                        usdKur,
+                        sarKur,
+                        turlar,
+                        silinenTurlar,
+                        umreciler,
+                        titresimAktif,
+                      ]}
+                    >
+                      <div className="bg-white p-1.5 rounded-2xl border border-stone-200 shadow-xs grid grid-cols-2 gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => navigasyonKaydet({ yeniAlt: "tur" })}
+                          className={`touch-manipulation flex items-center justify-center gap-2 py-3 px-4 rounded-xl text-xs md:text-sm font-bold transition cursor-pointer ${
+                            yeniAltSekme === "tur"
+                              ? "bg-[#141416] text-[var(--ns-accent,#DFB468)] shadow-xs"
+                              : "text-stone-600 hover:bg-stone-100"
+                          }`}
+                        >
+                          <Plane className="w-4 h-4 shrink-0" />
+                          <span>Yeni Tur Oluştur</span>
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => navigasyonKaydet({ yeniAlt: "yolcu" })}
+                          className={`touch-manipulation flex items-center justify-center gap-2 py-3 px-4 rounded-xl text-xs md:text-sm font-bold transition cursor-pointer ${
+                            yeniAltSekme === "yolcu"
+                              ? "ns-grad-btn shadow-xs"
+                              : "text-stone-600 hover:bg-stone-100"
+                          }`}
+                        >
+                          <UserPlus className="w-4 h-4 shrink-0" />
+                          <span>Yeni Yolcu Ekle</span>
+                        </button>
+                      </div>
+
+                      {yeniAltSekme === "tur" ? (
+                        <TurHesaplayici
+                          aktifSekme="turlar"
+                          sadeceYeniForm={true}
+                          onYeniTurKaydedildi={() =>
+                            navigasyonKaydet({
+                              sekme: "turlar",
+                              turDetayId: null,
+                              turAlt: "aktif",
+                            })
+                          }
+                          varsayilanDoviz={varsayilanDoviz}
+                          usdKur={usdKur}
+                          sarKur={sarKur}
+                          turlar={turlar}
+                          silinenTurlar={silinenTurlar}
+                          umreciler={umreciler}
+                          onTurKaydet={handleTurKaydet}
+                          onTurSil={handleTurSil}
+                          onTurGeriYukle={handleTurGeriYukle}
+                          onTurKaliciSil={handleTurKaliciSil}
+                          onTurDetayAc={(id) =>
+                            navigasyonKaydet({ sekme: "turlar", turDetayId: id })
+                          }
+                        />
+                      ) : (
+                        <UmreciTakip
+                          aktifSekme="umreciler"
+                          gorunumModu="sadece-kayit"
+                          onListeyeGit={() =>
+                            navigasyonKaydet({
+                              sekme: "umreciler",
+                              turDetayId: null,
+                              umreciMod: "liste",
+                            })
+                          }
+                          turlar={turlar}
+                          umreciler={umreciler}
+                          varsayilanDoviz={varsayilanDoviz}
+                          usdKur={usdKur}
+                          sarKur={sarKur}
+                          onUmreciEkle={handleUmreciEkle}
+                          onTopluUmreciEkle={handleTopluUmreciEkle}
+                          onUmreciGuncelle={handleUmreciGuncelle}
+                          onOdemeEkle={handleOdemeEkle}
+                          onUmreciSil={handleUmreciSil}
+                          onPasaportToggle={handlePasaportToggle}
+                          onVizeDegistir={handleVizeDegistir}
+                          onCantaToggle={handleCantaToggle}
+                        />
+                      )}
+                    </SayfaKapsayici>
+                  )}
+              </div>
+            </div>
+          )}
+
           {/* SAYFA 4: LİSTELER & EXCEL/PDF */}
           <div
             style={{
               width: `${ekranGenisligi}px`,
-              visibility: Math.abs(3 - suAnkiSekmeIndex) > 1 ? "hidden" : "visible",
+              visibility:
+                Math.abs(sekmeIdx("yazdir") - suAnkiSekmeIndex) > 1
+                  ? "hidden"
+                  : "visible",
             }}
             className="h-full shrink-0 overflow-y-auto overscroll-contain px-3 md:px-6 lg:px-8 border-r border-stone-200/40 pb-32"
           >
             <div className="max-w-7xl mx-auto w-full pt-1">
               {yuklendi &&
                 (!acilisGoster || aktifSekme === "yazdir") &&
-                (Math.abs(3 - suAnkiSekmeIndex) <= 1 ||
+                (Math.abs(sekmeIdx("yazdir") - suAnkiSekmeIndex) <= 1 ||
                   ziyaretEdilenSekmeler.includes("yazdir")) && (
                   <SayfaKapsayici
                     aktif={aktifSekme === "yazdir"}
@@ -6125,14 +6375,17 @@ const handleYedekIndir = async () => {
           <div
             style={{
               width: `${ekranGenisligi}px`,
-              visibility: Math.abs(4 - suAnkiSekmeIndex) > 1 ? "hidden" : "visible",
+              visibility:
+                Math.abs(sekmeIdx("kasa") - suAnkiSekmeIndex) > 1
+                  ? "hidden"
+                  : "visible",
             }}
             className="h-full shrink-0 overflow-y-auto overscroll-contain px-3 md:px-6 lg:px-8 border-r border-stone-200/40 pb-32"
           >
             <div className="max-w-7xl mx-auto w-full pt-1">
               {yuklendi &&
                 (!acilisGoster || aktifSekme === "kasa") &&
-                (Math.abs(4 - suAnkiSekmeIndex) <= 1 ||
+                (Math.abs(sekmeIdx("kasa") - suAnkiSekmeIndex) <= 1 ||
                   ziyaretEdilenSekmeler.includes("kasa")) && (
                   <SayfaKapsayici
                     aktif={aktifSekme === "kasa"}
@@ -6173,7 +6426,10 @@ const handleYedekIndir = async () => {
           <div
             style={{
               width: `${ekranGenisligi}px`,
-              visibility: Math.abs(5 - suAnkiSekmeIndex) > 1 ? "hidden" : "visible",
+              visibility:
+                Math.abs(sekmeIdx("ayarlar") - suAnkiSekmeIndex) > 1
+                  ? "hidden"
+                  : "visible",
             }}
             className="h-full shrink-0 overflow-y-auto overscroll-contain px-3 md:px-6 lg:px-8 pb-32"
           >
@@ -6427,6 +6683,44 @@ const handleYedekIndir = async () => {
                           </button>
                         ))}
                       </div>
+                    </div>
+                  </div>
+
+                  <div className="p-3.5 bg-stone-50 rounded-xl border border-stone-200/80 flex flex-wrap items-center justify-between gap-3">
+                    <div className="min-w-0">
+                      <p className="font-bold text-stone-800 text-xs md:text-sm flex items-center gap-1.5">
+                        <PlusCircle className="w-4 h-4 text-[var(--ns-accent-text,#9E7538)] shrink-0" />
+                        Ekleme &amp; Menü Düzeni
+                      </p>
+                      <p className="text-[11px] text-stone-500 mt-0.5">
+                        {merkezEkleModu
+                          ? 'Yeni Düzen: Ortada "+ Yeni" merkezi (Turlar ve Umreciler sadeleştirilmiş)'
+                          : "Klasik Düzen: 6 sekme (Eski görünüm)"}
+                      </p>
+                    </div>
+                    <div className="inline-flex bg-white p-1 rounded-xl border border-stone-200 gap-1 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => merkezEkleModuDegistir(true)}
+                        className={`touch-manipulation px-3 py-1.5 rounded-lg text-xs font-bold transition cursor-pointer ${
+                          merkezEkleModu
+                            ? "bg-[#141416] text-[var(--ns-accent,#DFB468)]"
+                            : "text-stone-600 hover:bg-stone-100"
+                        }`}
+                      >
+                        Yeni (+ Orta)
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => merkezEkleModuDegistir(false)}
+                        className={`touch-manipulation px-3 py-1.5 rounded-lg text-xs font-bold transition cursor-pointer ${
+                          !merkezEkleModu
+                            ? "bg-[#141416] text-[var(--ns-accent,#DFB468)]"
+                            : "text-stone-600 hover:bg-stone-100"
+                        }`}
+                      >
+                        Klasik (6&apos;lı)
+                      </button>
                     </div>
                   </div>
 
@@ -7375,41 +7669,364 @@ const handleYedekIndir = async () => {
         </div>
       </div>
 
+      {/* TEK SEFERLİK YENİ DÜZEN TANITIM POP-UP'I */}
+      {!acilisGoster && yuklendi && !ekranKilitli && yeniDuzenPopupAcik && (
+        <div className="fixed inset-0 z-[95] bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="w-full max-w-md bg-white rounded-3xl border border-stone-200 shadow-2xl p-6 space-y-4 animate-ns-pop">
+            <div className="flex items-start gap-3">
+              <div className="w-11 h-11 rounded-2xl bg-[#141416] text-[var(--ns-accent,#DFB468)] flex items-center justify-center shrink-0 shadow-xs">
+                <PlusCircle className="w-6 h-6" />
+              </div>
+              <div className="min-w-0">
+                <span className="inline-block px-2 py-0.5 rounded-md bg-[var(--ns-accent-soft,rgba(223,180,104,0.2))] text-[var(--ns-accent-text,#9E7538)] text-[10px] font-extrabold uppercase tracking-wider mb-1">
+                  Yeni Özellik
+                </span>
+                <h3 className="text-base sm:text-lg font-bold text-stone-900 leading-snug">
+                  Ortada &quot;+ Yeni&quot; Merkezi Geldi
+                </h3>
+              </div>
+            </div>
+
+            <div className="text-xs sm:text-sm text-stone-600 space-y-2 leading-relaxed">
+              <p>
+                <strong>Yeni Tur Oluştur</strong> ve <strong>Yeni Yolcu Ekle</strong>{" "}
+                işlemlerini alt menünün tam ortasındaki <strong>+ Yeni</strong>{" "}
+                sekmesinde topladık.
+              </p>
+              <p>
+                <strong>Turlar</strong> ve <strong>Umreciler</strong> ekranları
+                artık daha sade; mevcut kayıtları toplu tamamlamak için Umreciler
+                içinde <strong>Toplu Güncelle</strong> butonu yer alıyor.
+              </p>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => yeniDuzenSecimiTamamla(true)}
+                className="touch-manipulation ns-grad-btn py-3 px-4 rounded-xl text-xs sm:text-sm font-bold shadow-xs transition cursor-pointer"
+              >
+                Yeni Düzeni Kullan
+              </button>
+              <button
+                type="button"
+                onClick={() => yeniDuzenSecimiTamamla(false)}
+                className="touch-manipulation py-3 px-4 rounded-xl bg-stone-100 hover:bg-stone-200 text-stone-700 border border-stone-200 text-xs sm:text-sm font-bold transition cursor-pointer"
+              >
+                Klasik Düzende Kal
+              </button>
+            </div>
+
+            <p className="text-[11px] text-stone-400 text-center">
+              Tercihinizi dilediğiniz zaman <strong>Ayarlar → Görünüm</strong>{" "}
+              bölümünden değiştirebilirsiniz.
+            </p>
+          </div>
+        </div>
+      )}
+
       {/* YÜKSELTİLMİŞ ALT NAVİGASYON PANELİ */}
-      {altBarStili === "yuzen-kapsul" && (
-        <div
-          style={{ bottom: "calc(env(safe-area-inset-bottom, 0px) + 22px)" }}
-          className="fixed inset-x-0 z-40 px-3 pointer-events-none flex justify-center"
-        >
+      {(() => {
+        const altGrid = merkezEkleModu
+          ? "grid-cols-[1fr_1fr_1fr_auto_1fr_1fr_1fr]"
+          : "grid-cols-6";
+        const navMaxW = "max-w-xl";
+
+        const ortaArtiButonu = (
+          secili: boolean,
+          _halkaSinifi?: string,
+          yaziGoster = true
+        ) => (
+          <button
+            key="yeni"
+            type="button"
+            title="Yeni Tur veya Yolcu Ekle"
+            onClick={() => sekmeyeGec("yeni")}
+            className="touch-manipulation relative flex flex-col items-center justify-center px-1 overflow-visible cursor-pointer"
+          >
+            <span
+              className={`${
+                yaziGoster ? "-mt-4" : "-mt-3"
+              } w-10 h-10 sm:w-11 sm:h-11 rounded-full flex items-center justify-center border shadow-md ${
+                animasyonAktif ? "transition-all duration-200" : ""
+              } ${
+                secili
+                  ? "bg-[var(--ns-accent,#DFB468)] text-[var(--ns-accent-fg,#111113)] border-[var(--ns-accent,#DFB468)] scale-105 shadow-lg"
+                  : koyuTema
+                  ? "bg-[#222228] text-stone-100 border-zinc-700 hover:border-[var(--ns-accent,#DFB468)] hover:text-[var(--ns-accent,#DFB468)]"
+                  : "bg-white text-stone-700 border-stone-200 hover:border-[var(--ns-accent,#DFB468)] hover:text-[var(--ns-accent-text,#9E7538)]"
+              }`}
+            >
+              <Plus className="w-5 h-5 stroke-[2.4]" />
+            </span>
+            {yaziGoster && (
+              <span
+                className={`text-[10px] mt-0.5 leading-none ${
+                  secili
+                    ? koyuTema
+                      ? "font-bold text-[var(--ns-accent,#DFB468)]"
+                      : "font-bold text-[var(--ns-accent-text,#9E7538)]"
+                    : koyuTema
+                    ? "font-medium text-stone-400"
+                    : "font-medium text-stone-500"
+                }`}
+              >
+                Yeni
+              </span>
+            )}
+          </button>
+        );
+
+        if (altBarStili === "yuzen-kapsul") {
+          return (
+            <div
+              style={{ bottom: "calc(env(safe-area-inset-bottom, 0px) + 22px)" }}
+              className="fixed inset-x-0 z-40 px-3 pointer-events-none flex justify-center"
+            >
+              <nav
+                className={`pointer-events-auto w-full ${navMaxW} rounded-2xl p-1.5 border shadow-xl overflow-visible ${
+                  koyuTema
+                    ? "bg-[#18181C] border-zinc-700/90"
+                    : "bg-white border-stone-200/90"
+                }`}
+              >
+                <div className={`grid ${altGrid} gap-1 items-center`}>
+                  {menuElemanlari.map((item) => {
+                    const Ikon = item.ikon;
+                    const secili = aktifSekme === item.id;
+                    if (item.id === "yeni") {
+                      return ortaArtiButonu(
+                        secili,
+                        koyuTema ? "ring-4 ring-[#18181C]" : "ring-4 ring-white"
+                      );
+                    }
+                    return (
+                      <button
+                        key={item.id}
+                        type="button"
+                        onClick={() => sekmeyeGec(item.id)}
+                        className={`touch-manipulation flex flex-col items-center justify-center py-2 px-1 rounded-xl ${
+                          animasyonAktif ? "transition-all duration-200" : ""
+                        } ${
+                          secili
+                            ? koyuTema
+                              ? "bg-[var(--ns-accent-soft,rgba(223,180,104,0.16))] text-[var(--ns-accent,#DFB468)]"
+                              : "bg-[var(--ns-accent-soft,rgba(223,180,104,0.16))] text-[var(--ns-accent-text,#9E7538)]"
+                            : koyuTema
+                            ? "text-stone-400 hover:text-stone-100"
+                            : "text-stone-500 hover:text-stone-900"
+                        }`}
+                      >
+                        <Ikon className="w-4 h-4 md:w-5 md:h-5" />
+                        <span
+                          className={`text-[10px] mt-1 truncate max-w-full ${
+                            secili ? "font-bold" : "font-medium"
+                          }`}
+                        >
+                          {item.kisaAd}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </nav>
+            </div>
+          );
+        }
+
+        if (altBarStili === "minimal-ada") {
+          return (
+            <div
+              style={{ bottom: "calc(env(safe-area-inset-bottom, 0px) + 26px)" }}
+              className="fixed inset-x-0 z-40 px-3 pointer-events-none flex justify-center"
+            >
+              <nav
+                className={`pointer-events-auto inline-flex items-center gap-1 sm:gap-1.5 rounded-full p-2 border shadow-2xl overflow-visible ${
+                  koyuTema
+                    ? "bg-[#141418] border-zinc-700/90"
+                    : "bg-white border-stone-200"
+                }`}
+              >
+                {menuElemanlari.map((item) => {
+                  const Ikon = item.ikon;
+                  const secili = aktifSekme === item.id;
+                  if (item.id === "yeni") {
+                    return (
+                      <div key="yeni" className="px-0.5">
+                        {ortaArtiButonu(
+                          secili,
+                          koyuTema ? "ring-4 ring-[#141418]" : "ring-4 ring-white"
+                        )}
+                      </div>
+                    );
+                  }
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onClick={() => sekmeyeGec(item.id)}
+                      className={`touch-manipulation flex items-center justify-center gap-1.5 h-10 rounded-full ${
+                        animasyonAktif ? "transition-all duration-200" : ""
+                      } ${
+                        secili
+                          ? "px-3.5 sm:px-4 bg-gradient-to-r from-[var(--ns-accent,#DFB468)] to-[var(--ns-accent-dark,#C59B52)] text-[var(--ns-accent-fg,#111113)] font-bold shadow-xs"
+                          : koyuTema
+                          ? "w-9 sm:w-10 text-stone-400 hover:text-stone-100"
+                          : "w-9 sm:w-10 text-stone-500 hover:text-stone-900"
+                      }`}
+                    >
+                      <Ikon className="w-4 h-4 shrink-0" />
+                      {secili && (
+                        <span className="text-xs whitespace-nowrap">{item.kisaAd}</span>
+                      )}
+                    </button>
+                  );
+                })}
+              </nav>
+            </div>
+          );
+        }
+
+        if (altBarStili === "cam-kapsul") {
+          return (
+            <div
+              style={{ bottom: "calc(env(safe-area-inset-bottom, 0px) + 22px)" }}
+              className="fixed inset-x-0 z-40 px-3 pointer-events-none flex justify-center"
+            >
+              <nav
+                className={`pointer-events-auto w-full ${navMaxW} rounded-3xl p-1.5 border shadow-xl md:backdrop-blur-md overflow-visible ${
+                  koyuTema
+                    ? "bg-[#18181C]/95 md:bg-[#18181C]/75 border-white/15"
+                    : "bg-white/95 md:bg-white/75 border-stone-300/70"
+                }`}
+              >
+                <div className={`grid ${altGrid} gap-1 items-center`}>
+                  {menuElemanlari.map((item) => {
+                    const Ikon = item.ikon;
+                    const secili = aktifSekme === item.id;
+                    if (item.id === "yeni") {
+                      return ortaArtiButonu(
+                        secili,
+                        koyuTema ? "ring-4 ring-[#18181C]/90" : "ring-4 ring-white/90"
+                      );
+                    }
+                    return (
+                      <button
+                        key={item.id}
+                        type="button"
+                        onClick={() => sekmeyeGec(item.id)}
+                        className={`touch-manipulation flex flex-col items-center justify-center py-2 px-1 rounded-2xl ${
+                          animasyonAktif ? "transition-all duration-200" : ""
+                        } ${
+                          secili
+                            ? "bg-[var(--ns-accent,#DFB468)] text-[var(--ns-accent-fg,#111113)] font-bold shadow-xs"
+                            : koyuTema
+                            ? "text-stone-300"
+                            : "text-stone-600"
+                        }`}
+                      >
+                        <Ikon className="w-4 h-4" />
+                        <span className="text-[10px] mt-1 truncate max-w-full">
+                          {item.kisaAd}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </nav>
+            </div>
+          );
+        }
+
+        if (altBarStili === "altin-serit") {
+          return (
+            <div
+              style={{ bottom: "calc(env(safe-area-inset-bottom, 0px) + 20px)" }}
+              className="fixed inset-x-0 z-40 px-3 pointer-events-none flex justify-center"
+            >
+              <nav
+                className={`pointer-events-auto w-full ${navMaxW} rounded-2xl px-2 py-1.5 border shadow-xl overflow-visible ${
+                  koyuTema
+                    ? "bg-[#141416] border-zinc-800"
+                    : "bg-white border-stone-200"
+                }`}
+              >
+                <div className={`grid ${altGrid} gap-1 items-center`}>
+                  {menuElemanlari.map((item) => {
+                    const Ikon = item.ikon;
+                    const secili = aktifSekme === item.id;
+                    if (item.id === "yeni") {
+                      return ortaArtiButonu(
+                        secili,
+                        koyuTema ? "ring-4 ring-[#141416]" : "ring-4 ring-white"
+                      );
+                    }
+                    return (
+                      <button
+                        key={item.id}
+                        type="button"
+                        onClick={() => sekmeyeGec(item.id)}
+                        className={`touch-manipulation relative flex flex-col items-center justify-center py-1.5 px-1 rounded-xl ${
+                          secili
+                            ? "text-[var(--ns-accent-text,#9E7538)] font-bold"
+                            : koyuTema
+                            ? "text-stone-400"
+                            : "text-stone-500"
+                        }`}
+                      >
+                        {secili && (
+                          <span className="w-6 h-0.5 rounded-full bg-[var(--ns-accent,#DFB468)] mb-1" />
+                        )}
+                        <Ikon className="w-4 h-4" />
+                        <span className="text-[10px] mt-0.5 truncate max-w-full">
+                          {item.kisaAd}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </nav>
+            </div>
+          );
+        }
+
+        return (
           <nav
-            className={`pointer-events-auto w-full max-w-xl rounded-2xl p-1.5 border shadow-xl ${
+            style={{
+              paddingBottom: "calc(env(safe-area-inset-bottom, 0px) + 18px)",
+            }}
+            className={`fixed bottom-0 inset-x-0 z-40 border-t px-2 pt-2 shadow-lg overflow-visible ${
               koyuTema
-                ? "bg-[#18181C] border-zinc-700/90"
-                : "bg-white border-stone-200/90"
+                ? "bg-[#141416] border-zinc-800"
+                : "bg-white border-stone-200"
             }`}
           >
-            <div className="grid grid-cols-6 gap-1">
+            <div className={`max-w-3xl mx-auto grid ${altGrid} gap-1 items-center`}>
               {menuElemanlari.map((item) => {
                 const Ikon = item.ikon;
                 const secili = aktifSekme === item.id;
+                if (item.id === "yeni") {
+                  return ortaArtiButonu(
+                    secili,
+                    koyuTema ? "ring-4 ring-[#141416]" : "ring-4 ring-white"
+                  );
+                }
                 return (
                   <button
                     key={item.id}
                     type="button"
                     onClick={() => sekmeyeGec(item.id)}
-                    className={`touch-manipulation flex flex-col items-center justify-center py-2 px-1 rounded-xl ${
-                      animasyonAktif ? "transition-all duration-200" : ""
-                    } ${
+                    className={`touch-manipulation flex flex-col items-center justify-center py-1.5 px-1 rounded-xl ${
                       secili
                         ? koyuTema
                           ? "bg-[var(--ns-accent-soft,rgba(223,180,104,0.16))] text-[var(--ns-accent,#DFB468)]"
                           : "bg-[var(--ns-accent-soft,rgba(223,180,104,0.16))] text-[var(--ns-accent-text,#9E7538)]"
                         : koyuTema
-                        ? "text-stone-400 hover:text-stone-100"
+                        ? "text-stone-400 hover:text-stone-200"
                         : "text-stone-500 hover:text-stone-900"
                     }`}
                   >
-                    <Ikon className="w-4 h-4 md:w-5 md:h-5" />
+                    <Ikon className="w-5 h-5" />
                     <span
                       className={`text-[10px] mt-1 truncate max-w-full ${
                         secili ? "font-bold" : "font-medium"
@@ -7422,181 +8039,8 @@ const handleYedekIndir = async () => {
               })}
             </div>
           </nav>
-        </div>
-      )}
-
-      {altBarStili === "minimal-ada" && (
-        <div
-          style={{ bottom: "calc(env(safe-area-inset-bottom, 0px) + 26px)" }}
-          className="fixed inset-x-0 z-40 px-3 pointer-events-none flex justify-center"
-        >
-          <nav
-            className={`pointer-events-auto inline-flex items-center gap-1.5 rounded-full p-2 border shadow-2xl ${
-              koyuTema
-                ? "bg-[#141418] border-zinc-700/90"
-                : "bg-white border-stone-200"
-            }`}
-          >
-            {menuElemanlari.map((item) => {
-              const Ikon = item.ikon;
-              const secili = aktifSekme === item.id;
-              return (
-                <button
-                  key={item.id}
-                  type="button"
-                  onClick={() => sekmeyeGec(item.id)}
-                  className={`touch-manipulation flex items-center justify-center gap-1.5 h-10 rounded-full ${
-                    animasyonAktif ? "transition-all duration-200" : ""
-                  } ${
-                    secili
-                      ? "px-4 bg-gradient-to-r from-[var(--ns-accent,#DFB468)] to-[var(--ns-accent-dark,#C59B52)] text-[var(--ns-accent-fg,#111113)] font-bold shadow-xs"
-                      : koyuTema
-                      ? "w-10 text-stone-400 hover:text-stone-100"
-                      : "w-10 text-stone-500 hover:text-stone-900"
-                  }`}
-                >
-                  <Ikon className="w-4 h-4 shrink-0" />
-                  {secili && (
-                    <span className="text-xs whitespace-nowrap">{item.kisaAd}</span>
-                  )}
-                </button>
-              );
-            })}
-          </nav>
-        </div>
-      )}
-
-      {altBarStili === "cam-kapsul" && (
-        <div
-          style={{ bottom: "calc(env(safe-area-inset-bottom, 0px) + 22px)" }}
-          className="fixed inset-x-0 z-40 px-3 pointer-events-none flex justify-center"
-        >
-          <nav
-            className={`pointer-events-auto w-full max-w-xl rounded-3xl p-1.5 border shadow-xl md:backdrop-blur-md ${
-              koyuTema
-                ? "bg-[#18181C]/95 md:bg-[#18181C]/75 border-white/15"
-                : "bg-white/95 md:bg-white/75 border-stone-300/70"
-            }`}
-          >
-            <div className="grid grid-cols-6 gap-1">
-              {menuElemanlari.map((item) => {
-                const Ikon = item.ikon;
-                const secili = aktifSekme === item.id;
-                return (
-                  <button
-                    key={item.id}
-                    type="button"
-                    onClick={() => sekmeyeGec(item.id)}
-                    className={`touch-manipulation flex flex-col items-center justify-center py-2 px-1 rounded-2xl ${
-                      animasyonAktif ? "transition-all duration-200" : ""
-                    } ${
-                      secili
-                        ? "bg-[var(--ns-accent,#DFB468)] text-[var(--ns-accent-fg,#111113)] font-bold shadow-xs"
-                        : koyuTema
-                        ? "text-stone-300"
-                        : "text-stone-600"
-                    }`}
-                  >
-                    <Ikon className="w-4 h-4" />
-                    <span className="text-[10px] mt-1 truncate max-w-full">
-                      {item.kisaAd}
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
-          </nav>
-        </div>
-      )}
-
-      {altBarStili === "altin-serit" && (
-        <div
-          style={{ bottom: "calc(env(safe-area-inset-bottom, 0px) + 20px)" }}
-          className="fixed inset-x-0 z-40 px-3 pointer-events-none flex justify-center"
-        >
-          <nav
-            className={`pointer-events-auto w-full max-w-xl rounded-2xl px-2 py-1.5 border shadow-xl ${
-              koyuTema
-                ? "bg-[#141416] border-zinc-800"
-                : "bg-white border-stone-200"
-            }`}
-          >
-            <div className="grid grid-cols-6 gap-1">
-              {menuElemanlari.map((item) => {
-                const Ikon = item.ikon;
-                const secili = aktifSekme === item.id;
-                return (
-                  <button
-                    key={item.id}
-                    type="button"
-                    onClick={() => sekmeyeGec(item.id)}
-                    className={`touch-manipulation relative flex flex-col items-center justify-center py-1.5 px-1 rounded-xl ${
-                      secili
-                        ? "text-[var(--ns-accent-text,#9E7538)] font-bold"
-                        : koyuTema
-                        ? "text-stone-400"
-                        : "text-stone-500"
-                    }`}
-                  >
-                    {secili && (
-                      <span className="w-6 h-0.5 rounded-full bg-[var(--ns-accent,#DFB468)] mb-1" />
-                    )}
-                    <Ikon className="w-4 h-4" />
-                    <span className="text-[10px] mt-0.5 truncate max-w-full">
-                      {item.kisaAd}
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
-          </nav>
-        </div>
-      )}
-
-      {altBarStili === "klasik-serit" && (
-        <nav
-          style={{
-            paddingBottom: "calc(env(safe-area-inset-bottom, 0px) + 18px)",
-          }}
-          className={`fixed bottom-0 inset-x-0 z-40 border-t px-2 pt-2 shadow-lg ${
-            koyuTema
-              ? "bg-[#141416] border-zinc-800"
-              : "bg-white border-stone-200"
-          }`}
-        >
-          <div className="max-w-3xl mx-auto grid grid-cols-6 gap-1">
-            {menuElemanlari.map((item) => {
-              const Ikon = item.ikon;
-              const secili = aktifSekme === item.id;
-              return (
-                <button
-                  key={item.id}
-                  type="button"
-                  onClick={() => sekmeyeGec(item.id)}
-                  className={`touch-manipulation flex flex-col items-center justify-center py-1.5 px-1 rounded-xl ${
-                    secili
-                      ? koyuTema
-                        ? "bg-[var(--ns-accent-soft,rgba(223,180,104,0.16))] text-[var(--ns-accent,#DFB468)]"
-                        : "bg-[var(--ns-accent-soft,rgba(223,180,104,0.16))] text-[var(--ns-accent-text,#9E7538)]"
-                      : koyuTema
-                      ? "text-stone-400 hover:text-stone-200"
-                      : "text-stone-500 hover:text-stone-900"
-                  }`}
-                >
-                  <Ikon className="w-5 h-5" />
-                  <span
-                    className={`text-[10px] mt-1 truncate max-w-full ${
-                      secili ? "font-bold" : "font-medium"
-                    }`}
-                  >
-                    {item.kisaAd}
-                  </span>
-                </button>
-              );
-            })}
-          </div>
-        </nav>
-      )}
+        );
+      })()}
     </div>
   );
 }

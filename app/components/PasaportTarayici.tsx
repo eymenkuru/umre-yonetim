@@ -80,10 +80,13 @@ export interface TarananKisi {
   };
 }
 
+export type TopluIslemModu = "hepsi" | "sadece-yeni" | "sadece-guncelle";
+
 interface Props {
   turlar: TurPaketi[];
   umreciler: Umreci[];
   varsayilanTurId?: number;
+  varsayilanIslemModu?: TopluIslemModu;
   onTopluKaydet: (
     yeniUmreciler: Umreci[],
     guncellenecekler: (Partial<Umreci> & { id: number; pasaportNo: string; tcNo: string })[],
@@ -943,9 +946,15 @@ export default function PasaportTarayici({
   turlar,
   umreciler,
   varsayilanTurId,
+  varsayilanIslemModu = "hepsi",
   onTopluKaydet,
 }: Props) {
   const depolamaAnahtari = `ns_pasaport_taslak_${varsayilanTurId ?? "genel"}`;
+  const [islemModu, setIslemModu] = useState<TopluIslemModu>(varsayilanIslemModu);
+
+  useEffect(() => {
+    setIslemModu(varsayilanIslemModu);
+  }, [varsayilanIslemModu]);
   const [taraniyor, setTaraniyor] = useState<boolean>(
     () => arkaPlanDurumStore[depolamaAnahtari]?.taraniyor ?? false
   );
@@ -3285,6 +3294,7 @@ const cokluDosyaSecildi = async (e: React.ChangeEvent<HTMLInputElement>) => {
     try {
       const yeniEklenecekler: Umreci[] = [];
       const guncellenecekler: (Partial<Umreci> & { id: number; pasaportNo: string; tcNo: string })[] = [];
+      const islenenIdSet = new Set<number>();
 
       taslakListe.forEach((t, index) => {
         const eslesenBuTurde =
@@ -3292,7 +3302,9 @@ const cokluDosyaSecildi = async (e: React.ChangeEvent<HTMLInputElement>) => {
           mevcutTurYolculari.some((u) => u.id === Number(t.eslesenUmreciId));
 
         if (eslesenBuTurde) {
+          if (islemModu === "sadece-yeni") return;
           const rolSahibiMi = t.hocaMi || t.referansKisiMi;
+          islenenIdSet.add(t.geciciId);
           guncellenecekler.push({
             id: Number(t.eslesenUmreciId),
             turId: aktifTurObj.id,
@@ -3324,6 +3336,8 @@ const cokluDosyaSecildi = async (e: React.ChangeEvent<HTMLInputElement>) => {
               : undefined,
           });
         } else if (t.adSoyad.trim().length > 0) {
+          if (islemModu === "sadece-guncelle") return;
+          islenenIdSet.add(t.geciciId);
           yeniEklenecekler.push(taslakOgesiniUmreciyeCevir(t, aktifTurObj, index));
         }
       });
@@ -3331,16 +3345,18 @@ const cokluDosyaSecildi = async (e: React.ChangeEvent<HTMLInputElement>) => {
       const toplamIslem = yeniEklenecekler.length + guncellenecekler.length;
       if (toplamIslem === 0) return;
 
-      if (typeof window !== "undefined") {
-        try {
-          sessionStorage.removeItem(depolamaAnahtari);
-        } catch {}
-      }
-      setTaslakListe([]);
-      onTopluKaydet(yeniEklenecekler, guncellenecekler);
-      bildirimGoster(
-        `${toplamIslem} yolcu "${aktifTurObj.ad}" turuna kaydedildi ✓`
-      );
+      const kalanTaslak = taslakListe.filter((t) => !islenenIdSet.has(t.geciciId));
+      setTaslakListe(kalanTaslak);
+      onTopluKaydet(yeniEklenecekler, guncellenecekler, {
+        sayfadaKal: kalanTaslak.length > 0,
+      });
+
+      const parcalar: string[] = [];
+      if (yeniEklenecekler.length > 0) parcalar.push(`${yeniEklenecekler.length} yeni eklendi`);
+      if (guncellenecekler.length > 0) parcalar.push(`${guncellenecekler.length} kayıt güncellendi`);
+      const atlananNot =
+        kalanTaslak.length > 0 ? ` (${kalanTaslak.length} taslakta bırakıldı)` : "";
+      bildirimGoster(`"${aktifTurObj.ad}": ${parcalar.join(", ")} ✓${atlananNot}`);
     } finally {
       setTimeout(() => setKaydediliyor(false), 350);
     }
@@ -4040,6 +4056,12 @@ const cokluDosyaSecildi = async (e: React.ChangeEvent<HTMLInputElement>) => {
                 Boolean(kisi.telefon);
 
               const refSecili = topluRefModu && seciliRefIds.includes(kisi.geciciId);
+              const eslesenBuTurdeKart =
+                kisi.eslesenUmreciId !== "" &&
+                mevcutTurYolculari.some((u) => u.id === Number(kisi.eslesenUmreciId));
+              const islemDisi =
+                (islemModu === "sadece-yeni" && eslesenBuTurdeKart) ||
+                (islemModu === "sadece-guncelle" && !eslesenBuTurdeKart);
 
               return (
                 <div
@@ -4049,8 +4071,13 @@ const cokluDosyaSecildi = async (e: React.ChangeEvent<HTMLInputElement>) => {
                     refSecili
                       ? "bg-white border-[#141416] ring-1 ring-[#141416]/15 shadow-md"
                       : "bg-white border-stone-200/90 shadow-xs hover:border-stone-300 hover:shadow-sm"
-                  } ${kisi.ozelAcik ? "z-50" : "z-0"}`}
+                  } ${islemDisi ? "opacity-55" : ""} ${kisi.ozelAcik ? "z-50" : "z-0"}`}
                 >
+                  {islemDisi && (
+                    <span className="pointer-events-none absolute -top-2.5 left-4 z-30 px-2 py-0.5 rounded-md bg-stone-700 text-white text-[10px] font-bold shadow-2xs">
+                      Seçili modda atlanacak
+                    </span>
+                  )}
                   {topluRefModu && (
                     <button
                       type="button"
@@ -4730,17 +4757,78 @@ const cokluDosyaSecildi = async (e: React.ChangeEvent<HTMLInputElement>) => {
             )}
           </div>
 
-          {taslakListe.length > 0 && (
-            <div className="flex justify-end pt-1">
-              <button
-                type="button"
-                onClick={tumunuKafileyeKaydet}
-                className="touch-manipulation bg-gradient-to-r from-[var(--ns-accent,#DFB468)] to-[var(--ns-accent-dark,#C59B52)] hover:opacity-95 text-[var(--ns-accent-fg,#111113)] font-bold px-6 py-3 rounded-xl text-xs sm:text-sm transition shadow-sm cursor-pointer"
-              >
-                ✓ {taslakListe.length} Pasaport İşlemini Onayla ve Kaydet
-              </button>
-            </div>
-          )}
+          {taslakListe.length > 0 && (() => {
+            const guncelleSayisi = taslakListe.filter(
+              (t) =>
+                t.eslesenUmreciId !== "" &&
+                mevcutTurYolculari.some((u) => u.id === Number(t.eslesenUmreciId))
+            ).length;
+            const yeniSayisi = taslakListe.filter(
+              (t) =>
+                !(
+                  t.eslesenUmreciId !== "" &&
+                  mevcutTurYolculari.some((u) => u.id === Number(t.eslesenUmreciId))
+                ) && t.adSoyad.trim().length > 0
+            ).length;
+            const islenecekYeni = islemModu === "sadece-guncelle" ? 0 : yeniSayisi;
+            const islenecekGuncelle = islemModu === "sadece-yeni" ? 0 : guncelleSayisi;
+            const toplamIslenecek = islenecekYeni + islenecekGuncelle;
+            const atlananSayi =
+              islemModu === "sadece-guncelle"
+                ? yeniSayisi
+                : islemModu === "sadece-yeni"
+                ? guncelleSayisi
+                : 0;
+
+            const butonMetni =
+              toplamIslenecek === 0
+                ? "Bu modda işlenecek pasaport yok"
+                : islenecekYeni > 0 && islenecekGuncelle > 0
+                ? `✓ ${islenecekYeni} Yeni Ekle • ${islenecekGuncelle} Kayıt Güncelle`
+                : islenecekYeni > 0
+                ? `✓ ${islenecekYeni} Yeni Yolcu Ekle${
+                    atlananSayi > 0 ? ` (${atlananSayi} Mevcut Atlanacak)` : ""
+                  }`
+                : `✓ ${islenecekGuncelle} Kaydı Güncelle${
+                    atlananSayi > 0 ? ` (${atlananSayi} Yeni Atlanacak)` : ""
+                  }`;
+
+            return (
+              <div className="bg-white p-3 sm:px-4 rounded-2xl border border-stone-200/90 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                <div className="grid grid-cols-3 sm:inline-flex items-center gap-1 bg-stone-100 p-1 rounded-xl border border-stone-200/80">
+                  {(
+                    [
+                      { id: "hepsi", etiket: `Hepsi (${yeniSayisi + guncelleSayisi})` },
+                      { id: "sadece-yeni", etiket: `Yeniler (${yeniSayisi})` },
+                      { id: "sadece-guncelle", etiket: `Güncelle (${guncelleSayisi})` },
+                    ] as const
+                  ).map((mod) => (
+                    <button
+                      key={mod.id}
+                      type="button"
+                      onClick={() => setIslemModu(mod.id)}
+                      className={`touch-manipulation px-2.5 py-1.5 rounded-lg text-[10.5px] sm:text-xs font-bold transition whitespace-nowrap cursor-pointer ${
+                        islemModu === mod.id
+                          ? "bg-[#141416] text-[var(--ns-accent,#DFB468)] shadow-2xs"
+                          : "text-stone-600 hover:bg-white/80"
+                      }`}
+                    >
+                      {mod.etiket}
+                    </button>
+                  ))}
+                </div>
+
+                <button
+                  type="button"
+                  disabled={toplamIslenecek === 0}
+                  onClick={tumunuKafileyeKaydet}
+                  className="touch-manipulation disabled:opacity-45 disabled:cursor-not-allowed bg-gradient-to-r from-[var(--ns-accent,#DFB468)] to-[var(--ns-accent-dark,#C59B52)] hover:opacity-95 text-[var(--ns-accent-fg,#111113)] font-bold px-5 py-2.5 rounded-xl text-xs sm:text-sm transition shadow-sm cursor-pointer"
+                >
+                  {butonMetni}
+                </button>
+              </div>
+            );
+          })()}
         </div>
       )}
 

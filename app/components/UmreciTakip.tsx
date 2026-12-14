@@ -27,7 +27,7 @@ import {
 } from "lucide-react";
 import * as XLSX from "xlsx";
 import { TurPaketi, Umreci, TaksitKalemi, turGecmisMi } from "./TurHesaplayici";
-import PasaportTarayici from "./PasaportTarayici";
+import PasaportTarayici, { TopluIslemModu } from "./PasaportTarayici";
 import TurSecici from "./TurSecici";
 import OzelSecici from "./OzelSecici";
 import SilOnayBalonu from "./SilOnayBalonu";
@@ -36,6 +36,8 @@ import HizliOdaSecici from "./HizliOdaSecici";
 
 interface Props {
   aktifSekme?: string;
+  gorunumModu?: "tam" | "sadece-liste" | "sadece-kayit";
+  onListeyeGit?: () => void;
   disAnaMod?: "liste" | "kayit-al";
   onAnaModDegistir?: (mod: "liste" | "kayit-al") => void;
   turlar: TurPaketi[];
@@ -83,6 +85,8 @@ const yasTipiVarsayilanMuafiyet = (
 };
 
 export default function UmreciTakip({
+  gorunumModu = "tam",
+  onListeyeGit,
   disAnaMod,
   onAnaModDegistir,
   turlar,
@@ -101,12 +105,37 @@ export default function UmreciTakip({
   onCantaToggle,
 }: Props) {
   const [yerelAnaMod, setYerelAnaMod] = useState<"liste" | "kayit-al">("liste");
-  const anaMod = disAnaMod ?? yerelAnaMod;
+  const [topluGuncelleAcik, setTopluGuncelleAcik] = useState<boolean>(false);
+  const [excelIslemModu, setExcelIslemModu] = useState<TopluIslemModu>("hepsi");
+  const anaMod: "liste" | "kayit-al" =
+    gorunumModu === "sadece-kayit"
+      ? "kayit-al"
+      : gorunumModu === "sadece-liste"
+      ? topluGuncelleAcik
+        ? "kayit-al"
+        : "liste"
+      : disAnaMod ?? yerelAnaMod;
   const [simdi] = useState(() => Date.now());
 
   const setAnaMod = (yeni: "liste" | "kayit-al") => {
+    if (gorunumModu === "sadece-liste") {
+      setTopluGuncelleAcik(yeni === "kayit-al");
+      return;
+    }
+    if (gorunumModu === "sadece-kayit" && yeni === "liste") {
+      if (onListeyeGit) onListeyeGit();
+      return;
+    }
     setYerelAnaMod(yeni);
     if (onAnaModDegistir) onAnaModDegistir(yeni);
+  };
+
+  const topluGuncelleModunuAc = () => {
+    setTopluGuncelleAcik(true);
+    setExcelIslemModu("sadece-guncelle");
+    if (kayitYontemi === "manuel-ekle") {
+      setKayitYontemi("pasaport-tara");
+    }
   };
 
   const [kayitYontemi, setKayitYontemi] = useState<
@@ -647,18 +676,29 @@ export default function UmreciTakip({
 
     // eslint-disable-next-line react-hooks/purity -- IDs are created only after the user confirms import.
     const aktarimZamani = Date.now();
-    const yeniler = excelOnizlemeListesi
-      .filter((k) => k.durum === "yeni")
-      .map((k, idx) => ({ ...k.yolcu, id: aktarimZamani + idx }));
+    const yeniler =
+      excelIslemModu === "sadece-guncelle"
+        ? []
+        : excelOnizlemeListesi
+            .filter((k) => k.durum === "yeni")
+            .map((k, idx) => ({ ...k.yolcu, id: aktarimZamani + idx }));
 
-    const guncellenecekler = excelOnizlemeListesi
-      .filter((k) => k.durum === "guncelle" && k.eslesenId)
-      .map((k) => ({
-        ...k.yolcu,
-        id: k.eslesenId!,
-      }));
+    const guncellenecekler =
+      excelIslemModu === "sadece-yeni"
+        ? []
+        : excelOnizlemeListesi
+            .filter((k) => k.durum === "guncelle" && k.eslesenId)
+            .map((k) => ({
+              ...k.yolcu,
+              id: k.eslesenId!,
+            }));
 
-    const ozetMesaj = `"${hedefTur.ad}" turuna ${yeniler.length} yeni yolcu eklendi, ${guncellenecekler.length} kayıt güncellendi`;
+    if (yeniler.length === 0 && guncellenecekler.length === 0) return;
+
+    const parcalar: string[] = [];
+    if (yeniler.length > 0) parcalar.push(`${yeniler.length} yeni yolcu eklendi`);
+    if (guncellenecekler.length > 0) parcalar.push(`${guncellenecekler.length} kayıt güncellendi`);
+    const ozetMesaj = `"${hedefTur.ad}" turunda ${parcalar.join(", ")}`;
     onTopluUmreciEkle(yeniler, guncellenecekler);
     setKayitBasariliMesaj(`${ozetMesaj} ✓`);
     setExcelBasariBalonu(ozetMesaj);
@@ -2450,34 +2490,50 @@ export default function UmreciTakip({
         </div>
       )}
 
-      {/* 1. SEVİYE: NET 2 ANA MOD SEÇİCİ */}
-      <div className="bg-white p-1.5 rounded-2xl border border-stone-200 shadow-xs grid grid-cols-2 gap-1.5">
-        <button
-          type="button"
-          onClick={() => setAnaMod("liste")}
-          className={`touch-manipulation flex items-center justify-center gap-2 py-3 px-4 rounded-xl text-xs md:text-sm font-bold transition ${
-            anaMod === "liste"
-              ? "bg-[#141416] text-[var(--ns-accent,#DFB468)] shadow-xs"
-              : "text-stone-600 hover:bg-stone-100"
-          }`}
-        >
-          <Users className="w-4 h-4 shrink-0" />
-          <span>Kayıtlı Umreciler ({aktifTabanUmreciler.length})</span>
-        </button>
+      {/* 1. SEVİYE: 2 ANA SAYFA SEÇİCİ */}
+      {gorunumModu !== "sadece-kayit" && (
+        <div className="bg-white p-1.5 rounded-2xl border border-stone-200 shadow-xs grid grid-cols-2 gap-1.5">
+          <button
+            type="button"
+            onClick={() => setAnaMod("liste")}
+            className={`touch-manipulation flex items-center justify-center gap-2 py-3 px-4 rounded-xl text-xs md:text-sm font-bold transition ${
+              anaMod === "liste"
+                ? "bg-[#141416] text-[var(--ns-accent,#DFB468)] shadow-xs"
+                : "text-stone-600 hover:bg-stone-100"
+            }`}
+          >
+            <Users className="w-4 h-4 shrink-0" />
+            <span className="truncate">
+              Kayıtlı Umreciler ({aktifTabanUmreciler.length})
+            </span>
+          </button>
 
-        <button
-          type="button"
-          onClick={() => setAnaMod("kayit-al")}
-          className={`touch-manipulation flex items-center justify-center gap-2 py-3 px-4 rounded-xl text-xs md:text-sm font-bold transition ${
-            anaMod === "kayit-al"
-              ? "ns-grad-btn shadow-xs"
-              : "text-stone-600 hover:bg-stone-100"
-          }`}
-        >
-          <UserPlus className="w-4 h-4 shrink-0" />
-          <span>Kayıt &amp; Güncelleme</span>
-        </button>
-      </div>
+          <button
+            type="button"
+            onClick={() =>
+              gorunumModu === "sadece-liste"
+                ? topluGuncelleModunuAc()
+                : setAnaMod("kayit-al")
+            }
+            className={`touch-manipulation flex items-center justify-center gap-2 py-3 px-4 rounded-xl text-xs md:text-sm font-bold transition ${
+              anaMod === "kayit-al"
+                ? "ns-grad-btn shadow-xs"
+                : "text-stone-600 hover:bg-stone-100"
+            }`}
+          >
+            {gorunumModu === "sadece-liste" ? (
+              <ScanLine className="w-4 h-4 shrink-0" />
+            ) : (
+              <UserPlus className="w-4 h-4 shrink-0" />
+            )}
+            <span className="truncate">
+              {gorunumModu === "sadece-liste"
+                ? "Toplu Bilgi Güncelleme"
+                : "Kayıt & Güncelleme"}
+            </span>
+          </button>
+        </div>
+      )}
 
       {anaMod === "liste" && (
         <div className="space-y-4">
@@ -2652,10 +2708,10 @@ export default function UmreciTakip({
                   0
                 );
 
-                return (
+return (
                   <div
                     key={grup.turId}
-                    className="bg-stone-50/70 rounded-2xl border border-stone-200/90 overflow-hidden"
+                    className="bg-white rounded-2xl border border-stone-200/90 shadow-xs overflow-hidden transition-colors"
                   >
                     <button
                       type="button"
@@ -2665,36 +2721,61 @@ export default function UmreciTakip({
                           [grup.turId]: !prev[grup.turId],
                         }))
                       }
-                      className="touch-manipulation w-full bg-white px-4 py-3.5 border-b border-stone-200/80 flex flex-wrap items-center justify-between gap-2 text-left hover:bg-stone-50 transition"
+                      className={`touch-manipulation group w-full px-4 py-3.5 flex flex-wrap sm:flex-nowrap items-center justify-between gap-2.5 text-left transition-colors cursor-pointer ${
+                        kapali
+                          ? "bg-white hover:bg-stone-50/90"
+                          : "bg-stone-50/70 hover:bg-stone-100/70 border-b border-stone-200/80"
+                      }`}
                     >
-                      <div className="flex items-center gap-2.5 min-w-0">
-                        <div className="w-8 h-8 rounded-xl bg-[#141416] text-[var(--ns-accent,#DFB468)] flex items-center justify-center shrink-0">
-                          <Plane className="w-4 h-4" />
-                        </div>
+                      <div className="flex items-center gap-3 min-w-0 flex-1">
+                        <span
+                          className={`w-1 h-8 rounded-full shrink-0 transition-colors ${
+                            kapali
+                              ? "bg-stone-300 group-hover:bg-[var(--ns-accent,#DFB468)]"
+                              : "bg-[var(--ns-accent,#DFB468)]"
+                          }`}
+                        />
                         <div className="min-w-0">
-                          <h3 className="font-bold text-stone-800 text-sm truncate uppercase">
+                          <h3 className="font-bold text-stone-900 text-xs sm:text-sm truncate uppercase tracking-tight">
                             {grup.turAdi.toLocaleUpperCase("tr-TR")}
                           </h3>
-                          <p className="text-[11px] text-stone-500">
-                            Gidiş: {grup.tarih} • {grup.yolcular.length} Yolcu Listeleniyor
-                          </p>
+                          <div className="flex items-center gap-1.5 text-[11px] text-stone-500 mt-0.5">
+                            <Plane className="w-3 h-3 text-[var(--ns-accent-text,#9E7538)] shrink-0" />
+                            <span className="font-mono font-medium">
+                              {kisaTarihGoster(grup.tarih) || grup.tarih}
+                            </span>
+                            <span className="text-stone-300">•</span>
+                            <span className="font-semibold text-stone-600">
+                              {grup.yolcular.length} Yolcu
+                            </span>
+                          </div>
                         </div>
                       </div>
 
-                      <div className="flex items-center gap-2 shrink-0">
+                      <div className="flex items-center gap-1.5 sm:gap-2 shrink-0 ml-auto">
                         {grupEksikSayisi > 0 && (
-                          <span className="px-2 py-1 rounded-lg bg-red-50 text-red-700 border border-red-200 text-[11px] font-bold">
+                          <span className="px-2 py-1 rounded-lg bg-red-50 text-red-700 border border-red-200/80 text-[10.5px] sm:text-[11px] font-bold">
                             {grupEksikSayisi} Eksik
                           </span>
                         )}
-                        <span className="px-2.5 py-1 rounded-lg bg-[#141416] text-[var(--ns-accent,#DFB468)] text-[11px] font-bold">
-                          Alacak: {paraGoster(grupKalanAlacak)}
+                        <span
+                          className={`px-2.5 py-1 rounded-lg border text-[10.5px] sm:text-[11px] font-bold tabular-nums ${
+                            grupKalanAlacak > 0
+                              ? "bg-[var(--ns-accent-soft,rgba(223,180,104,0.14))] text-[var(--ns-accent-text,#9E7538)] border-[var(--ns-accent,#DFB468)]/35"
+                              : "bg-emerald-50 text-emerald-700 border-emerald-200/80"
+                          }`}
+                        >
+                          {grupKalanAlacak > 0
+                            ? `Alacak: ${paraGoster(grupKalanAlacak)}`
+                            : "Tahsil Tamam ✓"}
                         </span>
-                        {kapali ? (
-                          <ChevronDown className="w-4 h-4 text-stone-400" />
-                        ) : (
-                          <ChevronUp className="w-4 h-4 text-stone-400" />
-                        )}
+                        <span className="w-7 h-7 rounded-lg bg-white border border-stone-200/90 text-stone-500 group-hover:border-[var(--ns-accent,#DFB468)] group-hover:text-stone-800 flex items-center justify-center transition-colors shrink-0">
+                          <ChevronDown
+                            className={`w-4 h-4 transition-transform duration-200 ${
+                              kapali ? "" : "rotate-180"
+                            }`}
+                          />
+                        </span>
                       </div>
                     </button>
 
@@ -2782,7 +2863,6 @@ export default function UmreciTakip({
 
                             {/* MOBİL: KAYDIRMASIZ ŞIK KART GÖRÜNÜMÜ */}
                             <div className="lg:hidden p-2.5 space-y-2.5 bg-stone-50/40">
-                              {/* MOBİL & YARI EKRAN SIRALAMA BAŞLIĞI (MASAÜSTÜYLE AYNI) */}
                               <div className="-mx-2.5 -mt-2.5 mb-2 px-3 py-2 bg-stone-50/60 border-b border-stone-200 text-stone-500 text-xs flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
                                 <OzelSecici
                                   sadeceYazi={true}
@@ -3230,39 +3310,52 @@ export default function UmreciTakip({
         </div>
       )}
 
-      {anaMod === "kayit-al" && (
+      {anaMod === "kayit-al" && (() => {
+        const guncellemeModuMu = gorunumModu === "sadece-liste" && topluGuncelleAcik;
+        const aktifYontem =
+          guncellemeModuMu && kayitYontemi === "manuel-ekle"
+            ? "pasaport-tara"
+            : kayitYontemi;
+
+        return (
         <div className="space-y-4">
-          <div className="bg-white p-1.5 rounded-2xl border border-stone-200 shadow-xs grid grid-cols-3 gap-1.5">
-            <button
-              type="button"
-              onClick={() => setKayitYontemi("manuel-ekle")}
-              className={`touch-manipulation h-11 sm:h-12 px-2 sm:px-3.5 rounded-xl flex items-center justify-center sm:justify-start gap-1.5 sm:gap-2 text-left transition ${
-                kayitYontemi === "manuel-ekle"
-                  ? "bg-[#141416] text-[var(--ns-accent,#DFB468)] shadow-xs"
-                  : "text-stone-600 hover:bg-stone-100"
-              }`}
-            >
-              <UserPlus className="w-4 h-4 shrink-0" />
-              <div className="min-w-0">
-                <p className="text-xs font-bold truncate leading-tight">
-                  <span className="sm:hidden">Manuel</span>
-                  <span className="hidden sm:inline">Manuel Kayıt</span>
-                </p>
-                <p
-                  className={`text-[10px] truncate hidden md:block ${
-                    kayitYontemi === "manuel-ekle" ? "text-stone-300" : "text-stone-400"
-                  }`}
-                >
-                  Tekli yolcu formu
-                </p>
-              </div>
-            </button>
+          <div
+            className={`bg-white p-1.5 rounded-2xl border border-stone-200 shadow-xs grid gap-1.5 ${
+              guncellemeModuMu ? "grid-cols-2" : "grid-cols-3"
+            }`}
+          >
+            {!guncellemeModuMu && (
+              <button
+                type="button"
+                onClick={() => setKayitYontemi("manuel-ekle")}
+                className={`touch-manipulation h-11 sm:h-12 px-2 sm:px-3.5 rounded-xl flex items-center justify-center sm:justify-start gap-1.5 sm:gap-2 text-left transition ${
+                  aktifYontem === "manuel-ekle"
+                    ? "bg-[#141416] text-[var(--ns-accent,#DFB468)] shadow-xs"
+                    : "text-stone-600 hover:bg-stone-100"
+                }`}
+              >
+                <UserPlus className="w-4 h-4 shrink-0" />
+                <div className="min-w-0">
+                  <p className="text-xs font-bold truncate leading-tight">
+                    <span className="sm:hidden">Manuel</span>
+                    <span className="hidden sm:inline">Manuel Kayıt</span>
+                  </p>
+                  <p
+                    className={`text-[10px] truncate hidden md:block ${
+                      aktifYontem === "manuel-ekle" ? "text-stone-300" : "text-stone-400"
+                    }`}
+                  >
+                    Tekli yolcu formu
+                  </p>
+                </div>
+              </button>
+            )}
 
             <button
               type="button"
               onClick={() => setKayitYontemi("pasaport-tara")}
               className={`touch-manipulation h-11 sm:h-12 px-2 sm:px-3.5 rounded-xl flex items-center justify-center sm:justify-start gap-1.5 sm:gap-2 text-left transition ${
-                kayitYontemi === "pasaport-tara"
+                aktifYontem === "pasaport-tara"
                   ? "ns-grad-btn shadow-xs"
                   : "text-stone-600 hover:bg-stone-100"
               }`}
@@ -3271,14 +3364,16 @@ export default function UmreciTakip({
               <div className="min-w-0">
                 <p className="text-xs font-bold truncate leading-tight">
                   <span className="sm:hidden">Pasaport</span>
-                  <span className="hidden sm:inline">Pasaport Tara</span>
+                  <span className="hidden sm:inline">
+                    {guncellemeModuMu ? "Pasaportla Güncelle" : "Pasaport Tara"}
+                  </span>
                 </p>
                 <p
                   className={`text-[10px] truncate hidden md:block ${
-                    kayitYontemi === "pasaport-tara" ? "opacity-80" : "text-stone-400"
+                    aktifYontem === "pasaport-tara" ? "opacity-80" : "text-stone-400"
                   }`}
                 >
-                  Görselden hızlı kayıt
+                  {guncellemeModuMu ? "Mevcut kayıtları tamamla" : "Görselden hızlı kayıt"}
                 </p>
               </div>
             </button>
@@ -3287,7 +3382,7 @@ export default function UmreciTakip({
               type="button"
               onClick={() => setKayitYontemi("excel-aktar")}
               className={`touch-manipulation h-11 sm:h-12 px-2 sm:px-3.5 rounded-xl flex items-center justify-center sm:justify-start gap-1.5 sm:gap-2 text-left transition ${
-                kayitYontemi === "excel-aktar"
+                aktifYontem === "excel-aktar"
                   ? "bg-[#141416] text-[var(--ns-accent,#DFB468)] shadow-xs"
                   : "text-stone-600 hover:bg-stone-100"
               }`}
@@ -3296,20 +3391,22 @@ export default function UmreciTakip({
               <div className="min-w-0">
                 <p className="text-xs font-bold truncate leading-tight">
                   <span className="sm:hidden">Excel</span>
-                  <span className="hidden sm:inline">Excel Aktar</span>
+                  <span className="hidden sm:inline">
+                    {guncellemeModuMu ? "Excel ile Güncelle" : "Excel Aktar"}
+                  </span>
                 </p>
                 <p
                   className={`text-[10px] truncate hidden md:block ${
-                    kayitYontemi === "excel-aktar" ? "text-stone-300" : "text-stone-400"
+                    aktifYontem === "excel-aktar" ? "text-stone-300" : "text-stone-400"
                   }`}
                 >
-                  Toplu liste yükle
+                  {guncellemeModuMu ? "Eksikleri listeden işle" : "Toplu liste yükle"}
                 </p>
               </div>
             </button>
           </div>
 
-          {kayitYontemi === "excel-aktar" ? (
+          {aktifYontem === "excel-aktar" ? (
             <div className="w-full bg-white p-4 sm:px-5 sm:py-4 min-h-[124px] sm:min-h-[84px] rounded-2xl border border-stone-200/90 shadow-xs flex flex-col justify-center space-y-3 transition-opacity duration-200">
               <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
                 <div className="flex items-start sm:items-center gap-3 min-w-0 flex-1">
@@ -3584,10 +3681,15 @@ export default function UmreciTakip({
                       <div className="space-y-2 max-h-80 overflow-y-auto pr-1">
                         {excelOnizlemeListesi.map((item, idx) => {
                           const y = item.yolcu;
+                          const satirAtlanacak =
+                            (excelIslemModu === "sadece-yeni" && item.durum === "guncelle") ||
+                            (excelIslemModu === "sadece-guncelle" && item.durum === "yeni");
                           return (
                             <div
                               key={`${item.satirNo}-${idx}`}
-                              className="p-3 rounded-xl bg-white border border-stone-200 flex flex-wrap items-center justify-between gap-2 text-xs"
+                              className={`p-3 rounded-xl bg-white border border-stone-200 flex flex-wrap items-center justify-between gap-2 text-xs transition-opacity ${
+                                satirAtlanacak ? "opacity-50" : ""
+                              }`}
                             >
                               <div className="min-w-0 space-y-0.5">
                                 <div className="flex items-center gap-1.5 flex-wrap">
@@ -3602,12 +3704,18 @@ export default function UmreciTakip({
                                   )}
                                   <span
                                     className={`px-2 py-0.5 rounded text-[10px] font-bold ${
-                                      item.durum === "yeni"
+                                      satirAtlanacak
+                                        ? "bg-stone-100 text-stone-500 border border-stone-200"
+                                        : item.durum === "yeni"
                                         ? "bg-emerald-50 text-emerald-700 border border-emerald-200"
                                         : "bg-amber-50 text-amber-800 border border-amber-200"
                                     }`}
                                   >
-                                    {item.durum === "yeni" ? "Yeni Kayıt" : "Mevcut Güncelle"}
+                                    {satirAtlanacak
+                                      ? "Atlanacak"
+                                      : item.durum === "yeni"
+                                      ? "Yeni Kayıt"
+                                      : "Mevcut Güncelle"}
                                   </span>
                                 </div>
                                 <div className="flex flex-wrap items-center gap-2 text-[11px] text-stone-500">
@@ -3653,23 +3761,75 @@ export default function UmreciTakip({
                     )}
                   </div>
 
-                  <div className="flex justify-end pt-2 border-t border-stone-100">
-                    <button
-                      type="button"
-                      disabled={excelOnizlemeListesi.length === 0}
-                      onClick={handleExcelAktar}
-                      className="touch-manipulation disabled:opacity-40 bg-gradient-to-r from-[var(--ns-accent,#DFB468)] to-[var(--ns-accent-dark,#C59B52)] text-[var(--ns-accent-fg,#111113)] font-bold px-6 py-2.5 rounded-xl text-xs sm:text-sm shadow-xs transition hover:opacity-90"
-                    >
-                      ✓ {excelOnizlemeListesi.length} Yolcuyu Seçili Tura Aktar
-                    </button>
-                  </div>
+                  {(() => {
+                    const excelYeniSay = excelOnizlemeListesi.filter((k) => k.durum === "yeni").length;
+                    const excelGuncelleSay = excelOnizlemeListesi.filter((k) => k.durum === "guncelle").length;
+                    const islenecekYeni = excelIslemModu === "sadece-guncelle" ? 0 : excelYeniSay;
+                    const islenecekGuncelle = excelIslemModu === "sadece-yeni" ? 0 : excelGuncelleSay;
+                    const toplamExcel = islenecekYeni + islenecekGuncelle;
+                    const atlananExcel =
+                      excelIslemModu === "sadece-guncelle"
+                        ? excelYeniSay
+                        : excelIslemModu === "sadece-yeni"
+                        ? excelGuncelleSay
+                        : 0;
+                    const excelButonMetin =
+                      toplamExcel === 0
+                        ? "Bu modda aktarılacak satır yok"
+                        : islenecekYeni > 0 && islenecekGuncelle > 0
+                        ? `✓ ${islenecekYeni} Yeni Ekle • ${islenecekGuncelle} Kayıt Güncelle`
+                        : islenecekYeni > 0
+                        ? `✓ ${islenecekYeni} Yeni Yolcu Ekle${
+                            atlananExcel > 0 ? ` (${atlananExcel} Mevcut Atlanacak)` : ""
+                          }`
+                        : `✓ ${islenecekGuncelle} Kaydı Güncelle${
+                            atlananExcel > 0 ? ` (${atlananExcel} Yeni Atlanacak)` : ""
+                          }`;
+
+                    return (
+                      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 pt-2 border-t border-stone-100">
+                        <div className="grid grid-cols-3 sm:inline-flex items-center gap-1 bg-stone-100 p-1 rounded-xl border border-stone-200/80">
+                          {(
+                            [
+                              { id: "hepsi", etiket: `Hepsi (${excelOnizlemeListesi.length})` },
+                              { id: "sadece-yeni", etiket: `Yeniler (${excelYeniSay})` },
+                              { id: "sadece-guncelle", etiket: `Güncelle (${excelGuncelleSay})` },
+                            ] as const
+                          ).map((mod) => (
+                            <button
+                              key={mod.id}
+                              type="button"
+                              onClick={() => setExcelIslemModu(mod.id)}
+                              className={`touch-manipulation px-2.5 py-1.5 rounded-lg text-[10.5px] sm:text-xs font-bold transition whitespace-nowrap cursor-pointer ${
+                                excelIslemModu === mod.id
+                                  ? "bg-[#141416] text-[var(--ns-accent,#DFB468)] shadow-2xs"
+                                  : "text-stone-600 hover:bg-white/80"
+                              }`}
+                            >
+                              {mod.etiket}
+                            </button>
+                          ))}
+                        </div>
+
+                        <button
+                          type="button"
+                          disabled={toplamExcel === 0}
+                          onClick={handleExcelAktar}
+                          className="touch-manipulation disabled:opacity-40 disabled:cursor-not-allowed bg-gradient-to-r from-[var(--ns-accent,#DFB468)] to-[var(--ns-accent-dark,#C59B52)] text-[var(--ns-accent-fg,#111113)] font-bold px-5 py-2.5 rounded-xl text-xs sm:text-sm shadow-xs transition hover:opacity-90"
+                        >
+                          {excelButonMetin}
+                        </button>
+                      </div>
+                    );
+                  })()}
                 </div>
               )}
             </div>
-          ) : kayitYontemi === "pasaport-tara" ? (
+          ) : aktifYontem === "pasaport-tara" ? (
             <PasaportTarayici
               turlar={turlar}
               umreciler={umreciler}
+              varsayilanIslemModu={guncellemeModuMu ? "sadece-guncelle" : "hepsi"}
               onTopluKaydet={(yeniler, guncellenecekler, secenekler) => {
                 onTopluUmreciEkle(yeniler, guncellenecekler);
                 if (secenekler?.sayfadaKal) return;
@@ -4162,7 +4322,8 @@ export default function UmreciTakip({
             </form>
           )}
         </div>
-      )}
+        );
+      })()}
     </div>
   );
 }
