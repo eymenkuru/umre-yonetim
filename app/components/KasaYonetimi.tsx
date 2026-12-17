@@ -14,7 +14,6 @@ import {
   PieChart,
   Archive,
   RotateCcw,
-  CheckCircle2,
   Building2,
   Plane,
   Tag,
@@ -31,7 +30,11 @@ import {
 } from "lucide-react";
 import { TurPaketi, Umreci } from "./TurHesaplayici";
 import OzelSecici from "./OzelSecici";
+import { trSayi } from "../lib/bicim";
+import { yeniId } from "../lib/kimlik";
+import { hataKaydet } from "../lib/hataKaydi";
 
+import BildirimKutusu from "./BildirimKutusu";
 export interface Islem {
   id: number;
   tarih: string;
@@ -298,7 +301,7 @@ export default function KasaYonetimi({
     bildirimGoster(
       yolcuAdi +
         " kasa tahsilatı yolcu kartıyla (" +
-        hedefKartUsd.toLocaleString("tr-TR") +
+        trSayi(hedefKartUsd) +
         " $) eşitlendi ✓"
     );
   };
@@ -338,7 +341,6 @@ export default function KasaYonetimi({
     if (altSekme === "islem-ekle" && hazirTurAcilisRef.current !== null) {
       const hazirTur = hazirTurAcilisRef.current;
       hazirTurAcilisRef.current = null;
-      // eslint-disable-next-line react-hooks/set-state-in-effect
       setTip("Gider");
       setTur(hazirTur);
       setSeciliKalemId(null);
@@ -376,7 +378,9 @@ export default function KasaYonetimi({
               setIslemler(parsed);
               onKasaGuncelleRef.current?.(parsed);
             }
-          } catch {}
+          } catch (hata) {
+            hataKaydet("Başka pencereden gelen kasa kaydı okunamadı", hata);
+          }
         }
       }
     };
@@ -390,7 +394,9 @@ export default function KasaYonetimi({
           try {
             const parsed = JSON.parse(guncel);
             if (Array.isArray(parsed)) setIslemler(parsed);
-          } catch {}
+          } catch (hata) {
+            hataKaydet("Kasa kaydı okunamadı", hata);
+          }
         }
       }
     };
@@ -517,7 +523,9 @@ export default function KasaYonetimi({
             }
           }
         }
-      } catch {}
+      } catch (hata) {
+        hataKaydet("Tur oda kaydı okunamadı (kasa hesabı)", hata);
+      }
     }
 
     const ucretliYolcular = yolcular.filter(
@@ -812,7 +820,9 @@ export default function KasaYonetimi({
       setKalemAdetOverride(guncel);
       try {
         localStorage.setItem("nurusiyah_kalem_adet_v1", JSON.stringify(guncel));
-      } catch {}
+      } catch (hata) {
+        hataKaydet("Kalem adetleri kaydedilemedi", hata);
+      }
       onKalemAdetGuncelle?.(guncel);
     }
     kalemUygula(kalem, temizAdet);
@@ -851,7 +861,7 @@ export default function KasaYonetimi({
         : undefined;
 
     const yeniIslem: Islem = {
-      id: Date.now(),
+      id: yeniId(),
       tarih: new Date().toLocaleDateString("tr-TR"),
       tip,
       kategori: nihaiKategori,
@@ -1075,9 +1085,9 @@ export default function KasaYonetimi({
           umreciId: eslesenYolcular[0]?.id,
           sebep:
             "Kasada " +
-            kasaNet.toLocaleString("tr-TR") +
+            trSayi(kasaNet) +
             " $ kayıtlı, yolcu kartında " +
-            kartOdenen.toLocaleString("tr-TR") +
+            trSayi(kartOdenen) +
             " $ görünüyor",
           kartOdenenUsd: kartOdenen,
           farkUsd: fark,
@@ -1318,27 +1328,21 @@ export default function KasaYonetimi({
           document.body
         )}
 
-      {bildirim &&
-        typeof document !== "undefined" &&
-        createPortal(
-          <div className="fixed bottom-24 right-4 z-[999] bg-[#141416] text-emerald-300 border border-emerald-700/80 px-4 py-3 rounded-2xl shadow-xl flex items-center gap-3 text-xs md:text-sm font-medium max-w-md animate-ns-toast">
-            <CheckCircle2 className="w-5 h-5 text-emerald-400 shrink-0" />
-            <span className="flex-1">{bildirim}</span>
-            {altSekme === "islem-ekle" && (
-              <button
-                type="button"
-                onClick={() => {
-                  setBildirim("");
-                  setAltSekme("hareketler");
-                }}
-                className="underline font-bold text-[var(--ns-accent,#DFB468)] shrink-0 text-xs"
-              >
-                Hareketler →
-              </button>
-            )}
-          </div>,
-          document.body
-        )}
+      <BildirimKutusu
+          mesaj={bildirim}
+          eylem={
+            altSekme === "islem-ekle"
+              ? {
+                  etiket: "Hareketler →",
+                  onClick: () => {
+                    setBildirim("");
+                    setAltSekme("hareketler");
+                  },
+                }
+              : undefined
+          }
+          onKapat={() => setBildirim("")}
+        />
 
       {/* 3 ANA FİNANS ÖZET KARTI (FİİLİ KASA) */}
       <div className="grid grid-cols-3 gap-2 md:gap-4">
@@ -1348,7 +1352,7 @@ export default function KasaYonetimi({
               Fiili Net Kasa
             </p>
             <p className="text-sm md:text-xl font-bold text-white mt-0.5 truncate">
-              {netUsd.toLocaleString("tr-TR")} {dovizSembol}
+              {trSayi(netUsd)} {dovizSembol}
             </p>
           </div>
           <div className="hidden sm:flex p-2 bg-[var(--ns-accent-soft,rgba(223,180,104,0.16))] text-[var(--ns-accent,#DFB468)] border border-[var(--ns-accent,#DFB468)]/30 rounded-xl shrink-0">
@@ -1362,7 +1366,7 @@ export default function KasaYonetimi({
               Kasaya Giren
             </p>
             <p className="text-sm md:text-xl font-bold text-emerald-700 mt-0.5 truncate">
-              +{usdGelir.toLocaleString("tr-TR")} {dovizSembol}
+              +{trSayi(usdGelir)} {dovizSembol}
             </p>
           </div>
           <div className="hidden sm:flex p-2 bg-emerald-50 text-emerald-700 border border-emerald-200 rounded-xl shrink-0">
@@ -1376,7 +1380,7 @@ export default function KasaYonetimi({
               Kasadan Çıkan
             </p>
             <p className="text-sm md:text-xl font-bold text-red-700 mt-0.5 truncate">
-              -{usdGider.toLocaleString("tr-TR")} {dovizSembol}
+              -{trSayi(usdGider)} {dovizSembol}
             </p>
           </div>
           <div className="hidden sm:flex p-2 bg-red-50 text-red-700 border border-red-200 rounded-xl shrink-0">
@@ -1631,7 +1635,7 @@ export default function KasaYonetimi({
                         </div>
                         {oncedenKapananUsd > 0 && (
                           <span className="text-[10px] font-semibold text-stone-400 whitespace-nowrap shrink-0">
-                            +{oncedenKapananUsd.toLocaleString("tr-TR")} $ önceden
+                            +{trSayi(oncedenKapananUsd)} $ önceden
                           </span>
                         )}
                       </div>
@@ -1641,7 +1645,7 @@ export default function KasaYonetimi({
                             Tahsil Edilen
                           </span>
                           <span className="font-bold text-emerald-700 text-xs sm:text-sm block mt-0.5">
-                            +{tahsilEdilen.toLocaleString("tr-TR")} $
+                            +{trSayi(tahsilEdilen)} $
                           </span>
                         </div>
 
@@ -1650,7 +1654,7 @@ export default function KasaYonetimi({
                             Ödenen Gider
                           </span>
                           <span className="font-bold text-red-600 text-xs sm:text-sm block mt-0.5">
-                            -{gercekKasaGideriUsd.toLocaleString("tr-TR")} $
+                            -{trSayi(gercekKasaGideriUsd)} $
                           </span>
                         </div>
 
@@ -1667,7 +1671,7 @@ export default function KasaYonetimi({
                             }
                           >
                             {anlikNakitDurumu >= 0 ? "+" : ""}
-                            {anlikNakitDurumu.toLocaleString("tr-TR")} $
+                            {trSayi(anlikNakitDurumu)} $
                           </span>
                         </div>
                       </div>
@@ -1687,7 +1691,7 @@ export default function KasaYonetimi({
                             Toplam Sözleşme
                           </span>
                           <span className="font-bold text-stone-900 text-xs sm:text-sm">
-                            {sozlesmeCiro.toLocaleString("tr-TR")} $
+                            {trSayi(sozlesmeCiro)} $
                           </span>
                         </div>
 
@@ -1696,7 +1700,7 @@ export default function KasaYonetimi({
                             Kalan Alacak
                           </span>
                           <span className="font-bold text-amber-700 text-xs sm:text-sm">
-                            {kalanAlacak.toLocaleString("tr-TR")} $
+                            {trSayi(kalanAlacak)} $
                           </span>
                         </div>
 
@@ -1705,7 +1709,7 @@ export default function KasaYonetimi({
                             Planlanan Maliyet
                           </span>
                           <span className="font-bold text-stone-800 text-xs sm:text-sm">
-                            {planlananButceMaliyeti.toLocaleString("tr-TR")} $
+                            {trSayi(planlananButceMaliyeti)} $
                           </span>
                         </div>
 
@@ -1722,7 +1726,7 @@ export default function KasaYonetimi({
                             }
                           >
                             {hedeflenenButceKari >= 0 ? "+" : ""}
-                            {hedeflenenButceKari.toLocaleString("tr-TR")} $
+                            {trSayi(hedeflenenButceKari)} $
                           </span>
                         </div>
 
@@ -1750,9 +1754,9 @@ export default function KasaYonetimi({
                               <span className="text-[10px] text-stone-500 block mt-0.5">
                                 {toplamAsimUsd > 0 && toplamKalanUsd > 0
                                   ? "+" +
-                                    toplamAsimUsd.toLocaleString("tr-TR") +
+                                    trSayi(toplamAsimUsd) +
                                     " $ aşım • " +
-                                    toplamKalanUsd.toLocaleString("tr-TR") +
+                                    trSayi(toplamKalanUsd) +
                                     " $ ödenmedi (kalem detayı)"
                                   : toplamAsimUsd > 0
                                   ? "Planlanan " +
@@ -1787,10 +1791,10 @@ export default function KasaYonetimi({
                               >
                                 {toplamAsimUsd > 0
                                   ? "+" +
-                                    toplamAsimUsd.toLocaleString("tr-TR") +
+                                    trSayi(toplamAsimUsd) +
                                     " $ aşım"
                                   : toplamKalanUsd > 0
-                                  ? toplamKalanUsd.toLocaleString("tr-TR") +
+                                  ? trSayi(toplamKalanUsd) +
                                     " $ kaldı"
                                   : "Tamam ✓"}
                               </span>
@@ -1824,8 +1828,8 @@ export default function KasaYonetimi({
                                         )}
                                       </span>
                                       <span className="text-[10px] text-stone-400 font-mono">
-                                        Plan: {k.planlananUsd.toLocaleString("tr-TR")} $ • Girilen:{" "}
-                                        {k.odenenUsd.toLocaleString("tr-TR")} $
+                                        Plan: {trSayi(k.planlananUsd)} $ • Girilen:{" "}
+                                        {trSayi(k.odenenUsd)} $
                                       </span>
                                     </div>
 
@@ -1841,7 +1845,7 @@ export default function KasaYonetimi({
                                     >
                                       {k.farkUsd > 0
                                         ? "+" +
-                                          k.farkUsd.toLocaleString("tr-TR") +
+                                          trSayi(k.farkUsd) +
                                           " $ aşım"
                                         : k.farkUsd < 0
                                         ? Math.abs(k.farkUsd).toLocaleString(
@@ -1903,7 +1907,7 @@ export default function KasaYonetimi({
                 </div>
                 {hesapHatasiFazlaUsd > 1 && (
                   <span className="px-2.5 py-1 rounded-xl bg-red-600 text-white font-mono text-xs font-bold shrink-0">
-                    +{hesapHatasiFazlaUsd.toLocaleString("tr-TR")} $ Fazla
+                    +{trSayi(hesapHatasiFazlaUsd)} $ Fazla
                   </span>
                 )}
               </div>
@@ -1914,7 +1918,7 @@ export default function KasaYonetimi({
                     Kasadaki toplam tahsilat, aktif turlardaki yolcu
                     tahsilatlarından{" "}
                     <strong>
-                      {hesapHatasiFazlaUsd.toLocaleString("tr-TR")} $
+                      {trSayi(hesapHatasiFazlaUsd)} $
                     </strong>{" "}
                     daha fazla görünüyor. Silinmiş bir tur veya arşivli tahsilat
                     kaydını kontrol edin.
@@ -1943,7 +1947,7 @@ export default function KasaYonetimi({
                           {h.yolcuAdi}{" "}
                           <span className="text-[11px] font-mono text-red-600 ml-1">
                             ({h.farkUsd > 0 ? "+" : ""}
-                            {h.farkUsd.toLocaleString("tr-TR")} $ fark)
+                            {trSayi(h.farkUsd)} $ fark)
                           </span>
                         </p>
                         <p className="text-[11px] text-stone-600 mt-0.5">
@@ -1966,7 +1970,7 @@ export default function KasaYonetimi({
                             }
                             className="touch-manipulation px-2.5 py-1.5 rounded-lg bg-[#141416] hover:bg-zinc-800 text-[var(--ns-accent,#DFB468)] text-[11px] font-bold transition"
                           >
-                            Kartla Eşitle ({h.kartOdenenUsd.toLocaleString("tr-TR")} $)
+                            Kartla Eşitle ({trSayi(h.kartOdenenUsd)} $)
                           </button>
                         )}
                         <button
@@ -2014,17 +2018,17 @@ export default function KasaYonetimi({
                 <div className="flex items-center gap-2 text-xs font-mono font-bold">
                   {ekstraGelirUsd > 0 && (
                     <span className="text-emerald-700">
-                      +{ekstraGelirUsd.toLocaleString("tr-TR")} $
+                      +{trSayi(ekstraGelirUsd)} $
                     </span>
                   )}
                   {ekstraGiderUsd > 0 && (
                     <span className="text-red-600">
-                      -{ekstraGiderUsd.toLocaleString("tr-TR")} $
+                      -{trSayi(ekstraGiderUsd)} $
                     </span>
                   )}
                   <span className="px-2 py-0.5 rounded-lg bg-stone-100 text-stone-800">
                     Net: {ekstraNetUsd >= 0 ? "+" : ""}
-                    {ekstraNetUsd.toLocaleString("tr-TR")} $
+                    {trSayi(ekstraNetUsd)} $
                   </span>
                 </div>
               </div>
@@ -2058,7 +2062,7 @@ export default function KasaYonetimi({
                         }
                       >
                         {item.tip === "Gelir" ? "+" : "-"}
-                        {item.tutar.toLocaleString("tr-TR")} {item.doviz}
+                        {trSayi(item.tutar)} {item.doviz}
                       </span>
                       <button
                         type="button"
@@ -2099,7 +2103,7 @@ export default function KasaYonetimi({
                       {katAdi}
                     </span>
                     <span className="font-bold text-red-600 shrink-0">
-                      -{toplam.toLocaleString("tr-TR")} {dovizSembol}
+                      -{trSayi(toplam)} {dovizSembol}
                     </span>
                   </div>
                 ))}
@@ -2335,7 +2339,7 @@ export default function KasaYonetimi({
                                   : "text-stone-900")
                               }
                             >
-                              {beklenen.toLocaleString("tr-TR")} {sembol}
+                              {trSayi(beklenen)} {sembol}
                             </div>
 
                             <div
@@ -2356,7 +2360,7 @@ export default function KasaYonetimi({
                                 ? "Ödendi • " + kisaDetay
                                 : kismiOdendi
                                 ? "Kalan: " +
-                                  kalan.toLocaleString("tr-TR") +
+                                  trSayi(kalan) +
                                   " " +
                                   sembol
                                 : kisaDetay}
@@ -2399,7 +2403,7 @@ export default function KasaYonetimi({
                                   " × " +
                                   adet +
                                   " Oda = " +
-                                  beklenen.toLocaleString("tr-TR") +
+                                  trSayi(beklenen) +
                                   " " +
                                   sembol
                                 : seciliKalem.hesapTipi === "kisi"
@@ -2411,12 +2415,12 @@ export default function KasaYonetimi({
                                   " × " +
                                   adet +
                                   " Kişi = " +
-                                  beklenen.toLocaleString("tr-TR") +
+                                  trSayi(beklenen) +
                                   " " +
                                   sembol
                                 : seciliKalem.baslik +
                                   " — " +
-                                  beklenen.toLocaleString("tr-TR") +
+                                  trSayi(beklenen) +
                                   " " +
                                   sembol}
                             </span>
@@ -2425,7 +2429,7 @@ export default function KasaYonetimi({
                               <span className="text-[11px] text-stone-500">
                                 (Ödenen:{" "}
                                 <strong className="text-stone-700">
-                                  {odenen.toLocaleString("tr-TR")} {sembol}
+                                  {trSayi(odenen)} {sembol}
                                 </strong>
                                 , Kalan:{" "}
                                 <strong
@@ -2435,7 +2439,7 @@ export default function KasaYonetimi({
                                       : "text-emerald-700"
                                   }
                                 >
-                                  {kalan.toLocaleString("tr-TR")} {sembol}
+                                  {trSayi(kalan)} {sembol}
                                 </strong>
                                 )
                               </span>
@@ -2721,7 +2725,7 @@ export default function KasaYonetimi({
                         {item.tutar === 0
                           ? "0 " + item.doviz + " (Önceden)"
                           : (item.tip === "Gelir" ? "+" : "-") +
-                            item.tutar.toLocaleString("tr-TR") +
+                            trSayi(item.tutar) +
                             " " +
                             item.doviz}
                       </td>

@@ -2,6 +2,7 @@
 
 import React, { useState, useRef, useEffect } from "react";
 import { ChevronDown, Check } from "lucide-react";
+import YuzenMenu from "./YuzenMenu";
 
 export interface SecenekOgesi {
   value: string;
@@ -30,8 +31,9 @@ export default function OzelSecici({
   koyuBaslik = false,
 }: Props) {
   const [acik, setAcik] = useState(false);
-  const [yukariAc, setYukariAc] = useState(false);
   const kapsayiciRef = useRef<HTMLDivElement>(null);
+  // Menü <body>'ye çizildiği için dışarı tıklama kontrolünde ayrıca bakılır
+  const menuRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     if (!acik) return;
@@ -48,6 +50,7 @@ export default function OzelSecici({
     const disariTiklandi = (e: MouseEvent) => {
       const hedef = e.target as HTMLElement | null;
       if (hedef?.closest("[data-ns-geri-buton='true']")) return;
+      if (menuRef.current?.contains(e.target as Node)) return;
       if (kapsayiciRef.current && !kapsayiciRef.current.contains(e.target as Node)) {
         setAcik(false);
       }
@@ -58,11 +61,6 @@ export default function OzelSecici({
 
   const menuyuAcKapat = () => {
     if (disabled) return;
-    if (!acik && kapsayiciRef.current) {
-      const rect = kapsayiciRef.current.getBoundingClientRect();
-      const alttaKalanBosluk = window.innerHeight - rect.bottom;
-      setYukariAc(alttaKalanBosluk < 240 && rect.top > 240);
-    }
     setAcik((prev) => !prev);
   };
 
@@ -113,10 +111,12 @@ export default function OzelSecici({
       </button>
 
       {acik && (
-        <div
-          className={`absolute left-0 z-50 bg-white rounded-2xl border border-stone-200/90 shadow-xl py-1.5 max-h-60 overflow-y-auto animate-ns-pop font-normal normal-case ${
-            sadeceYazi ? "min-w-[185px]" : "right-0"
-          } ${yukariAc ? "bottom-full mb-1.5" : "top-full mt-1.5"}`}
+        <YuzenMenu
+          capaRef={kapsayiciRef}
+          menuRef={menuRef}
+          genislikEsitle={!sadeceYazi}
+          minGenislik={sadeceYazi ? 185 : undefined}
+          className="bg-white rounded-2xl border border-stone-200/90 shadow-xl py-1.5 animate-ns-pop font-normal normal-case"
         >
           {secenekler.map((sec) => {
             const secili = sec.value === seciliDeger;
@@ -141,7 +141,7 @@ export default function OzelSecici({
               </button>
             );
           })}
-        </div>
+        </YuzenMenu>
       )}
     </div>
   );

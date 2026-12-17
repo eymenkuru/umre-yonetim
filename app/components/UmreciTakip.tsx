@@ -15,9 +15,7 @@ import {
   DollarSign,
   Users,
   ScanLine,
-  BedDouble,
   RotateCcw,
-  Tag,
   ChevronDown,
   ChevronUp,
   Plane,
@@ -33,6 +31,29 @@ import OzelSecici from "./OzelSecici";
 import SilOnayBalonu from "./SilOnayBalonu";
 import OzelTarihSecici from "./OzelTarihSecici";
 import HizliOdaSecici from "./HizliOdaSecici";
+import { paraBicimle, kisaCinsiyet } from "../lib/bicim";
+import { yeniId } from "../lib/kimlik";
+import { hataKaydet } from "../lib/hataKaydi";
+
+import BildirimKutusu from "./BildirimKutusu";
+import { bildir } from "./BildirimKutusu";
+
+// Manuel kayıt formu: "Yolcu Düzenle" ile aynı düzen, daha rahat (h-10) kutular
+const MK_ETIKET =
+  "h-4 flex items-center text-[10.5px] sm:text-[11px] font-semibold text-stone-500 mb-1 leading-none truncate";
+const MK_KUTU =
+  "w-full h-10 border border-stone-300 rounded-xl px-3 text-xs sm:text-[13px] bg-white focus:outline-none focus:border-[var(--ns-accent,#DFB468)] focus:ring-2 focus:ring-[var(--ns-accent,#DFB468)]/20 transition";
+const MK_SEGMENT =
+  "grid grid-cols-3 gap-1 bg-white p-1 rounded-xl border border-stone-300 h-10 items-center";
+const MK_SEGMENT_BUTON =
+  "touch-manipulation h-full px-1 rounded-lg text-[10.5px] sm:text-xs font-bold transition cursor-pointer truncate";
+const MK_SECILI = "bg-[#141416] text-[var(--ns-accent,#DFB468)] shadow-2xs";
+const MK_SECILI_DEGIL = "text-stone-600 hover:bg-stone-100";
+// Telefonda 6'lık ızgara: tam / yarım / üçte bir; masaüstünde her alan 1 sütun (3'lü)
+const MK_TAM = "col-span-6 sm:col-span-3";
+const MK_TAM_MOBIL = "col-span-6 sm:col-span-1";
+const MK_YARIM_MOBIL = "col-span-3 sm:col-span-1";
+const MK_UCTE_MOBIL = "col-span-2 sm:col-span-1";
 
 interface Props {
   aktifSekme?: string;
@@ -157,7 +178,9 @@ export default function UmreciTakip({
     if (typeof window === "undefined") return;
     try {
       sessionStorage.setItem("ns_umreci_kayit_yontemi", kayitYontemi);
-    } catch {}
+    } catch (hata) {
+      hataKaydet("Kayıt yöntemi tercihi kaydedilemedi", hata);
+    }
   }, [kayitYontemi]);
 
   useEffect(() => {
@@ -1062,7 +1085,7 @@ export default function UmreciTakip({
     }
 
     onUmreciEkle({
-      id: Date.now(),
+      id: yeniId(),
       adSoyad: yeniIsim,
       tcNo,
       telefon,
@@ -1262,6 +1285,7 @@ export default function UmreciTakip({
           ? 0
           : Math.max(0, Number(editForm.odenenTutar)),
     });
+    bildir(`${editForm.adSoyad.trim()} bilgileri kaydedildi.`);
     setEditDisReferansModu(false);
     setDuzenlenenId(null);
     setEditForm(null);
@@ -1289,7 +1313,7 @@ export default function UmreciTakip({
         const vade = new Date(bugun);
         vade.setMonth(bugun.getMonth() + idx + 1);
         return {
-          id: Date.now() + idx,
+          id: yeniId(),
           vadeTarihi: vade.toLocaleDateString("tr-TR"),
           tutar: idx === 0 ? taksitBasi + kusurat : taksitBasi,
           odendi: false,
@@ -1301,6 +1325,7 @@ export default function UmreciTakip({
       ...yolcu,
       taksitPlani: plan,
     });
+    bildir(`${yolcu.adSoyad}: ${yeniTaksitSayisi} taksitlik ödeme planı oluşturuldu.`);
   };
 
   const taksitOde = (yolcu: Umreci, taksitId: number) => {
@@ -1432,22 +1457,9 @@ export default function UmreciTakip({
     return m ? `${m[3]}.${m[2]}.${m[1]}` : iso;
   };
 
-  const kisaCinsiyet = (c?: string) =>
-    c === "Erkek" || c === "Bay" ? "Bay" : c === "Kadın" || c === "Bayan" ? "Bayan" : "";
-
-  const paraGoster = (usdTutar: number): string => {
-    const cevrilmis =
-      varsayilanDoviz === "TL"
-        ? usdTutar * usdKur
-        : varsayilanDoviz === "SAR"
-        ? sarKur > 0
-          ? (usdTutar * usdKur) / sarKur
-          : 0
-        : usdTutar;
-    const sembol =
-      varsayilanDoviz === "TL" ? "₺" : varsayilanDoviz === "SAR" ? "SAR" : "$";
-    return `${Math.round(cevrilmis).toLocaleString("tr-TR")} ${sembol}`;
-  };
+  // Ortak fonksiyon: app/lib/bicim.ts → paraBicimle (kisaCinsiyet de oradan geliyor)
+  const paraGoster = (usdTutar: number): string =>
+    paraBicimle(usdTutar, varsayilanDoviz, usdKur, sarKur);
 
   const renderYolcuKarti = (u: Umreci, siraNo: number) => {
     const kalan = Math.max(0, u.toplamTutar - u.odenenTutar);
@@ -2455,40 +2467,38 @@ export default function UmreciTakip({
           document.body
         )}
 
-      {kayitBasariliMesaj &&
-        typeof document !== "undefined" &&
-        createPortal(
-          <div className="fixed bottom-24 right-4 z-[999] bg-[#141416] text-emerald-300 border border-emerald-700/80 px-4 py-3 rounded-2xl shadow-xl flex items-center gap-3 text-xs md:text-sm font-medium max-w-md animate-ns-toast">
-            <CheckCircle2 className="w-5 h-5 text-emerald-400 shrink-0" />
-            <span className="flex-1">{kayitBasariliMesaj}</span>
-            <button
-              type="button"
-              onClick={() => {
-                setKayitBasariliMesaj("");
-                setAnaMod("liste");
-              }}
-              className="underline font-bold text-[var(--ns-accent,#DFB468)] shrink-0"
-            >
-              Listeye Git →
-            </button>
-          </div>,
-          document.body
-        )}
+      <BildirimKutusu
+          mesaj={kayitBasariliMesaj}
+          eylem={{
+            etiket: "Listeye Git →",
+            onClick: () => {
+              setKayitBasariliMesaj("");
+              setAnaMod("liste");
+            },
+          }}
+          onKapat={() => setKayitBasariliMesaj("")}
+        />
 
-      {silinenSonUmreci && (
-        <div className="fixed bottom-24 left-4 z-50 bg-[#141416] text-stone-200 border border-[var(--ns-accent,#DFB468)] px-4 py-3 rounded-2xl shadow-xl flex items-center gap-3 text-xs md:text-sm font-medium">
-          <span>
-            <strong>{silinenSonUmreci.adSoyad}</strong> silindi.
-          </span>
-          <button
-            type="button"
-            onClick={silineniGeriAl}
-            className="inline-flex items-center gap-1 bg-[var(--ns-accent,#DFB468)] text-[var(--ns-accent-fg,#111113)] px-3 py-1 rounded-xl text-xs font-bold"
-          >
-            <RotateCcw className="w-3.5 h-3.5" /> Geri Al
-          </button>
-        </div>
-      )}
+      <BildirimKutusu
+          tur="silme"
+          mesaj={
+            silinenSonUmreci ? (
+              <>
+                <strong>{silinenSonUmreci.adSoyad}</strong> silindi.
+              </>
+            ) : (
+              ""
+            )
+          }
+          eylem={{
+            etiket: (
+              <>
+                <RotateCcw className="w-3.5 h-3.5" /> Geri Al
+              </>
+            ),
+            onClick: silineniGeriAl,
+          }}
+        />
 
       {/* 1. SEVİYE: 2 ANA SAYFA SEÇİCİ */}
       {gorunumModu !== "sadece-kayit" && (
@@ -3518,33 +3528,18 @@ return (
                 );
               })()}
 
-              {excelBasariBalonu && (
-                <div className="bg-[#141416] text-emerald-300 border-2 border-emerald-500 px-4 py-3 rounded-2xl shadow-lg flex flex-wrap items-center justify-between gap-2.5 text-xs sm:text-sm font-bold animate-ns-pop">
-                  <div className="flex items-center gap-2.5 min-w-0 flex-1">
-                    <CheckCircle2 className="w-5 h-5 text-emerald-400 shrink-0" />
-                    <span>{excelBasariBalonu} ✓</span>
-                  </div>
-                  <div className="flex items-center gap-2 shrink-0">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setExcelBasariBalonu("");
-                        setAnaMod("liste");
-                      }}
-                      className="underline font-bold text-[var(--ns-accent,#DFB468)] text-xs"
-                    >
-                      Listeye Git →
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setExcelBasariBalonu("")}
-                      className="text-stone-400 hover:text-white p-0.5"
-                    >
-                      <X className="w-4 h-4" />
-                    </button>
-                  </div>
-                </div>
-              )}
+              <BildirimKutusu
+                  satirIci
+                  mesaj={excelBasariBalonu ? `${excelBasariBalonu} ✓` : ""}
+                  eylem={{
+                    etiket: "Listeye Git →",
+                    onClick: () => {
+                      setExcelBasariBalonu("");
+                      setAnaMod("liste");
+                    },
+                  }}
+                  onKapat={() => setExcelBasariBalonu("")}
+                />
 
               {excelSatirlar.length > 0 && (
                 <div className="space-y-4">
@@ -3845,100 +3840,115 @@ return (
           ) : (
             <form
               onSubmit={kayitEkle}
-              className="w-full space-y-4 animate-ns-enter"
+              className="w-full bg-white rounded-2xl border border-stone-200 shadow-xs overflow-hidden animate-ns-enter"
             >
-              <div className="grid grid-cols-1 xl:grid-cols-12 gap-4 items-stretch">
-                {/* SOL SÜTUN: KİMLİK + KAFİLE & ODA */}
-                <div className="xl:col-span-7 bg-white p-4 sm:p-5 rounded-2xl border border-stone-200 shadow-xs space-y-4">
-                  <div className="border-b border-stone-100 pb-2.5">
-                    <h3 className="font-bold text-stone-800 flex items-center gap-2 text-xs sm:text-sm uppercase tracking-wider">
-                      <UserPlus className="w-4 h-4 text-[var(--ns-accent-text,#9E7538)]" />
-                      1. Yolcu Bilgileri &amp; Kafile
-                    </h3>
+              {/* MANUEL KAYIT: Yolcu Düzenle penceresiyle aynı düzen, daha rahat kutu boyları.
+                  Masaüstü 3 sütun; telefonda 6'lık ızgara (Ad Soyad tam, diğerleri yarım / üçte bir). */}
+              <div className="px-4 sm:px-5 py-2.5 sm:py-3 border-b border-stone-100 flex items-center gap-2">
+                <UserPlus className="w-4 h-4 text-[var(--ns-accent-text,#9E7538)] shrink-0" />
+                <span className="text-sm font-bold text-stone-900 truncate">Yeni Yolcu Kaydı</span>
+              </div>
+
+              <div className="px-3.5 sm:px-5 py-3 sm:py-4">
+                <div className="grid grid-cols-6 sm:grid-cols-3 gap-x-2 sm:gap-x-3 gap-y-3 sm:gap-y-3.5">
+                  {/* Ad Soyad */}
+                  <div className={`${MK_TAM_MOBIL} min-w-0`}>
+                    <label className={MK_ETIKET}>Ad Soyad *</label>
+                    <input
+                      ref={adRef}
+                      type="text"
+                      placeholder="AHMET YILMAZ"
+                      value={adSoyad}
+                      onChange={(e) => setAdSoyad(e.target.value)}
+                      // eslint-disable-next-line react-hooks/refs -- Ref burada sadece tuşa basıldığında okunur, ekran çizilirken değil (yanlış alarm).
+                      onKeyDown={(e) => handleEnterGecis(e, pasaportRef)}
+                      className={`${MK_KUTU} font-bold uppercase`}
+                      required
+                    />
+                  </div>
+                  {/* Pasaport No */}
+                  <div className={`${MK_YARIM_MOBIL} min-w-0`}>
+                    <label className={MK_ETIKET}>Pasaport No</label>
+                    <input
+                      ref={pasaportRef}
+                      type="text"
+                      placeholder="U12345678"
+                      value={pasaportNo}
+                      onChange={(e) => setPasaportNo(e.target.value)}
+                      onKeyDown={(e) => handleEnterGecis(e, tcRef)}
+                      className={`${MK_KUTU} font-mono font-bold uppercase`}
+                    />
+                  </div>
+                  {/* T.C. Kimlik No */}
+                  <div className={`${MK_YARIM_MOBIL} min-w-0`}>
+                    <label className={MK_ETIKET}>T.C. Kimlik No</label>
+                    <input
+                      ref={tcRef}
+                      type="text"
+                      placeholder="11 Haneli TC"
+                      maxLength={11}
+                      value={tcNo}
+                      onChange={(e) => setTcNo(e.target.value)}
+                      onKeyDown={(e) => handleEnterGecis(e, telRef)}
+                      className={`${MK_KUTU} font-mono font-bold`}
+                    />
                   </div>
 
-                  <div className="grid grid-cols-2 gap-2.5 sm:gap-3">
-                    <div>
-                      <label className="block text-[11px] sm:text-xs font-semibold text-stone-600 mb-1">
-                        Ad Soyad *
-                      </label>
-                      <input
-                        ref={adRef}
-                        type="text"
-                        placeholder="AHMET YILMAZ"
-                        value={adSoyad}
-                        onChange={(e) => setAdSoyad(e.target.value)}
-                        onKeyDown={(e) => handleEnterGecis(e, telRef)}
-                        className="w-full h-10 border border-stone-300 rounded-xl px-3 text-xs sm:text-sm font-semibold uppercase focus:outline-none focus:border-[var(--ns-accent,#DFB468)] focus:ring-2 focus:ring-[var(--ns-accent,#DFB468)]/20 transition"
-                        required
-                      />
-                    </div>
+                  {/* Tarihler */}
+                  <div className={`${MK_UCTE_MOBIL} min-w-0`}>
+                    <label className={MK_ETIKET}>Doğum Tarihi</label>
+                    <OzelTarihSecici
+                      value={dogumTarihi}
+                      onChange={(val) => setDogumTarihi(val)}
+                      placeholder="gg.aa.yyyy"
+                      className="h-10"
+                    />
+                  </div>
+                  <div className={`${MK_UCTE_MOBIL} min-w-0`}>
+                    <label className={MK_ETIKET}>Pas. Veriliş</label>
+                    <OzelTarihSecici
+                      value={pasaportVerilisTarihi}
+                      onChange={(val) => setPasaportVerilisTarihi(val)}
+                      placeholder="gg.aa.yyyy"
+                      className="h-10"
+                    />
+                  </div>
+                  <div className={`${MK_UCTE_MOBIL} min-w-0`}>
+                    <label className={MK_ETIKET}>Pas. Bitiş</label>
+                    <OzelTarihSecici
+                      value={pasaportGecerlilikTarihi}
+                      onChange={(val) => setPasaportGecerlilikTarihi(val)}
+                      placeholder="gg.aa.yyyy"
+                      className="h-10"
+                    />
+                  </div>
 
-                    <div>
-                      <label className="block text-[11px] sm:text-xs font-semibold text-stone-600 mb-1">
-                        Telefon No
-                      </label>
-                      <input
-                        ref={telRef}
-                        type="text"
-                        placeholder="05XX XXX XX XX"
-                        value={telefon}
-                        onChange={(e) => setTelefon(e.target.value)}
-                        onKeyDown={(e) => handleEnterGecis(e, tcRef)}
-                        className="w-full h-10 border border-stone-300 rounded-xl px-3 text-xs sm:text-sm focus:outline-none focus:border-[var(--ns-accent,#DFB468)] focus:ring-2 focus:ring-[var(--ns-accent,#DFB468)]/20 transition"
-                      />
-                    </div>
-
-                    <div>
-                      <label className="block text-[11px] sm:text-xs font-semibold text-stone-600 mb-1">
-                        T.C. Kimlik No
-                      </label>
-                      <input
-                        ref={tcRef}
-                        type="text"
-                        placeholder="11 Haneli TC"
-                        maxLength={11}
-                        value={tcNo}
-                        onChange={(e) => setTcNo(e.target.value)}
-                        onKeyDown={(e) => handleEnterGecis(e, pasaportRef)}
-                        className="w-full h-10 border border-stone-300 rounded-xl px-3 text-xs sm:text-sm font-mono focus:outline-none focus:border-[var(--ns-accent,#DFB468)] focus:ring-2 focus:ring-[var(--ns-accent,#DFB468)]/20 transition"
-                      />
-                    </div>
-
-                    <div>
-                      <label className="block text-[11px] sm:text-xs font-semibold text-stone-600 mb-1">
-                        Pasaport No
-                      </label>
-                      <input
-                        ref={pasaportRef}
-                        type="text"
-                        placeholder="U12345678"
-                        value={pasaportNo}
-                        onChange={(e) => setPasaportNo(e.target.value)}
-                        onKeyDown={(e) => handleEnterGecis(e)}
-                        className="w-full h-10 border border-stone-300 rounded-xl px-3 text-xs sm:text-sm font-mono uppercase focus:outline-none focus:border-[var(--ns-accent,#DFB468)] focus:ring-2 focus:ring-[var(--ns-accent,#DFB468)]/20 transition"
-                      />
+                  {/* Yaş Kategorisi */}
+                  <div className={`${MK_YARIM_MOBIL} min-w-0`}>
+                    <label className={MK_ETIKET}>Yaş Kategorisi</label>
+                    <div className={MK_SEGMENT}>
+                      {(["Yetişkin", "Çocuk", "Bebek"] as const).map((tip) => (
+                        <button
+                          key={tip}
+                          type="button"
+                          onClick={() => {
+                            const yeniTip = yolcuTipi === tip ? "" : tip;
+                            setYolcuTipi(yeniTip);
+                            setMuafGiderler(yasTipiVarsayilanMuafiyet(yeniTip));
+                          }}
+                          className={`${MK_SEGMENT_BUTON} ${yolcuTipi === tip ? MK_SECILI : MK_SECILI_DEGIL}`}
+                        >
+                          {tip}
+                        </button>
+                      ))}
                     </div>
                   </div>
 
-                  {/* PASAPORT & UÇUŞ LİSTESİ BİLGİLERİ */}
-                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5 pt-2 border-t border-stone-100">
-                    <div>
-                      <label className="block text-[11px] font-semibold text-stone-500 mb-1">
-                        Doğum Tarihi
-                      </label>
-                      <OzelTarihSecici
-                        value={dogumTarihi}
-                        onChange={(val) => setDogumTarihi(val)}
-                        className="h-9"
-                      />
-                    </div>
-
-                    <div>
-                      <label className="block text-[11px] font-semibold text-stone-500 mb-1">
-                        Cinsiyet
-                      </label>
-                      <div className="grid grid-cols-2 gap-1 h-9">
+                  {/* Cinsiyet + Uyruk */}
+                  <div className={`${MK_YARIM_MOBIL} min-w-0 grid grid-cols-3 gap-1.5 items-end`}>
+                    <div className="col-span-2 min-w-0">
+                      <label className={MK_ETIKET}>Cinsiyet</label>
+                      <div className={`${MK_SEGMENT} !grid-cols-2`}>
                         {(
                           [
                             { val: "Erkek", etiket: "Bay" },
@@ -3949,376 +3959,331 @@ return (
                             key={c.val}
                             type="button"
                             onClick={() => setCinsiyet(cinsiyet === c.val ? "" : c.val)}
-                            className={`touch-manipulation rounded-xl text-xs font-bold border transition ${
-                              cinsiyet === c.val
-                                ? "bg-[#141416] text-[var(--ns-accent,#DFB468)] border-[#141416]"
-                                : "bg-white text-stone-600 border-stone-200 hover:bg-stone-50"
-                            }`}
+                            className={`${MK_SEGMENT_BUTON} ${cinsiyet === c.val ? MK_SECILI : MK_SECILI_DEGIL}`}
                           >
                             {c.etiket}
                           </button>
                         ))}
                       </div>
                     </div>
-
-                    <div>
-                      <label className="block text-[11px] font-semibold text-stone-500 mb-1">
-                        Uyruk
-                      </label>
+                    <div className="min-w-0">
+                      <label className={MK_ETIKET}>Uyruk</label>
                       <input
                         type="text"
                         maxLength={3}
                         placeholder="TR"
                         value={uyruk}
                         onChange={(e) => setUyruk(e.target.value.toUpperCase())}
-                        className="w-full h-9 border border-stone-200 rounded-xl px-2.5 text-xs font-mono uppercase bg-white focus:outline-none focus:border-[var(--ns-accent,#DFB468)]"
+                        className="w-full h-10 border border-stone-300 bg-white rounded-xl px-1 text-xs font-mono font-bold uppercase text-center focus:outline-none focus:border-[var(--ns-accent,#DFB468)]"
                       />
-                    </div>
-
-                    <div className="col-span-2 sm:col-span-3 grid grid-cols-2 gap-2.5">
-                      <div>
-                        <label className="block text-[11px] font-semibold text-stone-500 mb-1">
-                          Pasaport Veriliş
-                        </label>
-                        <OzelTarihSecici
-                          value={pasaportVerilisTarihi}
-                          onChange={(val) => setPasaportVerilisTarihi(val)}
-                          className="w-full h-9"
-                        />
-                      </div>
-
-                      <div>
-                        <label className="block text-[11px] font-semibold text-stone-500 mb-1">
-                          Pasaport Bitiş
-                        </label>
-                        <OzelTarihSecici
-                          value={pasaportGecerlilikTarihi}
-                          onChange={(val) => setPasaportGecerlilikTarihi(val)}
-                          className="w-full h-9"
-                        />
-                      </div>
                     </div>
                   </div>
 
-                  <div className="space-y-3 pt-2 border-t border-stone-100">
-                    <div>
-                      <label
-                        className={`block text-[11px] sm:text-xs font-semibold mb-1 ${
-                          manuelTurUyarisi && !aktifTur
-                            ? "text-red-600"
-                            : "text-stone-600"
-                        }`}
-                      >
-                        Dahil Olacağı Tur / Kafile *
-                      </label>
-                      <div
-                        className={
-                          manuelTurUyarisi && !aktifTur
-                            ? "rounded-xl ring-2 ring-red-400"
-                            : ""
-                        }
-                      >
-                        <OzelSecici
-                          secenekler={[
-                            { value: "", label: "Kayıt Yapılacak Turu Seçin" },
-                            ...turlar.map((t) => ({
-                              value: String(t.id),
-                              label: `${t.ad} (${
-                                umreciler.filter((u) => u.turId === t.id).length
-                              }/${t.kontenjan})`,
-                            })),
-                          ]}
-                          seciliDeger={seciliTurId === "" ? "" : String(seciliTurId)}
-                          onDegistir={(val) => {
-                            setSeciliTurId(val === "" ? "" : Number(val));
-                            if (val) setManuelTurUyarisi(false);
-                          }}
-                        />
-                      </div>
-                    </div>
-
-                    <div>
-                      <label className="block text-[11px] sm:text-xs font-semibold text-stone-600 mb-1.5">
-                        Oda Tipi
-                      </label>
-                      <div className="grid grid-cols-3 gap-2">
-                        {(
-                          [
-                            { tip: "2 Kişilik", fiyat: aktifTur?.fiyat2Li },
-                            { tip: "3 Kişilik", fiyat: aktifTur?.fiyat3Lu },
-                            { tip: "4 Kişilik", fiyat: aktifTur?.fiyat4Lu },
-                          ] as const
-                        ).map((secenek) => {
-                          const secili = odaTipi === secenek.tip;
-                          return (
-                            <button
-                              key={secenek.tip}
-                              type="button"
-                              onClick={() =>
-                                setOdaTipi(odaTipi === secenek.tip ? "" : secenek.tip)
-                              }
-                              className={`touch-manipulation p-2.5 rounded-xl border text-left transition flex flex-col justify-between ${
-                                secili
-                                  ? "bg-[#141416] text-[var(--ns-accent,#DFB468)] border-[#141416] shadow-xs"
-                                  : "bg-white text-stone-700 border-stone-200 hover:border-stone-300"
-                              }`}
-                            >
-                              <span className="flex items-center gap-1 text-[11px] font-semibold">
-                                <BedDouble className="w-3.5 h-3.5 shrink-0" />
-                                {secenek.tip}
-                              </span>
+                  {/* Oda Tipi (fiyatlarıyla) */}
+                  <div className={`${MK_YARIM_MOBIL} min-w-0`}>
+                    <label className={MK_ETIKET}>Oda Tipi</label>
+                    <div className={MK_SEGMENT}>
+                      {(
+                        [
+                          { tip: "2 Kişilik", etiket: "2'li", fiyat: aktifTur?.fiyat2Li },
+                          { tip: "3 Kişilik", etiket: "3'lü", fiyat: aktifTur?.fiyat3Lu },
+                          { tip: "4 Kişilik", etiket: "4'lü", fiyat: aktifTur?.fiyat4Lu },
+                        ] as const
+                      ).map((oda) => {
+                        const secili = odaTipi === oda.tip;
+                        return (
+                          <button
+                            key={oda.tip}
+                            type="button"
+                            title={
+                              oda.fiyat !== undefined
+                                ? `${oda.tip}: ${paraGoster(oda.fiyat)}`
+                                : oda.tip
+                            }
+                            onClick={() => setOdaTipi(secili ? "" : oda.tip)}
+                            className={`${MK_SEGMENT_BUTON} inline-flex items-center justify-center gap-1 ${
+                              secili
+                                ? "bg-[var(--ns-accent,#DFB468)] text-[var(--ns-accent-fg,#111113)] shadow-2xs"
+                                : MK_SECILI_DEGIL
+                            }`}
+                          >
+                            <span>{oda.etiket}</span>
+                            {oda.fiyat !== undefined && oda.fiyat > 0 && (
                               <span
-                                className={`text-sm font-bold mt-1 ${
-                                  secili ? "text-white" : "text-stone-900"
+                                className={`hidden lg:inline tabular-nums font-semibold ${
+                                  secili ? "opacity-75" : "text-stone-400"
                                 }`}
                               >
-                                {secenek.fiyat !== undefined
-                                  ? paraGoster(secenek.fiyat)
-                                  : "—"}
+                                {oda.fiyat}$
                               </span>
-                            </button>
-                          );
-                        })}
-                      </div>
+                            )}
+                          </button>
+                        );
+                      })}
                     </div>
                   </div>
-                </div>
 
-                {/* SAĞ SÜTUN: EK SEÇENEKLER & ÖZEL TANIMLAMALAR (DİREKT AÇIK) */}
-                <div className="xl:col-span-5 bg-white p-4 sm:p-5 rounded-2xl border border-stone-200 shadow-xs space-y-4 flex flex-col justify-between">
-                  <div className="space-y-4">
-                    <div className="border-b border-stone-100 pb-2.5">
-                      <h3 className="font-bold text-stone-800 flex items-center gap-2 text-xs sm:text-sm uppercase tracking-wider">
-                        <Tag className="w-4 h-4 text-[var(--ns-accent-text,#9E7538)]" />
-                        2. Ek Seçenekler &amp; Özel Tanımlamalar
-                      </h3>
-                    </div>
-
-                    <div>
-                      <label className="block text-[11px] sm:text-xs font-semibold text-stone-600 mb-1.5">
-                        Yolcu Yaş Kategorisi
-                      </label>
-                      <div className="grid grid-cols-3 gap-1.5">
-                        {(["Yetişkin", "Çocuk", "Bebek"] as const).map((tip) => (
-                          <button
-                            key={tip}
-                            type="button"
-                            onClick={() => {
-                              const yeniTip = yolcuTipi === tip ? "" : tip;
-                              setYolcuTipi(yeniTip);
-                              setMuafGiderler(yasTipiVarsayilanMuafiyet(yeniTip));
-                            }}
-                            className={
-                              "touch-manipulation h-9 px-2 rounded-xl text-xs font-bold border transition flex items-center justify-center " +
-                              (yolcuTipi === tip
-                                ? "bg-[#141416] text-[var(--ns-accent,#DFB468)] border-[#141416]"
-                                : "bg-white text-stone-600 border-stone-200 hover:bg-stone-50")
-                            }
-                          >
-                            {tip}
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-
-                    <div>
-                      <label className="block text-[11px] sm:text-xs font-semibold text-stone-600 mb-1.5">
-                        {referansKisiMi
-                          ? "Prim Alıcısı / Bağlı Temsilci (Örn: Enver Süğlün)"
-                          : "Referans Kişi / Temsilci Seçimi"}
-                      </label>
+                  {/* Kafile / Tur */}
+                  <div className={`${MK_YARIM_MOBIL} min-w-0`}>
+                    <label
+                      className={`${MK_ETIKET} ${manuelTurUyarisi && !aktifTur ? "!text-red-600" : ""}`}
+                    >
+                      Kafile / Tur *
+                    </label>
+                    <div className={manuelTurUyarisi && !aktifTur ? "rounded-xl ring-2 ring-red-400" : ""}>
                       <OzelSecici
-                        disabled={hocaMi}
+                        placeholder="Tur Seçin"
                         secenekler={[
-                          {
-                            value: "",
-                            label: referansKisiMi ? "Primi Kendisi Alır" : "Referans Yok",
-                          },
-                          ...referansAdaylari.map((h) => ({ value: h, label: h })),
-                          {
-                            value: "__DIS_REFERANS__",
-                            label: "+ Yeni Dış Temsilci Ekle",
-                          },
+                          { value: "", label: "Tur Seçin" },
+                          ...turlar.map((t) => ({
+                            value: String(t.id),
+                            label: `${t.ad} (${
+                              umreciler.filter((u) => u.turId === t.id).length
+                            }/${t.kontenjan})`,
+                          })),
                         ]}
-                        seciliDeger={disReferansModu ? "__DIS_REFERANS__" : referansHoca}
+                        seciliDeger={seciliTurId === "" ? "" : String(seciliTurId)}
                         onDegistir={(val) => {
-                          if (val === "__DIS_REFERANS__") {
-                            setDisReferansModu(true);
-                            setReferansHoca("");
-                          } else {
-                            setDisReferansModu(false);
-                            setReferansHoca(val);
-                            setReferansOzelPrimUsd("");
-                          }
+                          setSeciliTurId(val === "" ? "" : Number(val));
+                          if (val) setManuelTurUyarisi(false);
                         }}
                       />
-
-                      {!hocaMi && disReferansModu && (
-                        <div className="flex gap-2 mt-2">
-                          <input
-                            type="text"
-                            placeholder="Temsilci Adı (Örn: Enver Süğlün)"
-                            value={referansHoca}
-                            onChange={(e) => setReferansHoca(e.target.value)}
-                            className="flex-1 min-w-0 h-9 border border-stone-300 rounded-xl px-3 bg-white text-xs font-semibold focus:outline-none focus:border-[var(--ns-accent,#DFB468)] transition"
-                          />
-                          <input
-                            type="number"
-                            min={0}
-                            placeholder="Prim ($)"
-                            title="Bu yolcu için referans kişiye verilecek prim ($)"
-                            value={referansOzelPrimUsd}
-                            onChange={(e) => setReferansOzelPrimUsd(e.target.value)}
-                            className="w-24 h-9 border border-stone-300 rounded-xl px-2.5 bg-white text-xs font-bold text-center focus:outline-none focus:border-[var(--ns-accent,#DFB468)] transition"
-                          />
-                        </div>
-                      )}
-                    </div>
-
-                    <div className="space-y-2 pt-2 border-t border-stone-100">
-                      <div className="h-10 px-3 rounded-xl bg-white border border-stone-200 flex items-center justify-between gap-2">
-                        <label className="touch-manipulation flex items-center gap-2 text-xs font-bold text-[var(--ns-accent-text,#8C662E)] cursor-pointer min-w-0">
-                          <input
-                            type="checkbox"
-                            checked={hocaMi}
-                            onChange={(e) => {
-                              setHocaMi(e.target.checked);
-                              if (e.target.checked) setReferansKisiMi(false);
-                            }}
-                            className="w-4 h-4 accent-[#141416] shrink-0"
-                          />
-                          <span className="truncate">Kafile Hocası</span>
-                        </label>
-                        {hocaMi && (
-                          <input
-                            type="number"
-                            min={0}
-                            placeholder="Prim $"
-                            title="Kişi Başı Prim ($)"
-                            value={hocaOzelPrimUsd}
-                            onChange={(e) => setHocaOzelPrimUsd(e.target.value)}
-                            className="w-20 h-7 border border-stone-300 rounded-lg px-2 text-xs font-bold text-center shrink-0 focus:outline-none focus:border-[var(--ns-accent,#DFB468)]"
-                          />
-                        )}
-                      </div>
-
-                      <div className="h-10 px-3 rounded-xl bg-white border border-stone-200 flex items-center justify-between gap-2">
-                        <label className="touch-manipulation flex items-center gap-2 text-xs font-bold text-stone-800 cursor-pointer min-w-0">
-                          <input
-                            type="checkbox"
-                            checked={referansKisiMi}
-                            onChange={(e) => {
-                              setReferansKisiMi(e.target.checked);
-                              if (e.target.checked) setHocaMi(false);
-                            }}
-                            className="w-4 h-4 accent-[#141416] shrink-0"
-                          />
-                          <span className="truncate">Referans Kişi</span>
-                        </label>
-                        {referansKisiMi && (
-                          <input
-                            type="number"
-                            min={0}
-                            placeholder="Prim $"
-                            title="Kişi Başı Prim ($)"
-                            value={hocaOzelPrimUsd}
-                            onChange={(e) => setHocaOzelPrimUsd(e.target.value)}
-                            className="w-20 h-7 border border-stone-300 rounded-lg px-2 text-xs font-bold text-center shrink-0 focus:outline-none focus:border-[var(--ns-accent,#DFB468)]"
-                          />
-                        )}
-                      </div>
-
-                      <div className="h-10 px-3 rounded-xl bg-white border border-stone-200 flex items-center justify-between gap-2">
-                        <label className="touch-manipulation flex items-center gap-2 text-xs font-bold text-stone-800 cursor-pointer min-w-0">
-                          <input
-                            type="checkbox"
-                            checked={ucretsizMi}
-                            onChange={(e) => setUcretsizMi(e.target.checked)}
-                            className="w-4 h-4 accent-[#141416] shrink-0"
-                          />
-                          <span className="truncate">Ücretsiz (0 $)</span>
-                        </label>
-                        {!ucretsizMi && (
-                          <input
-                            type="number"
-                            min={0}
-                            placeholder={
-                              otomatikFiyat > 0 ? `${otomatikFiyat} $` : "Tutar $"
-                            }
-                            title="Anlaşılan Toplam Tutar ($) — Boş bırakırsanız liste fiyatı uygulanır"
-                            value={ozelTutarUsd}
-                            onChange={(e) => setOzelTutarUsd(e.target.value)}
-                            className="w-24 h-7 border border-stone-300 rounded-lg px-2 text-xs font-bold text-center shrink-0 focus:outline-none focus:border-[var(--ns-accent,#DFB468)]"
-                          />
-                        )}
-                      </div>
-                    <div className="pt-1 space-y-1.5">
-                        <label className="block text-[11px] font-semibold text-stone-500">
-                          Maliyet Muafiyetleri (Örn: Vizesi var, otel/çanta muaf)
-                        </label>
-                        <div className="grid grid-cols-5 gap-1">
-                          {MUAFIYET_SECENEKLERI.map((m) => {
-                            const secili = muafGiderler.includes(m.id);
-                            return (
-                              <button
-                                key={m.id}
-                                type="button"
-                                onClick={() =>
-                                  setMuafGiderler((prev) =>
-                                    prev.includes(m.id)
-                                      ? prev.filter((x) => x !== m.id)
-                                      : [...prev, m.id]
-                                  )
-                                }
-                                className={
-                                  "touch-manipulation h-8 rounded-xl text-[11px] font-bold border transition " +
-                                  (secili
-                                    ? "bg-[#141416] text-[var(--ns-accent,#DFB468)] border-[#141416]"
-                                    : "bg-white text-stone-600 border-stone-200 hover:bg-stone-50")
-                                }
-                              >
-                                {m.etiket}
-                              </button>
-                            );
-                          })}
-                        </div>
-                      </div>
                     </div>
                   </div>
 
-                  <div className="flex flex-wrap items-center justify-end gap-2 pt-3 border-t border-stone-100">
+                  {/* Referans / Temsilci */}
+                  <div className={`${MK_YARIM_MOBIL} min-w-0`}>
+                    <label className={MK_ETIKET}>
+                      {referansKisiMi ? "Prim Alıcısı / Temsilci" : "Referans / Temsilci"}
+                    </label>
+                    <OzelSecici
+                      disabled={hocaMi}
+                      secenekler={[
+                        {
+                          value: "",
+                          label: hocaMi
+                            ? "Kafile Hocası"
+                            : referansKisiMi
+                            ? "Primi Kendisi Alır"
+                            : "Referans Yok",
+                        },
+                        ...referansAdaylari.map((h) => ({ value: h, label: h })),
+                        { value: "__DIS_REFERANS__", label: "+ Yeni Temsilci Ekle" },
+                      ]}
+                      seciliDeger={hocaMi ? "" : disReferansModu ? "__DIS_REFERANS__" : referansHoca}
+                      onDegistir={(val) => {
+                        if (val === "__DIS_REFERANS__") {
+                          setDisReferansModu(true);
+                          setReferansHoca("");
+                        } else {
+                          setDisReferansModu(false);
+                          setReferansHoca(val);
+                          setReferansOzelPrimUsd("");
+                        }
+                      }}
+                    />
+                  </div>
+
+                  {/* Telefon */}
+                  <div className={`${MK_YARIM_MOBIL} min-w-0`}>
+                    <label className={MK_ETIKET}>Telefon</label>
+                    <input
+                      ref={telRef}
+                      type="text"
+                      placeholder="05XX XXX XX XX"
+                      value={telefon}
+                      onChange={(e) => setTelefon(e.target.value)}
+                      onKeyDown={(e) => handleEnterGecis(e)}
+                      className={MK_KUTU}
+                    />
+                  </div>
+
+                  {/* Yeni dış temsilci (adı + özel prim) */}
+                  {!hocaMi && disReferansModu && (
+                    <div className={`${MK_TAM} grid grid-cols-3 gap-2 sm:gap-3`}>
+                      <input
+                        type="text"
+                        autoFocus
+                        placeholder="Yeni Temsilci Adı Soyadı..."
+                        value={referansHoca}
+                        onChange={(e) => setReferansHoca(e.target.value)}
+                        className={`${MK_KUTU} col-span-2 font-semibold uppercase`}
+                      />
+                      <input
+                        type="number"
+                        min={0}
+                        placeholder="Özel Prim ($)"
+                        title="Bu yolcu için referans kişiye verilecek prim ($)"
+                        value={referansOzelPrimUsd}
+                        onChange={(e) => setReferansOzelPrimUsd(e.target.value)}
+                        className={`${MK_KUTU} font-bold text-center`}
+                      />
+                    </div>
+                  )}
+
+                  {/* Görev / Rol (+ prim) */}
+                  <div className={`${MK_YARIM_MOBIL} min-w-0`}>
+                    <label className={MK_ETIKET}>Görev / Rol</label>
+                    <div className="flex gap-1.5 h-10 min-w-0">
+                      <div className="flex-1 min-w-0 grid grid-cols-2 gap-1 bg-white p-1 rounded-xl border border-stone-300 items-center h-full">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setHocaMi(!hocaMi);
+                            if (!hocaMi) setReferansKisiMi(false);
+                          }}
+                          className={`${MK_SEGMENT_BUTON} ${hocaMi ? MK_SECILI : MK_SECILI_DEGIL}`}
+                        >
+                          <span className="sm:hidden">Hoca</span>
+                          <span className="hidden sm:inline">Kafile Hocası</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setReferansKisiMi(!referansKisiMi);
+                            if (!referansKisiMi) setHocaMi(false);
+                          }}
+                          className={`${MK_SEGMENT_BUTON} ${referansKisiMi ? MK_SECILI : MK_SECILI_DEGIL}`}
+                        >
+                          {/* Telefonda prim kutusu açıkken sığması için kısaltılır */}
+                          {hocaMi || referansKisiMi ? (
+                            <>
+                              <span className="sm:hidden">Ref.</span>
+                              <span className="hidden sm:inline">Referans</span>
+                            </>
+                          ) : (
+                            "Referans"
+                          )}
+                        </button>
+                      </div>
+                      {(hocaMi || referansKisiMi) && (
+                        <input
+                          type="number"
+                          min={0}
+                          placeholder="Prim $"
+                          title="Kişi Başı Prim ($)"
+                          value={hocaOzelPrimUsd}
+                          onChange={(e) => setHocaOzelPrimUsd(e.target.value)}
+                          className="w-14 sm:w-20 shrink-0 h-10 border border-stone-300 rounded-xl px-1 text-[11px] sm:text-xs font-bold text-center bg-white focus:outline-none focus:border-[var(--ns-accent,#DFB468)] animate-ns-pop"
+                        />
+                      )}
+                    </div>
+                  </div>
+
+                  {/* Ücret Durumu (masaüstü; telefonda "Anlaşılan" başlığındaki düğmeye taşınır) */}
+                  <div className="hidden sm:block min-w-0">
+                    <label className={MK_ETIKET}>Ücret Durumu</label>
                     <button
                       type="button"
-                      onClick={() => setAnaMod("liste")}
-                      className="touch-manipulation px-4 py-2.5 rounded-xl border border-stone-200 text-stone-600 hover:bg-stone-50 text-xs font-bold transition"
+                      onClick={() => setUcretsizMi(!ucretsizMi)}
+                      className={`touch-manipulation w-full h-10 px-3 rounded-xl border text-xs font-bold inline-flex items-center justify-center gap-1.5 transition cursor-pointer truncate ${
+                        ucretsizMi
+                          ? "bg-[#141416] text-[var(--ns-accent,#DFB468)] border-[#141416] shadow-2xs"
+                          : "bg-white text-stone-600 border-stone-300 hover:bg-stone-50"
+                      }`}
                     >
-                      Listeye Dön
+                      {ucretsizMi && <Check className="w-3.5 h-3.5 shrink-0" />}
+                      <span className="truncate">Ücretsiz (0 $)</span>
                     </button>
-                    <button
-                      type="submit"
-                      className="touch-manipulation flex-1 sm:flex-none justify-center bg-gradient-to-r from-[var(--ns-accent,#DFB468)] to-[var(--ns-accent-dark,#C59B52)] hover:opacity-95 text-[var(--ns-accent-fg,#111113)] font-bold py-2.5 px-5 rounded-xl text-xs sm:text-sm transition shadow-xs"
-                    >
-                      + Umreciyi Kaydet
-                    </button>
+                  </div>
+
+                  {/* Anlaşılan Tutar */}
+                  <div className={`${MK_YARIM_MOBIL} min-w-0`}>
+                    <label className="h-4 flex items-center justify-between gap-1 text-[10.5px] sm:text-[11px] font-semibold text-stone-500 mb-1 leading-none">
+                      <span className="truncate">Anlaşılan ($)</span>
+                      {!ucretsizMi && otomatikFiyat > 0 && (
+                        <span className="hidden sm:inline text-[10px] font-semibold text-stone-400 truncate">
+                          Liste: {otomatikFiyat}$
+                        </span>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => setUcretsizMi(!ucretsizMi)}
+                        className={`sm:hidden touch-manipulation shrink-0 inline-flex items-center gap-0.5 px-1.5 h-4 rounded-md text-[9.5px] font-bold transition ${
+                          ucretsizMi
+                            ? "bg-[#141416] text-[var(--ns-accent,#DFB468)]"
+                            : "bg-stone-100 text-stone-500"
+                        }`}
+                      >
+                        {ucretsizMi && <Check className="w-2.5 h-2.5" />}
+                        Ücretsiz
+                      </button>
+                    </label>
+                    {ucretsizMi ? (
+                      <div className="w-full h-10 px-2 rounded-xl border border-stone-200 bg-stone-50 flex items-center justify-center text-xs font-bold text-stone-400 tabular-nums select-none truncate">
+                        0 $ (Ücretsiz)
+                      </div>
+                    ) : (
+                      <div className="w-full h-10 px-3 rounded-xl border border-stone-300 bg-white focus-within:border-[var(--ns-accent,#DFB468)] flex items-center transition-colors">
+                        <input
+                          type="number"
+                          min={0}
+                          placeholder={otomatikFiyat > 0 ? String(otomatikFiyat) : "0"}
+                          title="Anlaşılan Toplam Tutar ($) — Boş bırakırsanız liste fiyatı uygulanır"
+                          value={ozelTutarUsd}
+                          onChange={(e) => setOzelTutarUsd(e.target.value)}
+                          className="flex-1 min-w-0 h-full text-center font-bold text-xs sm:text-[13px] text-stone-900 bg-transparent focus:outline-none tabular-nums"
+                        />
+                        <span className="text-xs font-bold text-stone-400 select-none shrink-0">$</span>
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Maliyet Muafiyetleri */}
+                  <div className={`${MK_TAM} min-w-0`}>
+                    <label className={MK_ETIKET}>
+                      Maliyet Muafiyetleri
+                      <span className="hidden sm:inline">
+                        &nbsp;(Ödenmeyecek Giderler — örn. vizesi var, otel/çanta muaf)
+                      </span>
+                    </label>
+                    <div className={`${MK_SEGMENT} !grid-cols-5`}>
+                      {MUAFIYET_SECENEKLERI.map((m) => {
+                        const secili = muafGiderler.includes(m.id);
+                        return (
+                          <button
+                            key={m.id}
+                            type="button"
+                            onClick={() =>
+                              setMuafGiderler((prev) =>
+                                prev.includes(m.id) ? prev.filter((x) => x !== m.id) : [...prev, m.id]
+                              )
+                            }
+                            className={`${MK_SEGMENT_BUTON} ${secili ? MK_SECILI : MK_SECILI_DEGIL}`}
+                          >
+                            {m.etiket}
+                          </button>
+                        );
+                      })}
+                    </div>
                   </div>
                 </div>
               </div>
 
-              {manuelKayitBalonu && (
-                <div className="flex justify-end">
-                  <div className="inline-flex items-center gap-2.5 bg-[#141416] text-emerald-300 border-2 border-emerald-500 px-4 py-3 rounded-2xl shadow-lg text-xs sm:text-sm font-bold animate-ns-pop">
-                    <CheckCircle2 className="w-5 h-5 text-emerald-400 shrink-0" />
-                    <span>{manuelKayitBalonu.isim} kafileye kaydedildi ✓</span>
-                    <button
-                      type="button"
-                      onClick={() => setManuelKayitBalonu(null)}
-                      className="text-stone-400 hover:text-white ml-1"
-                    >
-                      <X className="w-4 h-4" />
-                    </button>
-                  </div>
+              {/* Alt Butonlar */}
+              <div className="px-3.5 sm:px-5 py-3 border-t border-stone-100 bg-stone-50 flex items-center justify-end gap-2">
+                <div className="flex-1 min-w-0">
+                  <BildirimKutusu
+                    satirIci
+                    mesaj={manuelKayitBalonu ? `${manuelKayitBalonu.isim} kafileye kaydedildi ✓` : ""}
+                    onKapat={() => setManuelKayitBalonu(null)}
+                  />
                 </div>
-              )}
+                <button
+                  type="button"
+                  onClick={() => setAnaMod("liste")}
+                  className="touch-manipulation h-10 px-4 rounded-xl border border-stone-200 bg-white text-stone-600 text-xs font-bold hover:bg-stone-100 transition cursor-pointer shrink-0"
+                >
+                  Listeye Dön
+                </button>
+                <button
+                  type="submit"
+                  className="touch-manipulation h-10 px-5 rounded-xl bg-gradient-to-r from-[var(--ns-accent,#DFB468)] to-[var(--ns-accent-dark,#C59B52)] hover:opacity-95 text-[var(--ns-accent-fg,#111113)] text-xs sm:text-sm font-bold inline-flex items-center gap-1.5 transition shadow-xs cursor-pointer shrink-0"
+                >
+                  <UserPlus className="w-4 h-4" />
+                  Umreciyi Kaydet
+                </button>
+              </div>
             </form>
           )}
         </div>

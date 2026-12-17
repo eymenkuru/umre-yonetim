@@ -2,6 +2,7 @@
 
 import React, { useState, useRef, useEffect } from "react";
 import { ChevronDown, Check } from "lucide-react";
+import YuzenMenu from "./YuzenMenu";
 import { TurPaketi, Umreci } from "./TurHesaplayici";
 
 interface Props {
@@ -26,6 +27,8 @@ export default function TurSecici({
 }: Props) {
   const [acik, setAcik] = useState(false);
   const kapsayiciRef = useRef<HTMLDivElement>(null);
+  // Menü <body>'ye çizildiği için dışarı tıklama kontrolünde ayrıca bakılır
+  const menuRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     if (!acik) return;
@@ -42,6 +45,7 @@ export default function TurSecici({
     const disariTiklandi = (e: MouseEvent) => {
       const hedef = e.target as HTMLElement | null;
       if (hedef?.closest("[data-ns-geri-buton='true']")) return;
+      if (menuRef.current?.contains(e.target as Node)) return;
       if (kapsayiciRef.current && !kapsayiciRef.current.contains(e.target as Node)) {
         setAcik(false);
       }
@@ -85,7 +89,11 @@ export default function TurSecici({
       </button>
 
       {acik && (
-        <div className="absolute right-0 left-0 mt-1.5 z-50 bg-white rounded-2xl border border-stone-200/90 shadow-xl py-1.5 max-h-60 overflow-y-auto animate-ns-pop">
+        <YuzenMenu
+          capaRef={kapsayiciRef}
+          menuRef={menuRef}
+          className="bg-white rounded-2xl border border-stone-200/90 shadow-xl py-1.5 animate-ns-pop"
+        >
           {tumunuGoster && (
             <button
               type="button"
@@ -130,7 +138,7 @@ export default function TurSecici({
               </button>
             );
           })}
-        </div>
+        </YuzenMenu>
       )}
     </div>
   );

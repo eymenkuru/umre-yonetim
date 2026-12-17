@@ -12,6 +12,7 @@ import {
   Pencil,
 } from "lucide-react";
 import { TurPaketi, Umreci } from "./TurHesaplayici";
+import { hataKaydet } from "../lib/hataKaydi";
 
 export interface TurChecklistMaddesi {
   id: string;
@@ -105,7 +106,9 @@ export const turChecklistGetir = (
         const parsed = JSON.parse(kayitli);
         if (Array.isArray(parsed) && parsed.length > 0) hamListe = parsed;
       }
-    } catch {}
+    } catch (hata) {
+      hataKaydet("Tur checklist kaydı okunamadı", hata);
+    }
   }
 
   if (!hamListe) return varsayilanListeUret(tur.id);
@@ -117,7 +120,9 @@ export const turChecklistGetir = (
         "nurusiyah_checklist_v1_" + tur.id,
         JSON.stringify(sonuc.liste)
       );
-    } catch {}
+    } catch (hata) {
+      hataKaydet("Tur checklist kaydedilemedi", hata);
+    }
   }
   return sonuc.liste;
 };
@@ -236,7 +241,9 @@ export default function TurChecklistModali({
         "nurusiyah_checklist_v1_" + tur.id,
         JSON.stringify(yeniListe)
       );
-    } catch {}
+    } catch (hata) {
+      hataKaydet("Tur checklist kaydedilemedi", hata);
+    }
     if (onTurGuncelle) {
       onTurGuncelle({ ...tur, checklist: yeniListe });
     }

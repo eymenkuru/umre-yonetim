@@ -23,10 +23,12 @@ import {
 } from "lucide-react";
 import Tesseract, { PSM } from "tesseract.js";
 import { TurPaketi, Umreci } from "./TurHesaplayici";
-import TurSecici from "./TurSecici";
 import OzelSecici from "./OzelSecici";
 import OzelTarihSecici from "./OzelTarihSecici";
+import { yeniId } from "../lib/kimlik";
+import { hataKaydet } from "../lib/hataKaydi";
 
+import BildirimKutusu from "./BildirimKutusu";
 const SUPABASE_URL = "https://qujpptzycjoiesrmuhmw.supabase.co";
 const SUPABASE_KEY = "sb_publishable_vHKonYCTIWcLekgvLi-RaA_0QvVtmJw";
 
@@ -937,7 +939,9 @@ export function pasaportTaramaAktifVeyaTaslakVarMi(
         const parsed = JSON.parse(kayitli);
         if (Array.isArray(parsed) && parsed.length > 0) return true;
       }
-    } catch {}
+    } catch (hata) {
+      hataKaydet("Pasaport taslağı oturum hafızasından okunamadı", hata);
+    }
   }
   return false;
 }
@@ -952,9 +956,13 @@ export default function PasaportTarayici({
   const depolamaAnahtari = `ns_pasaport_taslak_${varsayilanTurId ?? "genel"}`;
   const [islemModu, setIslemModu] = useState<TopluIslemModu>(varsayilanIslemModu);
 
-  useEffect(() => {
+  // Dışarıdan gelen işlem modu değişince içerideki seçimi de güncelle
+  // (eskiden useEffect ile ikinci bir çizimde yapılıyordu).
+  const [oncekiVarsayilanMod, setOncekiVarsayilanMod] = useState(varsayilanIslemModu);
+  if (varsayilanIslemModu !== oncekiVarsayilanMod) {
+    setOncekiVarsayilanMod(varsayilanIslemModu);
     setIslemModu(varsayilanIslemModu);
-  }, [varsayilanIslemModu]);
+  }
   const [taraniyor, setTaraniyor] = useState<boolean>(
     () => arkaPlanDurumStore[depolamaAnahtari]?.taraniyor ?? false
   );
@@ -997,7 +1005,9 @@ export default function PasaportTarayici({
         if (!Number.isNaN(num)) return num;
       }
       sessionStorage.removeItem(turDepolamaAnahtari);
-    } catch {}
+    } catch (hata) {
+      hataKaydet("Pasaport hedef tur hafızası okunamadı", hata);
+    }
     return "";
   });
 
@@ -1010,7 +1020,9 @@ export default function PasaportTarayici({
       } else {
         sessionStorage.removeItem(turDepolamaAnahtari);
       }
-    } catch {}
+    } catch (hata) {
+      hataKaydet("Pasaport hedef tur hafızası kaydedilemedi", hata);
+    }
   }, [seciliTurId, varsayilanTurId, turDepolamaAnahtari, taraniyor, taslakListe.length]);
 
   const [turSecimUyarisi, setTurSecimUyarisi] = useState<boolean>(false);
@@ -1046,7 +1058,9 @@ export default function PasaportTarayici({
         } else {
           sessionStorage.removeItem(depolamaAnahtari);
         }
-      } catch {}
+      } catch (hata) {
+        hataKaydet("Pasaport taslağı kaydedilemedi", hata);
+      }
     }
     _setTaslakListe([...sonraki]);
     arkaPlanTaslakBildir(depolamaAnahtari);
@@ -1085,7 +1099,9 @@ export default function PasaportTarayici({
       kontrol.controllers.forEach((c) => {
         try {
           c.abort();
-        } catch {}
+        } catch {
+          // Zaten bitmiş bir isteği durdurmak hata verebilir; bilerek sessiz bırakıldı.
+        }
       });
       kontrol.controllers.clear();
     }
@@ -2332,7 +2348,9 @@ export default function PasaportTarayici({
           let errJson: { gunlukKotaDoldu?: boolean } | null = null;
           try {
             errJson = await res.json();
-          } catch {}
+          } catch {
+            // Sunucu hata cevabı JSON değilse okunamaz; bu durumda genel hata mesajı kullanılıyor.
+          }
 
           if (errJson?.gunlukKotaDoldu) {
             return { items: [], gunlukKotaDoldu: true };
@@ -2571,7 +2589,9 @@ const cokluDosyaSecildi = async (e: React.ChangeEvent<HTMLInputElement>) => {
       arkaPlanTaslakStore[depolamaAnahtari] = guncel;
       try {
         sessionStorage.setItem(depolamaAnahtari, JSON.stringify(guncel));
-      } catch {}
+      } catch (hata) {
+        hataKaydet("Pasaport taslağı kaydedilemedi", hata);
+      }
       _setTaslakListe([...guncel]);
       arkaPlanTaslakBildir(depolamaAnahtari);
     };
@@ -2585,7 +2605,9 @@ const cokluDosyaSecildi = async (e: React.ChangeEvent<HTMLInputElement>) => {
       arkaPlanTaslakStore[depolamaAnahtari] = guncel;
       try {
         sessionStorage.setItem(depolamaAnahtari, JSON.stringify(guncel));
-      } catch {}
+      } catch (hata) {
+        hataKaydet("Pasaport taslağı kaydedilemedi", hata);
+      }
       _setTaslakListe([...guncel]);
       arkaPlanTaslakBildir(depolamaAnahtari);
     };
@@ -2863,7 +2885,9 @@ const cokluDosyaSecildi = async (e: React.ChangeEvent<HTMLInputElement>) => {
             try {
               const img = await gorselYukle(dosya);
               yukluGorseller.push({ idx, img });
-            } catch {}
+            } catch (hata) {
+              hataKaydet("Pasaport görseli yüklenemedi", hata);
+            }
           })
         );
         yukluGorseller.sort((a, b) => a.idx - b.idx);
@@ -2929,8 +2953,8 @@ const cokluDosyaSecildi = async (e: React.ChangeEvent<HTMLInputElement>) => {
                   const kart = sonucTaslakOlustur(idx, enIyiSonuc, enIyiGorselUrl);
                   sonuclar[idx] = kart;
                   canliKartEkle([kart]);
-                } catch {
-                  // Atla
+                } catch (hata) {
+                  hataKaydet("Pasaport görseli okunamadı (OCR)", hata);
                 } finally {
                   tamamlanan++;
                   akis.fazBaslangic = Date.now();
@@ -3140,8 +3164,7 @@ const cokluDosyaSecildi = async (e: React.ChangeEvent<HTMLInputElement>) => {
 
   const taslakOgesiniUmreciyeCevir = (
     t: TarananKisi,
-    hedefTur: TurPaketi,
-    index: number
+    hedefTur: TurPaketi
   ): Umreci => {
     let paketFiyati =
       t.odaTipi === "2 Kişilik"
@@ -3172,7 +3195,7 @@ const cokluDosyaSecildi = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const rolSahibiMi = t.hocaMi || t.referansKisiMi;
 
     return {
-      id: Date.now() + index,
+      id: yeniId(),
       adSoyad: t.adSoyad.toLocaleUpperCase("tr-TR").trim(),
       tcNo: t.tcNo.trim(),
       telefon: t.telefon.trim(),
@@ -3222,7 +3245,9 @@ const cokluDosyaSecildi = async (e: React.ChangeEvent<HTMLInputElement>) => {
           } else {
             sessionStorage.removeItem(depolamaAnahtari);
           }
-        } catch {}
+        } catch (hata) {
+          hataKaydet("Kalan pasaport taslağı kaydedilemedi", hata);
+        }
       }
 
       setTaslakListe(kalanTaslak);
@@ -3273,7 +3298,7 @@ const cokluDosyaSecildi = async (e: React.ChangeEvent<HTMLInputElement>) => {
         );
         bildirimGoster(`"${aktifTurObj.ad}" kaydına pasaport işlendi ✓`);
       } else {
-        const yeniKayit = taslakOgesiniUmreciyeCevir(kisi, aktifTurObj, 0);
+        const yeniKayit = taslakOgesiniUmreciyeCevir(kisi, aktifTurObj);
         onTopluKaydet([yeniKayit], [], { sayfadaKal: true });
         bildirimGoster(`${yeniKayit.adSoyad} → "${aktifTurObj.ad}" turuna kaydedildi ✓`);
       }
@@ -3296,7 +3321,7 @@ const cokluDosyaSecildi = async (e: React.ChangeEvent<HTMLInputElement>) => {
       const guncellenecekler: (Partial<Umreci> & { id: number; pasaportNo: string; tcNo: string })[] = [];
       const islenenIdSet = new Set<number>();
 
-      taslakListe.forEach((t, index) => {
+      taslakListe.forEach((t) => {
         const eslesenBuTurde =
           t.eslesenUmreciId !== "" &&
           mevcutTurYolculari.some((u) => u.id === Number(t.eslesenUmreciId));
@@ -3338,7 +3363,7 @@ const cokluDosyaSecildi = async (e: React.ChangeEvent<HTMLInputElement>) => {
         } else if (t.adSoyad.trim().length > 0) {
           if (islemModu === "sadece-guncelle") return;
           islenenIdSet.add(t.geciciId);
-          yeniEklenecekler.push(taslakOgesiniUmreciyeCevir(t, aktifTurObj, index));
+          yeniEklenecekler.push(taslakOgesiniUmreciyeCevir(t, aktifTurObj));
         }
       });
 
@@ -4832,27 +4857,7 @@ const cokluDosyaSecildi = async (e: React.ChangeEvent<HTMLInputElement>) => {
         </div>
       )}
 
-      {kayitBildirimi &&
-        typeof document !== "undefined" &&
-        createPortal(
-          <div
-            style={{ bottom: "calc(env(safe-area-inset-bottom, 0px) + 5.5rem)" }}
-            className="fixed inset-x-0 z-[950] px-4 pointer-events-none flex justify-center animate-ns-pop"
-          >
-            <div className="pointer-events-auto inline-flex items-center gap-2.5 bg-[#141416] text-emerald-300 border border-emerald-500/80 px-4 py-2.5 rounded-2xl shadow-2xl text-xs sm:text-sm font-bold max-w-md">
-              <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
-              <span className="truncate">{kayitBildirimi}</span>
-              <button
-                type="button"
-                onClick={() => setKayitBildirimi("")}
-                className="text-stone-400 hover:text-white ml-1 shrink-0"
-              >
-                <X className="w-3.5 h-3.5" />
-              </button>
-            </div>
-          </div>,
-          document.body
-        )}
+      <BildirimKutusu mesaj={kayitBildirimi} onKapat={() => setKayitBildirimi("")} />
     </div>
   );
 }

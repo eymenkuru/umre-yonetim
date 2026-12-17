@@ -26,6 +26,10 @@ import TurChecklistModali, {
   TurChecklistMaddesi,
   turChecklistOzet,
 } from "./TurChecklistModali";
+import { paraBicimle } from "../lib/bicim";
+import { yeniId } from "../lib/kimlik";
+import { hataKaydet } from "../lib/hataKaydi";
+import { bildir } from "./BildirimKutusu";
 
 export interface SabitGiderKalemi {
   id: string;
@@ -224,6 +228,8 @@ export default function TurHesaplayici({
 
   const [duzenlenenTur, setDuzenlenenTur] = useState<TurPaketi | null>(null);
   const [checklistTur, setChecklistTur] = useState<TurPaketi | null>(null);
+  // Çöp kutusunda "Kalıcı Sil" için onay bekleyen tur (geri alınamaz işlem)
+  const [kaliciSilOnayId, setKaliciSilOnayId] = useState<number | null>(null);
   const [ekFiyatlarAcik, setEkFiyatlarAcik] = useState<boolean>(false);
 
   const [ad, setAd] = useState("");
@@ -265,7 +271,9 @@ export default function TurHesaplayici({
         const parsed = JSON.parse(kayitli);
         if (Array.isArray(parsed)) return parsed;
       }
-    } catch {}
+    } catch (hata) {
+      hataKaydet("Sabit gider şablonu okunamadı", hata);
+    }
     return VARSAYILAN_SABIT_GIDERLER;
   };
 
@@ -279,19 +287,9 @@ export default function TurHesaplayici({
 
   const sarToUsdOrani = usdKur > 0 ? sarKur / usdKur : 0.2666;
 
-  const paraGoster = (usdTutar: number): string => {
-    const cevrilmis =
-      varsayilanDoviz === "TL"
-        ? usdTutar * usdKur
-        : varsayilanDoviz === "SAR"
-        ? sarKur > 0
-          ? (usdTutar * usdKur) / sarKur
-          : 0
-        : usdTutar;
-    const sembol =
-      varsayilanDoviz === "TL" ? "₺" : varsayilanDoviz === "SAR" ? "SAR" : "$";
-    return `${Math.round(cevrilmis).toLocaleString("tr-TR")} ${sembol}`;
-  };
+  // Ortak fonksiyon: app/lib/bicim.ts → paraBicimle
+  const paraGoster = (usdTutar: number): string =>
+    paraBicimle(usdTutar, varsayilanDoviz, usdKur, sarKur);
   const aktifKontenjan = Math.max(1, Number(kontenjan) || 45);
 
   const kalemKisiBasiUsdHesapla = (kalem: SabitGiderKalemi): number => {
@@ -431,7 +429,7 @@ export default function TurHesaplayici({
     }));
 
     const paket: TurPaketi = {
-      id: Date.now(),
+      id: yeniId(),
       ad: ad.trim(),
       baslangicTarihi,
       donusTarihi: donusTarihi || undefined,
@@ -439,7 +437,7 @@ export default function TurHesaplayici({
       medineOtel: medineOtel.trim(),
       mekkeGece: Number(mekkeGece),
       medineGece: Number(medineGece),
-      kontenjan: Number(kontenjan),
+      kontenjan: aktifKontenjan,
       ucakBiletiUsd: Number(ucakBiletiUsd),
       mekkeOdaGecelikSar: Number(mekkeOdaGecelikSar),
       medineOdaGecelikSar: Number(medineOdaGecelikSar),
@@ -455,6 +453,7 @@ export default function TurHesaplayici({
     };
 
     onTurKaydet(paket, false);
+    bildir(`"${paket.ad}" turu oluşturuldu.`);
 
     formuSifirla();
     if (onYeniTurKaydedildi) {
@@ -1598,13 +1597,36 @@ export default function TurHesaplayici({
                   >
                     <RotateCcw className="w-3.5 h-3.5" /> Geri Yükle
                   </button>
-                  <button
-                    type="button"
-                    onClick={() => onTurKaliciSil(tur.id)}
-                    className="touch-manipulation inline-flex items-center gap-1 bg-white border border-red-200 text-red-600 hover:bg-red-50 px-3.5 py-2 rounded-xl text-xs font-bold transition"
-                  >
-                    <Trash2 className="w-3.5 h-3.5" /> Kalıcı Sil
-                  </button>
+                  {kaliciSilOnayId === tur.id ? (
+                    <div className="inline-flex items-center gap-1.5 bg-red-50 border border-red-200 rounded-xl pl-3 pr-1 py-1 animate-ns-pop">
+                      <span className="text-[11px] font-bold text-red-700 whitespace-nowrap">Geri alınamaz. Emin misiniz?</span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setKaliciSilOnayId(null);
+                          onTurKaliciSil(tur.id);
+                        }}
+                        className="touch-manipulation px-2.5 py-1 rounded-lg bg-red-600 hover:bg-red-700 text-white text-[11px] font-bold transition"
+                      >
+                        Evet, Sil
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setKaliciSilOnayId(null)}
+                        className="touch-manipulation px-2 py-1 rounded-lg text-stone-500 hover:text-stone-800 hover:bg-white text-[11px] font-semibold transition"
+                      >
+                        Vazgeç
+                      </button>
+                    </div>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => setKaliciSilOnayId(tur.id)}
+                      className="touch-manipulation inline-flex items-center gap-1 bg-white border border-red-200 text-red-600 hover:bg-red-50 px-3.5 py-2 rounded-xl text-xs font-bold transition"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" /> Kalıcı Sil
+                    </button>
+                  )}
                 </div>
               </div>
             ))}

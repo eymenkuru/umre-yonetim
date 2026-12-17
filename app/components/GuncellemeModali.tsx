@@ -13,6 +13,23 @@ import {
   ShieldAlert,
   Zap,
 } from "lucide-react";
+import { hataKaydet } from "../lib/hataKaydi";
+
+// Bir notu "Başlık: açıklama; açıklama" biçiminden ayırır; okunurluk için
+// başlık kalın yazılır, ";" ile ayrılan parçalar ayrı satırlarda gösterilir.
+const notuAyristir = (satir: string): { baslik: string; maddeler: string[] } => {
+  const temiz = satir.replace(/^[-•*]\s*/, "").trim();
+  const ikiNokta = temiz.indexOf(": ");
+  const baslikVar = ikiNokta > 0 && ikiNokta <= 60;
+  const baslik = baslikVar ? temiz.slice(0, ikiNokta).trim() : "";
+  const govde = baslikVar ? temiz.slice(ikiNokta + 2).trim() : temiz;
+  const maddeler = govde
+    .split(/;\s+/)
+    .map((m) => m.trim())
+    .filter(Boolean)
+    .map((m) => m.charAt(0).toLocaleUpperCase("tr-TR") + m.slice(1));
+  return { baslik, maddeler: maddeler.length > 0 ? maddeler : [govde] };
+};
 
 export interface SurumNotuKaydi {
   version: string;
@@ -114,8 +131,8 @@ export default function GuncellemeModali({
           pluginRef.current = registerPlugin<NativeUpdaterPlugin>("AppUpdater");
           setAndroidNativeMi(true);
         }
-      } catch {
-        // Web veya Electron
+      } catch (hata) {
+        hataKaydet("Android güncelleme eklentisi yüklenemedi (web/Electron ortamında normaldir)", hata);
       }
     })();
     return () => {
@@ -326,7 +343,7 @@ export default function GuncellemeModali({
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-md bg-white rounded-3xl border border-stone-200 shadow-2xl overflow-hidden animate-ns-pop"
+        className="w-full max-w-md sm:max-w-lg bg-white rounded-3xl border border-stone-200 shadow-2xl overflow-hidden animate-ns-pop"
       >
         {/* ÜST BAŞLIK */}
         <div className="bg-[#141416] text-white px-5 py-4 flex items-center justify-between gap-3">
@@ -399,23 +416,56 @@ export default function GuncellemeModali({
                       ")"
                     : "Bu Sürümdeki Yenilikler"}
                 </p>
-                <div className="space-y-2.5 max-h-48 overflow-y-auto pr-1">
+                <div className="space-y-3 max-h-[42vh] overflow-y-auto overscroll-contain pr-1 -mr-1">
                   {surumNotGruplari.map((grup) => (
-                    <div key={grup.version} className="space-y-1">
+                    <div key={grup.version} className="space-y-1.5">
                       {surumNotGruplari.length > 1 && (
                         <span className="inline-block px-2 py-0.5 rounded-md bg-[#141416] text-[var(--ns-accent,#DFB468)] font-mono text-[10px] font-bold">
                           v{grup.version}
                         </span>
                       )}
-                      <ul className="space-y-1 text-xs text-stone-700 leading-relaxed">
-                        {grup.notes.map((satir, i) => (
-                          <li key={i} className="flex items-start gap-1.5">
-                            <span className="text-[var(--ns-accent-text,#9E7538)] font-bold">
-                              •
-                            </span>
-                            <span>{satir.replace(/^[-•*]\s*/, "")}</span>
-                          </li>
-                        ))}
+                      <ul className="space-y-1.5">
+                        {grup.notes.map((satir, i) => {
+                          const { baslik, maddeler } = notuAyristir(satir);
+                          return (
+                            <li
+                              key={i}
+                              className="flex items-start gap-2.5 p-2.5 rounded-xl bg-white border border-stone-200/70"
+                            >
+                              <span className="mt-[5px] w-1.5 h-1.5 rounded-full bg-[var(--ns-accent,#DFB468)] shrink-0" />
+                              <div className="min-w-0 space-y-0.5">
+                                {baslik && (
+                                  <p className="text-[13px] font-bold text-stone-900 leading-snug">
+                                    {baslik}
+                                  </p>
+                                )}
+                                {maddeler.length === 1 ? (
+                                  <p
+                                    className={
+                                      baslik
+                                        ? "text-xs text-stone-600 leading-relaxed"
+                                        : "text-[13px] font-semibold text-stone-800 leading-snug"
+                                    }
+                                  >
+                                    {maddeler[0]}
+                                  </p>
+                                ) : (
+                                  <ul className="space-y-0.5">
+                                    {maddeler.map((m, j) => (
+                                      <li
+                                        key={j}
+                                        className="flex items-start gap-1.5 text-xs text-stone-600 leading-relaxed"
+                                      >
+                                        <span className="text-stone-300 shrink-0">–</span>
+                                        <span>{m}</span>
+                                      </li>
+                                    ))}
+                                  </ul>
+                                )}
+                              </div>
+                            </li>
+                          );
+                        })}
                       </ul>
                     </div>
                   ))}

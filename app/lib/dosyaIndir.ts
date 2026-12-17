@@ -2,6 +2,7 @@ import { Capacitor } from "@capacitor/core";
 import { Filesystem, Directory } from "@capacitor/filesystem";
 import { Share } from "@capacitor/share";
 import { LocalNotifications } from "@capacitor/local-notifications";
+import { hataKaydet } from "./hataKaydi";
 
 function blobToBase64(blob: Blob): Promise<string> {
   return new Promise((resolve, reject) => {
@@ -67,8 +68,8 @@ export async function dosyaIndir(blob: Blob, dosyaAdi: string): Promise<void> {
         ],
       });
     }
-  } catch {
-    // Bildirim izni yoksa sessizce devam et
+  } catch (hata) {
+    hataKaydet("İndirme bildirimi gösterilemedi", hata);
   }
 
   // Dosyayı hemen açabilmek / paylaşabilmek için sistem menüsünü aç
@@ -79,6 +80,6 @@ export async function dosyaIndir(blob: Blob, dosyaAdi: string): Promise<void> {
       dialogTitle: `${dosyaAdi} dosyasını aç veya paylaş`,
     });
   } catch {
-    // Kullanıcı paylaşım penceresini kapatırsa hata verme
+    // Kullanıcı paylaşım penceresini kapatınca hata döner; bu normaldir, bilerek sessiz bırakıldı.
   }
 }

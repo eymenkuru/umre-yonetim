@@ -25,6 +25,9 @@ jobs:
       - name: Web Paketini Derle ve Ziple
         run: |
           npm install
+          # Kod kontrolu (~15 sn): React kurallarina aykiri bir hata varsa paket hic yayinlanmaz.
+          # TypeScript kontrolunu zaten npm run build kendisi yapiyor.
+          npx eslint app
           npm run build
           APP_VER=$(node -p "require('./public/version.json').version || require('./package.json').version")
           echo "BUNDLE_NAME=web-bundle-${APP_VER}.zip" >> $GITHUB_ENV

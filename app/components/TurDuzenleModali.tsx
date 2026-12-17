@@ -5,6 +5,7 @@ import { createPortal } from "react-dom";
 import { Check, X, Trash2, Receipt, Plus } from "lucide-react";
 import { TurPaketi, SabitGiderKalemi, Umreci } from "./TurHesaplayici";
 import OzelTarihSecici from "./OzelTarihSecici";
+import { bildir } from "./BildirimKutusu";
 
 interface Props {
   tur: TurPaketi;
@@ -280,6 +281,7 @@ export default function TurDuzenleModali({
       return;
     }
     const yeni: SabitGiderKalemi = {
+      // eslint-disable-next-line react-hooks/purity -- Bu satır sadece kullanıcı işleminde / zamanlayıcıda çalışır, ekran çizilirken değil (yanlış alarm).
       id: `sg-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
       ad: sec.ad,
       tutarUsd: 0,
@@ -439,11 +441,13 @@ export default function TurDuzenleModali({
     onKaydet({
       ...form,
       ad: form.ad.trim().toLocaleUpperCase("tr-TR"),
+      kontenjan: Math.max(1, Number(form.kontenjan) || tur.kontenjan || 45),
       donusTarihi: form.donusTarihi || hesaplananDonus || undefined,
       mekkeOtel: (form.mekkeOtel || "").trim(),
       medineOtel: (form.medineOtel || "").trim(),
       kilitliEkstraGiderler: hesaplanmisGiderler,
     });
+    bildir(`"${form.ad.trim().toLocaleUpperCase("tr-TR")}" turu güncellendi.`);
     onKapat();
   };
 
@@ -582,11 +586,13 @@ export default function TurDuzenleModali({
                       <input
                         type="number"
                         min={1}
+                        placeholder={String(tur.kontenjan || 45)}
                         value={form.kontenjan || ""}
                         onChange={(e) =>
                           setForm({
                             ...form,
-                            kontenjan: Math.max(1, Number(e.target.value) || 0),
+                            // Kutu tamamen silinebilsin (yeni değer yazmak için); boş kalırsa kaydederken eski değer korunur
+                            kontenjan: e.target.value === "" ? 0 : Math.max(0, Number(e.target.value) || 0),
                           })
                         }
                         className="w-full h-8.5 border border-stone-200 rounded-xl px-2 text-center font-bold text-xs bg-white focus:outline-none focus:border-[var(--ns-accent,#DFB468)]"

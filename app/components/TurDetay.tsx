@@ -1,7 +1,7 @@
 "use client";
 
 
-import React, { useState, useEffect, useRef } from "react";
+import React, { useState, useEffect, useRef, useMemo } from "react";
 import { createPortal } from "react-dom";
 import {
   Users,
@@ -40,7 +40,12 @@ import OzelTarihSecici from "./OzelTarihSecici";
 import HizliOdaSecici from "./HizliOdaSecici";
 import TurDuzenleModali from "./TurDuzenleModali";
 import TurChecklistModali, { turChecklistOzet } from "./TurChecklistModali";
+import { paraBicimle, kisaCinsiyet, trSayi } from "../lib/bicim";
+import { yeniId } from "../lib/kimlik";
+import { hataKaydet } from "../lib/hataKaydi";
 
+import BildirimKutusu from "./BildirimKutusu";
+import { bildir } from "./BildirimKutusu";
 interface Props {
   tur: TurPaketi;
   turlar?: TurPaketi[];
@@ -186,14 +191,23 @@ export default function TurDetay({
       : `nurusiyah_kilitli_odalar_v2_${tur.id}`;
   const odalarKapsayiciRef = useRef<HTMLDivElement>(null);
 
-  const aktifDisOdalar =
-    odaSehir === "medine"
-      ? kayitliMedineOdalar ?? kayitliOdalar ?? []
-      : kayitliOdalar ?? [];
-  const aktifDisKilitler =
-    odaSehir === "medine"
-      ? kayitliMedineKilitliOdalar ?? kayitliKilitliOdalar ?? {}
-      : kayitliKilitliOdalar ?? {};
+  // useMemo: Kayıt yoksa her render'da yeni bir boş [] / {} üretilmesin diye.
+  // Eskiden bu yüzden aşağıdaki eşitleme efekti HER render'da boşuna çalışıyordu.
+  // Sonuç aynı; sadece gereksiz çalışma kalktı.
+  const aktifDisOdalar = useMemo(
+    () =>
+      odaSehir === "medine"
+        ? kayitliMedineOdalar ?? kayitliOdalar ?? []
+        : kayitliOdalar ?? [],
+    [odaSehir, kayitliMedineOdalar, kayitliOdalar]
+  );
+  const aktifDisKilitler = useMemo(
+    () =>
+      odaSehir === "medine"
+        ? kayitliMedineKilitliOdalar ?? kayitliKilitliOdalar ?? {}
+        : kayitliKilitliOdalar ?? {},
+    [odaSehir, kayitliMedineKilitliOdalar, kayitliKilitliOdalar]
+  );
 
   const [manuelOdalar, setManuelOdalar] = useState<OdaKarti[]>(() => {
     if (Array.isArray(aktifDisOdalar) && aktifDisOdalar.length > 0) {
@@ -246,7 +260,6 @@ export default function TurDetay({
       aktifBaglamRef.current = aktifBaglam;
       sonDisOdaJsonRef.current = disOdaJson;
       sonDisKilitJsonRef.current = disKilitJson;
-      // eslint-disable-next-line react-hooks/set-state-in-effect
       setManuelOdalar(aktifDisOdalar);
       setKilitliOdalar(aktifDisKilitler);
       setSeciliOdaUyeler({});
@@ -287,7 +300,9 @@ export default function TurDetay({
           JSON.stringify(guncelKilitler)
         );
       }
-    } catch {}
+    } catch (hata) {
+      hataKaydet("Oda yerleşimi kaydedilemedi", hata);
+    }
     onOdalarDegistir?.(tur.id, yeniOdalar, guncelKilitler, odaSehir);
   };
 
@@ -481,7 +496,9 @@ export default function TurDetay({
           "nurusiyah_sabit_temsilciler_v1",
           JSON.stringify(guncel)
         );
-      } catch {}
+      } catch (hata) {
+        hataKaydet("Sabit temsilci listesi güncellenemedi", hata);
+      }
     }
 
     onUmreciGuncelle({
@@ -502,6 +519,7 @@ export default function TurDetay({
           ? 0
           : Math.max(0, Number(editForm.odenenTutar)),
     });
+    bildir(`${editForm.adSoyad.trim()} bilgileri kaydedildi.`);
     setEditDisReferansModu(false);
     setDuzenlenenId(null);
     setEditForm(null);
@@ -516,11 +534,23 @@ export default function TurDetay({
     tur.hocaPrimUsd !== undefined ? Number(tur.hocaPrimUsd) : 50
   );
 
-  useEffect(() => {
+  // Tur ya da turun hoca primi değişince varsayılan prim kutusunu güncelle.
+  // Eskiden bu bir useEffect içindeydi: ekran önce eski değerle çiziliyor,
+  // hemen ardından ikinci kez çiziliyordu. Şimdi aynı iş tek çizimde yapılıyor
+  // (React'in önerdiği "önceki değeri hatırla" yöntemi).
+  const [oncekiPrimKaynagi, setOncekiPrimKaynagi] = useState({
+    turId: tur.id,
+    hocaPrimUsd: tur.hocaPrimUsd,
+  });
+  if (
+    oncekiPrimKaynagi.turId !== tur.id ||
+    oncekiPrimKaynagi.hocaPrimUsd !== tur.hocaPrimUsd
+  ) {
+    setOncekiPrimKaynagi({ turId: tur.id, hocaPrimUsd: tur.hocaPrimUsd });
     setVarsayilanPrimUsd(
       tur.hocaPrimUsd !== undefined ? Number(tur.hocaPrimUsd) : 50
     );
-  }, [tur.id, tur.hocaPrimUsd]);
+  }
   const [odenenPrimler, setOdenenPrimler] = useState<Record<string, boolean>>({});
   const [primKasaMesaji, setPrimKasaMesaji] = useState<string>("");
 
@@ -551,7 +581,9 @@ export default function TurDetay({
           }
         );
         setOdenenPrimler(odenenMap);
-      } catch {}
+      } catch (hata) {
+        hataKaydet("Tur kasa kayıtları okunamadı", hata);
+      }
     };
 
     kasaKontrolEt();
@@ -598,24 +630,9 @@ export default function TurDetay({
     return m ? `${m[3]}.${m[2]}.${m[1]}` : iso;
   };
 
-  const kisaCinsiyet = (c?: string) =>
-    c === "Erkek" || c === "Bay" ? "Bay" : c === "Kadın" || c === "Bayan" ? "Bayan" : "";
-
-  const paraGoster = (usdTutar: number, isaretli = false): string => {
-    const cevrilmis =
-      varsayilanDoviz === "TL"
-        ? usdTutar * usdKur
-        : varsayilanDoviz === "SAR"
-        ? sarKur > 0
-          ? (usdTutar * usdKur) / sarKur
-          : 0
-        : usdTutar;
-    const sembol =
-      varsayilanDoviz === "TL" ? "₺" : varsayilanDoviz === "SAR" ? "SAR" : "$";
-    const yuvarli = Math.round(cevrilmis);
-    const onEk = isaretli && yuvarli > 0 ? "+" : "";
-    return `${onEk}${yuvarli.toLocaleString("tr-TR")} ${sembol}`;
-  };
+  // Ortak fonksiyon: app/lib/bicim.ts → paraBicimle (kisaCinsiyet de oradan geliyor)
+  const paraGoster = (usdTutar: number, isaretli = false): string =>
+    paraBicimle(usdTutar, varsayilanDoviz, usdKur, sarKur, isaretli);
 
   const turYolculari = umreciler.filter((u) => Number(u.turId) === Number(tur.id));
   const baySayisi = turYolculari.filter((u) => u.cinsiyet === "Erkek").length;
@@ -717,7 +734,7 @@ export default function TurDetay({
         const vade = new Date(bugun);
         vade.setMonth(bugun.getMonth() + idx + 1);
         return {
-          id: Date.now() + idx,
+          id: yeniId(),
           vadeTarihi: vade.toLocaleDateString("tr-TR"),
           tutar: idx === 0 ? taksitBasi + kusurat : taksitBasi,
           odendi: false,
@@ -726,6 +743,7 @@ export default function TurDetay({
     );
 
     onUmreciGuncelle({ ...yolcu, taksitPlani: plan });
+    bildir(`${yolcu.adSoyad}: ${yeniTaksitSayisi} taksitlik ödeme planı oluşturuldu.`);
   };
 
   const taksitOde = (yolcu: Umreci, taksitId: number) => {
@@ -842,6 +860,8 @@ export default function TurDetay({
     setOdaUyariMesaji("");
     setSeciliOdaUyeler({});
     odalariKaydet(uretilen, {});
+    const yerlesen = uretilen.reduce((n, o) => n + o.uyeler.length, 0);
+    bildir(`Otomatik dağıtım tamamlandı: ${uretilen.length} oda, ${yerlesen} yolcu yerleştirildi.`);
   };
 
   const seciliUyeleriYeniOdayaTasi = (
@@ -1174,8 +1194,7 @@ export default function TurDetay({
     }
 
     const yeniGider = {
-      // eslint-disable-next-line react-hooks/purity -- This ID is generated only after a user action.
-      id: Date.now(),
+      id: yeniId(),
       tarih: new Date().toLocaleDateString("tr-TR"),
       tip: "Gider",
       kategori: "Hoca & Referans Primleri",
@@ -1194,7 +1213,7 @@ export default function TurDetay({
     );
     setOdenenPrimler((prev) => ({ ...prev, [temizHoca]: true }));
     setPrimKasaMesaji(
-      `${temizHoca} için ${tutarUsd.toLocaleString("tr-TR")} $ prim ödemesi Kasa Gideri olarak işlendi ✓`
+      `${temizHoca} için ${trSayi(tutarUsd)} $ prim ödemesi Kasa Gideri olarak işlendi ✓`
     );
     setTimeout(() => setPrimKasaMesaji(""), 4000);
   };
@@ -3049,6 +3068,7 @@ return (
                   type="button"
                   onClick={() => {
                     setSeciliOdaUyeler({});
+                    // eslint-disable-next-line react-hooks/refs -- Ref burada sadece tıklama/seçim anında okunur, ekran çizilirken değil (yanlış alarm).
                     odalariKaydet([], {});
                   }}
                   className="touch-manipulation px-2 py-1 rounded-lg text-stone-400 hover:text-red-600 hover:bg-red-50 text-[11px] font-semibold transition shrink-0"
@@ -3136,6 +3156,7 @@ return (
                   <button
                     key={t}
                     type="button"
+                    // eslint-disable-next-line react-hooks/refs -- Ref burada sadece tıklama/seçim anında okunur, ekran çizilirken değil (yanlış alarm).
                     onClick={() => seciliUyeleriYeniOdayaTasi(t)}
                     className="touch-manipulation px-3 py-1.5 rounded-xl bg-[var(--ns-accent,#DFB468)] text-[var(--ns-accent-fg,#111113)] text-xs font-bold"
                   >
@@ -3188,6 +3209,7 @@ return (
                       }
                       const idStr = e.dataTransfer.getData("text/plain") || suruklenenUmreciId;
                       if (idStr) {
+                        // eslint-disable-next-line react-hooks/refs -- Ref burada sadece tıklama/seçim anında okunur, ekran çizilirken değil (yanlış alarm).
                         yolcuOdayaTasi(idStr, oda.odaNo);
                       }
                       setSuruklenenUmreciId(null);
@@ -3444,12 +3466,7 @@ return (
 
       {altSekme === "hoca-prim" && (
         <div className="space-y-5">
-          {primKasaMesaji && (
-            <div className="bg-[#141416] text-emerald-300 border border-emerald-700 px-4 py-3 rounded-2xl text-xs font-semibold flex items-center gap-2">
-              <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
-              <span>{primKasaMesaji}</span>
-            </div>
-          )}
+          <BildirimKutusu satirIci mesaj={primKasaMesaji} />
 
           <div className="bg-white p-5 md:p-6 rounded-2xl border border-stone-200 shadow-xs flex flex-wrap items-center justify-between gap-4">
             <div>
@@ -3487,7 +3504,7 @@ return (
               <div>
                 <span className="block text-[11px] text-stone-500">Toplam Prim</span>
                 <span className="text-base font-bold text-[var(--ns-accent-text,#9E7538)]">
-                  {toplamDagıtılacakPrim.toLocaleString("tr-TR")} $
+                  {trSayi(toplamDagıtılacakPrim)} $
                 </span>
               </div>
             </div>
@@ -3545,7 +3562,7 @@ return (
                           Toplam Hakediş
                         </span>
                         <span className="text-lg font-bold text-emerald-700">
-                          {hoca.toplamPrim.toLocaleString("tr-TR")} $
+                          {trSayi(hoca.toplamPrim)} $
                         </span>
                       </div>
                     </div>

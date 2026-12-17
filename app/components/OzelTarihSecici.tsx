@@ -27,9 +27,14 @@ export default function OzelTarihSecici({
   const gizliInputRef = useRef<HTMLInputElement>(null);
   const [metin, setMetin] = React.useState<string>(() => isoToTr(value));
 
-  React.useEffect(() => {
+  // Dışarıdan gelen tarih (value) değişince kutudaki yazıyı güncelle.
+  // Eskiden useEffect ile yapılıyordu (önce eski yazı çiziliyor, sonra
+  // ikinci bir çizim oluyordu). Şimdi tek çizimde güncelleniyor.
+  const [oncekiValue, setOncekiValue] = React.useState(value);
+  if (value !== oncekiValue) {
+    setOncekiValue(value);
     setMetin(isoToTr(value));
-  }, [value]);
+  }
 
   const handleMetinDegis = (e: React.ChangeEvent<HTMLInputElement>) => {
     const rakamlar = e.target.value.replace(/\D/g, "").slice(0, 8);

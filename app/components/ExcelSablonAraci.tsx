@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useCallback } from "react";
 import { createPortal } from "react-dom";
 import ExcelJS from "exceljs";
 import * as XLSX from "xlsx";
@@ -8,7 +8,6 @@ import {
   FileSpreadsheet,
   Trash2,
   Download,
-  CheckCircle2,
   Settings2,
   X,
   Plus,
@@ -16,6 +15,7 @@ import {
 import { TurPaketi, Umreci } from "./TurHesaplayici";
 import { dosyaIndir } from "../lib/dosyaIndir";
 
+import BildirimKutusu from "./BildirimKutusu";
 type AlanAnahtari =
   | ""
   | "siraNo"
@@ -204,10 +204,14 @@ export default function ExcelSablonAraci({
   const [bildirim, setBildirim] = useState("");
 
   const acik = acikDisaridan || icAcik;
-  const setAcik = (val: boolean) => {
-    setIcAcik(val);
-    if (!val && onKapat) onKapat();
-  };
+  // useCallback: Esc / geri tuşu dinleyicisi her zaman güncel onKapat'ı kullansın.
+  const setAcik = useCallback(
+    (val: boolean) => {
+      setIcAcik(val);
+      if (!val && onKapat) onKapat();
+    },
+    [onKapat]
+  );
 
   useEffect(() => {
     if (sablonlar.length > 0) {
@@ -238,7 +242,7 @@ export default function ExcelSablonAraci({
       window.removeEventListener("ns:geri-kapat-liste", geriDinle);
       window.removeEventListener("keydown", tusDinle);
     };
-  }, [acik, duzenlenen]);
+  }, [acik, duzenlenen, setAcik]);
 
   const bildirimGoster = (mesaj: string) => {
     setBildirim(mesaj);
@@ -342,8 +346,10 @@ export default function ExcelSablonAraci({
   };
 
   const sablonSil = (id: string) => {
+    const silinen = sablonlar.find((s) => s.id === id);
     const guncel = sablonlar.filter((s) => s.id !== id);
     kaydetVeGuncelle(guncel);
+    if (silinen) bildirimGoster(`"${silinen.ad}" şablonu silindi.`);
     if (seciliSablon?.id === id) {
       onSablonSec?.(null);
     }
@@ -581,12 +587,7 @@ export default function ExcelSablonAraci({
               </div>
 
               <div className="p-5 overflow-y-auto space-y-4">
-                {bildirim && (
-                  <div className="p-2.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-700 text-xs font-semibold flex items-center gap-2">
-                    <CheckCircle2 className="w-4 h-4 shrink-0" />
-                    <span>{bildirim}</span>
-                  </div>
-                )}
+                <BildirimKutusu satirIci mesaj={bildirim} />
 
                 {duzenlenen ? (
                   <div className="space-y-4 text-xs">

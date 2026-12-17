@@ -9,8 +9,8 @@ import {
   Square,
   Users,
   FileSpreadsheet,
-  CheckCircle2,
   BedDouble,
+  IdCard,
   SlidersHorizontal,
   ChevronDown,
   ChevronUp,
@@ -22,7 +22,12 @@ import Logo from "./Logo";
 import ExcelSablonAraci, { ExcelSablonu } from "./ExcelSablonAraci";
 import type { OdaKarti } from "./TurDetay";
 import { dosyaIndir } from "../lib/dosyaIndir";
+import { hataKaydet } from "../lib/hataKaydi";
+import YakaKartiAraci from "./YakaKartiAraci";
+import { BuyutulebilirAlan, HtmlBelgeOnizleme } from "./BelgeOnizleme";
+import { jpegSayfalarindanPdf, type JpegSayfa } from "../lib/pdfOlustur";
 
+import BildirimKutusu from "./BildirimKutusu";
 interface OdaGrubu {
   id: string;
   turId: number;
@@ -32,12 +37,14 @@ interface OdaGrubu {
   kilitli: boolean;
 }
 
+export type CiktiModu = "yolcu-listesi" | "oda-dagilimi" | "yaka-karti";
+
 interface Props {
   turlar: TurPaketi[];
   umreciler: Umreci[];
   odalamaHaritasi?: Record<string, OdaKarti[]>;
-  disCiktiModu?: "yolcu-listesi" | "oda-dagilimi";
-  onCiktiModuDegistir?: (mod: "yolcu-listesi" | "oda-dagilimi") => void;
+  disCiktiModu?: CiktiModu;
+  onCiktiModuDegistir?: (mod: CiktiModu) => void;
   onSablonGuncelle?: (sablonlar: ExcelSablonu[]) => void;
 }
 
@@ -95,6 +102,11 @@ const turkceBaslikDuzeni = (metin: string): string => {
     .join(" ");
 };
 
+/** Yazdırırken PDF'in önerilen dosya adı için sekme başlığını değiştirir (bileşen dışında: React kuralı) */
+const sekmeBasligiYaz = (baslik: string) => {
+  document.title = baslik;
+};
+
 export default function ListeYazdirmaAraci({
   turlar,
   umreciler,
@@ -104,13 +116,15 @@ export default function ListeYazdirmaAraci({
   onSablonGuncelle,
 }: Props) {
   const [anaSekme, setAnaSekme] = useState<"pdf" | "excel">("pdf");
-  const [yerelCiktiModu, setYerelCiktiModu] = useState<
-    "yolcu-listesi" | "oda-dagilimi"
-  >("yolcu-listesi");
+  const [yerelCiktiModu, setYerelCiktiModu] =
+    useState<CiktiModu>("yolcu-listesi");
   const [odaSehirPdf, setOdaSehirPdf] = useState<"mekke" | "medine">("mekke");
+  // Oda listesi tek şehir içindir; başlıkta yalnızca o şehrin oteli yazar (başlık liste kadar ince kalır)
+  const odaOtelEtiketi = odaSehirPdf === "medine" ? "Medine Otel" : "Mekke Otel";
   const ciktiModu = disCiktiModu ?? yerelCiktiModu;
+  const yakaKartiModu = anaSekme === "pdf" && ciktiModu === "yaka-karti";
 
-  const setCiktiModu = (yeni: "yolcu-listesi" | "oda-dagilimi") => {
+  const setCiktiModu = (yeni: CiktiModu) => {
     setYerelCiktiModu(yeni);
     if (onCiktiModuDegistir) onCiktiModuDegistir(yeni);
   };
@@ -133,6 +147,7 @@ export default function ListeYazdirmaAraci({
     if (seciliTurId === "tumu") return;
     const mevcutMu = turlar.some((t) => String(t.id) === seciliTurId);
     if (!mevcutMu && enYakinAktifTurId !== "tumu") {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- Seçili tur silinmişse en yakın aktif tura geçmek için bilerek efekt içinde yapılıyor.
       setSeciliTurId(enYakinAktifTurId);
     }
   }, [turlar, seciliTurId, enYakinAktifTurId]);
@@ -141,6 +156,11 @@ export default function ListeYazdirmaAraci({
   const [altNot, setAltNot] = useState("");
   const [bildirim, setBildirim] = useState("");
   const logoSvgRef = useRef<HTMLDivElement>(null);
+  const [logoHtml, setLogoHtml] = useState("");
+  React.useEffect(() => {
+    // Gizli <Logo> ancak ekrana çizildikten sonra okunabilir; önizleme bu SVG'yi kullanır.
+    setLogoHtml(logoSvgRef.current?.innerHTML || "");
+  }, []);
   const sablonTetikRef = useRef<((ozelAd?: string) => void) | null>(null);
   const excelSurukleRef = useRef<{
     aktif: boolean;
@@ -232,6 +252,43 @@ export default function ListeYazdirmaAraci({
   const seciliTur = tumTurlarMi
     ? null
     : turlar.find((t) => t.id === Number(seciliTurId)) || turlar[0];
+  const odaOtelAdi =
+    (odaSehirPdf === "medine" ? seciliTur?.medineOtel : seciliTur?.mekkeOtel) || "";
+
+  // Belgenin sağ üst bilgisi: her satırda en fazla iki "Etiket: değer" çifti.
+  // Etiketler sütun sütun alt alta hizalanır (HTML ve tuval çıktısında aynı düzen).
+  const belgeBilgisi = (): [string, string][][] =>
+    ciktiModu === "oda-dagilimi"
+      ? [
+          [["Tur", aktifTurBasligi], ...(odaOtelAdi ? [[odaOtelEtiketi, odaOtelAdi] as [string, string]] : [])],
+          [
+            ["Gidiş", aktifTurTarihi],
+            ["Toplam Oda", `${seciliTurOdalari.length} Oda (${kafileYolculari.length} Kişi)`],
+          ],
+        ]
+      : [
+          [["Tur", aktifTurBasligi]],
+          [
+            ["Tarih", aktifTurTarihi],
+            ["Toplam Yolcu", `${kafileYolculari.length} Kişi`],
+          ],
+        ];
+  const belgeBilgisiHtml = () => {
+    const kac = Math.max(...belgeBilgisi().map((s) => s.length));
+    const hucreler = belgeBilgisi()
+      .map((satir) =>
+        Array.from({ length: kac }, (_, j) => {
+          const cift = satir[j];
+          const ara = j > 0 ? '<div class="bi-ara"></div>' : "";
+          return cift
+            ? `${ara}<div class="bi-e">${cift[0]}:</div><div>${cift[1]}</div>`
+            : `${ara}<div></div><div></div>`;
+        }).join("")
+      )
+      .join("");
+    const sutunlar = Array.from({ length: kac }, (_, j) => (j > 0 ? "14px auto auto" : "auto auto")).join(" ");
+    return `<div class="bi-izgara" style="grid-template-columns:${sutunlar}">${hucreler}</div>`;
+  };
 
   const [siralama, setSiralama] = useState<{
     alan:
@@ -246,16 +303,6 @@ export default function ListeYazdirmaAraci({
       | null;
     yon: "asc" | "desc";
   }>({ alan: null, yon: "asc" });
-
-  const siralamaDegistir = (
-    alan: "tur" | "tcNo" | "pasaportNo" | "telefon" | "odaTipi" | "pnrKodu"
-  ) => {
-    setSiralama((prev) => {
-      if (prev.alan !== alan) return { alan, yon: "asc" };
-      if (prev.yon === "asc") return { alan, yon: "desc" };
-      return { alan: null, yon: "asc" };
-    });
-  };
 
   const soyadGetir = (ad: string) => {
     const p = (ad || "").trim().split(/\s+/);
@@ -367,6 +414,9 @@ export default function ListeYazdirmaAraci({
       return /uçak\s*listesi/i.test(temizAd)
         ? temizAd
         : `${temizAd} UÇAK LİSTESİ`.trim();
+    }
+    if (anaSekme === "pdf" && ciktiModu === "yaka-karti") {
+      return "YAKA KARTLARI";
     }
     if (anaSekme === "pdf" && ciktiModu === "oda-dagilimi") {
       return (belgeBasligi.trim() || "OTEL ODA YERLEŞİM LİSTESİ").replace(
@@ -523,7 +573,9 @@ export default function ListeYazdirmaAraci({
         "nurusiyah_excel_sablonlar_v1",
         JSON.stringify(guncelListe)
       );
-    } catch {}
+    } catch (hata) {
+      hataKaydet("Excel şablonları kaydedilemedi", hata);
+    }
     sablonlarDegisti(guncelListe);
   };
 
@@ -645,6 +697,8 @@ export default function ListeYazdirmaAraci({
           .brand-wrap { flex-shrink: 0; display: flex; align-items: center; color: #DFB468; }
           .brand-wrap svg { height: 44px; width: auto; display: block; }
           .doc-info { text-align: right; font-size: 11px; color: #444; line-height: 1.5; }
+          .bi-izgara { display: inline-grid; text-align: left; white-space: nowrap; }
+          .bi-e { font-weight: 700; padding-right: 4px; }
           .doc-title {
             font-size: 15.5px; font-weight: 800; text-align: center;
             background: transparent; color: #141416; border: none;
@@ -701,10 +755,7 @@ export default function ListeYazdirmaAraci({
             ${logoSrc}
           </div>
           <div class="doc-info">
-            <strong>Tur:</strong> ${aktifTurBasligi}<br/>
-            ${seciliTur?.mekkeOtel ? `<strong>Mekke Otel:</strong> ${seciliTur.mekkeOtel}<br/>` : ""}
-            ${seciliTur?.medineOtel ? `<strong>Medine Otel:</strong> ${seciliTur.medineOtel}<br/>` : ""}
-            <strong>Gidiş:</strong> ${aktifTurTarihi} • <strong>Toplam Oda:</strong> ${seciliTurOdalari.length} Oda (${kafileYolculari.length} Kişi)
+            ${belgeBilgisiHtml()}
           </div>
         </div>
         <div class="doc-title">${(belgeBasligi || "OTEL ODA YERLEŞİM VE RESEPSİYON LİSTESİ").toUpperCase()}</div>
@@ -807,6 +858,8 @@ export default function ListeYazdirmaAraci({
           .brand-wrap { flex-shrink: 0; display: flex; align-items: center; color: #DFB468; }
           .brand-wrap svg { height: 44px; width: auto; display: block; }
           .doc-info { text-align: right; font-size: 11px; color: #444; line-height: 1.5; }
+          .bi-izgara { display: inline-grid; text-align: left; white-space: nowrap; }
+          .bi-e { font-weight: 700; padding-right: 4px; }
           .doc-title {
             font-size: 15.5px; font-weight: 800; text-align: center;
             background: transparent; color: #141416; border: none;
@@ -875,82 +928,14 @@ export default function ListeYazdirmaAraci({
   };
 
   const canvaslardanPdfBlobOlustur = (sayfalar: HTMLCanvasElement[]): Blob => {
-    const enc = new TextEncoder();
-    const parcalar: Uint8Array[] = [];
-    let ofset = 0;
-
-    const yazStr = (s: string) => {
-      const b = enc.encode(s);
-      parcalar.push(b);
-      ofset += b.length;
-    };
-    const yazBin = (b: Uint8Array) => {
-      parcalar.push(b);
-      ofset += b.length;
-    };
-
-    const objOfsetler: number[] = [];
-    const objBasla = (id: number) => {
-      objOfsetler[id] = ofset;
-      yazStr(`${id} 0 obj\n`);
-    };
-
-    yazStr("%PDF-1.4\n%\xFF\xFF\xFF\xFF\n");
-
-    const sayfaIds: number[] = [];
-    const imgVerileri = sayfalar.map((c) => {
+    const imgVerileri: JpegSayfa[] = sayfalar.map((c) => {
       const b64 = c.toDataURL("image/jpeg", 0.92).split(",")[1];
       const binStr = atob(b64);
       const bytes = new Uint8Array(binStr.length);
       for (let i = 0; i < binStr.length; i++) bytes[i] = binStr.charCodeAt(i);
       return { w: c.width, h: c.height, bytes };
     });
-
-    for (let i = 0; i < imgVerileri.length; i++) {
-      sayfaIds.push(3 + i * 3 + 2);
-    }
-
-    objBasla(1);
-    yazStr("<< /Type /Catalog /Pages 2 0 R >>\nendobj\n");
-
-    objBasla(2);
-    yazStr(
-      `<< /Type /Pages /Kids [${sayfaIds.map((id) => `${id} 0 R`).join(" ")}] /Count ${sayfaIds.length} >>\nendobj\n`
-    );
-
-    imgVerileri.forEach((img, idx) => {
-      const imgId = 3 + idx * 3;
-      const contentId = imgId + 1;
-      const pageId = imgId + 2;
-
-      objBasla(imgId);
-      yazStr(
-        `<< /Type /XObject /Subtype /Image /Width ${img.w} /Height ${img.h} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${img.bytes.length} >>\nstream\n`
-      );
-      yazBin(img.bytes);
-      yazStr("\nendstream\nendobj\n");
-
-      const icerik = `q 595.28 0 0 841.89 0 0 cm /Im0 Do Q\n`;
-      objBasla(contentId);
-      yazStr(`<< /Length ${icerik.length} >>\nstream\n${icerik}endstream\nendobj\n`);
-
-      objBasla(pageId);
-      yazStr(
-        `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595.28 841.89] /Resources << /XObject << /Im0 ${imgId} 0 R >> >> /Contents ${contentId} 0 R >>\nendobj\n`
-      );
-    });
-
-    const xrefOfset = ofset;
-    const toplamObj = 3 + imgVerileri.length * 3;
-    yazStr(`xref\n0 ${toplamObj}\n0000000000 65535 f \n`);
-    for (let id = 1; id < toplamObj; id++) {
-      yazStr(`${String(objOfsetler[id] || 0).padStart(10, "0")} 00000 n \n`);
-    }
-    yazStr(
-      `trailer\n<< /Size ${toplamObj} /Root 1 0 R >>\nstartxref\n${xrefOfset}\n%%EOF`
-    );
-
-    return new Blob(parcalar as BlobPart[], { type: "application/pdf" });
+    return jpegSayfalarindanPdf(imgVerileri);
   };
 
   const mobilPdfOlusturVeIndir = async () => {
@@ -1019,25 +1004,6 @@ export default function ListeYazdirmaAraci({
       return satirlar;
     };
 
-    const sagHizaliParcaliCiz = (
-      ctx: CanvasRenderingContext2D,
-      parcalar: { metin: string; kalin?: boolean }[],
-      sagX: number,
-      yPos: number,
-      boyut = 17
-    ) => {
-      let x = sagX;
-      ctx.textAlign = "right";
-      ctx.fillStyle = "#444444";
-      for (let i = parcalar.length - 1; i >= 0; i--) {
-        const p = parcalar[i];
-        ctx.font = `${p.kalin ? "700" : "400"} ${boyut}px ${FONT}`;
-        ctx.fillText(p.metin, x, yPos);
-        x -= ctx.measureText(p.metin).width;
-      }
-      ctx.textAlign = "left";
-    };
-
     const svgLogoYukle = async (): Promise<HTMLImageElement | null> => {
       try {
         const svgEl = logoSvgRef.current?.querySelector("svg");
@@ -1085,50 +1051,7 @@ export default function ListeYazdirmaAraci({
 
     const logoImg = await svgLogoYukle();
 
-    const docBilgiSatirlari: { metin: string; kalin?: boolean }[][] =
-      ciktiModu === "oda-dagilimi"
-        ? [
-            [
-              { metin: "Tur: ", kalin: true },
-              { metin: aktifTurBasligi },
-            ],
-            ...(seciliTur?.mekkeOtel
-              ? [
-                  [
-                    { metin: "Mekke Otel: ", kalin: true },
-                    { metin: seciliTur.mekkeOtel },
-                  ],
-                ]
-              : []),
-            ...(seciliTur?.medineOtel
-              ? [
-                  [
-                    { metin: "Medine Otel: ", kalin: true },
-                    { metin: seciliTur.medineOtel },
-                  ],
-                ]
-              : []),
-            [
-              { metin: "Gidiş: ", kalin: true },
-              { metin: `${aktifTurTarihi} • ` },
-              { metin: "Toplam Oda: ", kalin: true },
-              {
-                metin: `${seciliTurOdalari.length} Oda (${kafileYolculari.length} Kişi)`,
-              },
-            ],
-          ]
-        : [
-            [
-              { metin: "Tur: ", kalin: true },
-              { metin: aktifTurBasligi },
-            ],
-            [
-              { metin: "Tarih: ", kalin: true },
-              { metin: `${aktifTurTarihi} • ` },
-              { metin: "Toplam Yolcu: ", kalin: true },
-              { metin: `${kafileYolculari.length} Kişi` },
-            ],
-          ];
+    const docBilgiSatirlari = belgeBilgisi();
 
     const yeniSayfaAc = (ilkSayfaMi: boolean) => {
       const c = document.createElement("canvas");
@@ -1168,15 +1091,57 @@ export default function ListeYazdirmaAraci({
       // Sağ üst: Belge bilgi satırları
       const bilgiBaslangicY =
         M + Math.round((ustYukseklik - bilgiBlokH) / 2) + 19;
-      docBilgiSatirlari.forEach((satir, idx) => {
-        sagHizaliParcaliCiz(
-          ctx,
-          satir,
-          W - M,
-          bilgiBaslangicY + idx * satirAralik,
-          17
-        );
-      });
+      if (ciktiModu !== "oda-dagilimi") {
+        // Yolcu listesi: sade, sağa yaslı satırlar ("Etiket: değer • Etiket: değer")
+        const boyut = 17;
+        ctx.fillStyle = "#444444";
+        ctx.textAlign = "right";
+        docBilgiSatirlari.forEach((satir, idx) => {
+          const parcalar = satir.flatMap(([e, d], j) => [
+            ...(j > 0 ? [{ metin: " • ", kalin: false }] : []),
+            { metin: `${e}: `, kalin: true },
+            { metin: d, kalin: false },
+          ]);
+          let x = W - M;
+          for (let i = parcalar.length - 1; i >= 0; i--) {
+            ctx.font = `${parcalar[i].kalin ? "700" : "400"} ${boyut}px ${FONT}`;
+            ctx.fillText(parcalar[i].metin, x, bilgiBaslangicY + idx * satirAralik);
+            x -= ctx.measureText(parcalar[i].metin).width;
+          }
+        });
+        ctx.textAlign = "left";
+      } else {
+      // Oda listesi: etiketler sütun sütun alt alta; önce her sütunun genişliği ölçülür, blok sağa yaslanır
+        const boyut = 17;
+        const kac = Math.max(...docBilgiSatirlari.map((s) => s.length));
+        const etiketW: number[] = [];
+        const degerW: number[] = [];
+        for (let j = 0; j < kac; j++) {
+          ctx.font = `700 ${boyut}px ${FONT}`;
+          etiketW[j] = Math.max(0, ...docBilgiSatirlari.map((s) => (s[j] ? ctx.measureText(`${s[j][0]}:`).width : 0)));
+          ctx.font = `400 ${boyut}px ${FONT}`;
+          degerW[j] = Math.max(0, ...docBilgiSatirlari.map((s) => (s[j] ? ctx.measureText(s[j][1]).width : 0)));
+        }
+        const ETIKET_ARA = 6;
+        const SUTUN_ARA = 21;
+        const toplamW =
+          etiketW.reduce((a, b) => a + b + ETIKET_ARA, 0) + degerW.reduce((a, b) => a + b, 0) + SUTUN_ARA * (kac - 1);
+        ctx.fillStyle = "#444444";
+        ctx.textAlign = "left";
+        docBilgiSatirlari.forEach((satir, idx) => {
+          const y = bilgiBaslangicY + idx * satirAralik;
+          let x = W - M - toplamW;
+          for (let j = 0; j < kac; j++) {
+            if (satir[j]) {
+              ctx.font = `700 ${boyut}px ${FONT}`;
+              ctx.fillText(`${satir[j][0]}:`, x, y);
+              ctx.font = `400 ${boyut}px ${FONT}`;
+              ctx.fillText(satir[j][1], x + etiketW[j] + ETIKET_ARA, y);
+            }
+            x += etiketW[j] + ETIKET_ARA + degerW[j] + SUTUN_ARA;
+          }
+        });
+      }
 
       // Alt siyah kalın çizgi (3px solid #141416)
       const cizgiY = M + ustYukseklik + 12;
@@ -1800,7 +1765,7 @@ export default function ListeYazdirmaAraci({
       printRoot.innerHTML = icerikBody;
 
       const oncekiTitle = document.title;
-      document.title = aktifDosyaAdi.trim() || "NS_Panel_Liste";
+      sekmeBasligiYaz(aktifDosyaAdi.trim() || "NS_Panel_Liste");
 
       document.head.appendChild(printStyle);
       document.body.appendChild(printRoot);
@@ -1891,18 +1856,50 @@ export default function ListeYazdirmaAraci({
     { key: "imzaKutusu", label: "İmza Kutusu" },
   ];
 
+  // Önizleme, PDF'e basılan HTML'in kendisidir (aynı tasarım, aynı sütunlar, aynı sıralama)
+  const onizlemeHtml =
+    anaSekme === "pdf" && !yakaKartiModu
+      ? pdfHtmlOlustur(
+          logoHtml ||
+            `<strong style="font-size:18px;letter-spacing:1px;">NURUSİYAH TURİZM</strong>`
+        )
+      : "";
+  const belgeOnizlemesi = (
+    <BuyutulebilirAlan buyuk={<HtmlBelgeOnizleme html={onizlemeHtml} />}>
+      <HtmlBelgeOnizleme html={onizlemeHtml} />
+    </BuyutulebilirAlan>
+  );
+
+  const siralamaSecenekleri = [
+    { value: "", label: "Sıralama: Kayıt sırası" },
+    { value: "adSoyad-asc", label: "Ad (A → Z)" },
+    { value: "adSoyad-desc", label: "Ad (Z → A)" },
+    { value: "soyad-asc", label: "Soyad / Aile (A → Z)" },
+    { value: "soyad-desc", label: "Soyad / Aile (Z → A)" },
+    ...(
+      [
+        { goster: tumTurlarMi, id: "tur", etiket: "Kafile / Tur" },
+        { goster: sutunlar.tcNo, id: "tcNo", etiket: "T.C. No" },
+        { goster: sutunlar.pasaportNo, id: "pasaportNo", etiket: "Pasaport No" },
+        { goster: sutunlar.telefon, id: "telefon", etiket: "Telefon" },
+        { goster: sutunlar.odaTipi, id: "odaTipi", etiket: "Oda Tipi" },
+        { goster: sutunlar.pnrKodu, id: "pnrKodu", etiket: "PNR / Bilet" },
+      ] as const
+    )
+      .filter((s) => s.goster)
+      .flatMap((s) => [
+        { value: `${s.id}-asc`, label: `${s.etiket} (artan)` },
+        { value: `${s.id}-desc`, label: `${s.etiket} (azalan)` },
+      ]),
+  ];
+
   return (
     <div className="space-y-4">
       <div ref={logoSvgRef} className="hidden" aria-hidden="true">
         <Logo className="h-11 w-auto" />
       </div>
 
-      {bildirim && (
-        <div className="fixed bottom-24 right-4 z-50 bg-[#141416] text-emerald-300 border border-emerald-700/80 px-4 py-3 rounded-2xl shadow-xl flex items-center gap-2.5 text-xs md:text-sm font-medium max-w-md">
-          <CheckCircle2 className="w-5 h-5 text-emerald-400 shrink-0" />
-          <span>{bildirim}</span>
-        </div>
-      )}
+      <BildirimKutusu mesaj={bildirim} onKapat={() => setBildirim("")} />
 
       {/* 1. SEVİYE: ANA BÖLÜMLER (1. SEÇENEK SİYAH, 2. SEÇENEK TEMA GRADYANI) */}
       <div className="bg-white p-1.5 rounded-2xl border border-stone-200 shadow-xs grid grid-cols-2 gap-1.5">
@@ -1948,7 +1945,7 @@ export default function ListeYazdirmaAraci({
 
       {/* 2. SEVİYE: PDF ALT SEKMELERİ VEYA EXCEL LİSTE & ŞABLON SEÇİM ŞERİDİ */}
       {anaSekme === "pdf" ? (
-        <div className="bg-white p-1.5 rounded-2xl border border-stone-200 shadow-xs grid grid-cols-2 gap-1.5">
+        <div className="bg-white p-1.5 rounded-2xl border border-stone-200 shadow-xs grid grid-cols-3 gap-1.5">
           <button
             type="button"
             onClick={() => {
@@ -1983,95 +1980,107 @@ export default function ListeYazdirmaAraci({
             <BedDouble className="w-4 h-4 shrink-0" />
             <span>Oda Dağılımı</span>
           </button>
+
+          <button
+            type="button"
+            onClick={() => setCiktiModu("yaka-karti")}
+            className={`touch-manipulation flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl text-xs md:text-sm font-bold transition ${
+              ciktiModu === "yaka-karti"
+                ? "bg-[#141416] text-[var(--ns-accent,#DFB468)] shadow-xs"
+                : "text-stone-600 hover:bg-stone-100"
+            }`}
+          >
+            <IdCard className="w-4 h-4 shrink-0" />
+            <span>Yaka Kartı</span>
+          </button>
         </div>
       ) : (
-        <div className="bg-white p-2 rounded-2xl border border-stone-200 shadow-xs flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
-          <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-stretch sm:items-center gap-1.5 flex-1 min-w-0">
-            <button
-              type="button"
-              onClick={() => {
-                setSeciliSablon(null);
-                setOzelDosyaAdi(null);
-              }}
-              className={`touch-manipulation w-full sm:w-auto inline-flex items-center justify-center sm:justify-start gap-1.5 py-2.5 px-3.5 rounded-xl text-xs font-bold min-w-0 transition ${
-                kayitliSablonlar.length === 0 ? "col-span-2 sm:col-span-1" : ""
-              } ${
-                !seciliSablon
+        <>
+          {/* Excel seçenekleri: PDF şeridiyle aynı düzen; her yeni şablon yanına eşit sütun olarak eklenir.
+              Seçili renk sırayla siyah / tema rengi / siyah ... (PDF'teki Yolcu Listesi / Oda Dağılımı / Yaka Kartı gibi) */}
+          <div
+            className="bg-white p-1.5 rounded-2xl border border-stone-200 shadow-xs grid grid-cols-2 sm:[grid-template-columns:repeat(var(--excel-sutun),minmax(0,1fr))] gap-1.5"
+            style={{ "--excel-sutun": kayitliSablonlar.length + 1 } as React.CSSProperties}
+          >
+            {[null, ...kayitliSablonlar].map((tpl, idx) => {
+              const aktif = tpl ? seciliSablon?.id === tpl.id : !seciliSablon;
+              const aktifRenk =
+                idx % 2 === 0
                   ? "bg-[#141416] text-[var(--ns-accent,#DFB468)] shadow-xs"
-                  : "bg-stone-50 sm:bg-transparent text-stone-600 hover:bg-stone-100"
-              }`}
-            >
-              <Users className="w-4 h-4 shrink-0" />
-              <span className="truncate">Umreci Listesi</span>
-            </button>
-
-            {kayitliSablonlar.map((tpl, idx) => {
-              const aktif = seciliSablon?.id === tpl.id;
-              const sonTekliMi =
-                idx === kayitliSablonlar.length - 1 &&
-                (kayitliSablonlar.length + 1) % 2 === 1;
+                  : "ns-grad-btn shadow-xs";
               return (
                 <button
-                  key={tpl.id}
+                  key={tpl ? tpl.id : "umreci-listesi"}
                   type="button"
                   onClick={() => {
                     setSeciliSablon(tpl);
                     setOzelDosyaAdi(null);
-                    setBelgeBasligi(tpl.ad);
+                    if (tpl) setBelgeBasligi(tpl.ad);
                   }}
-                  className={`touch-manipulation w-full sm:w-auto inline-flex items-center justify-center sm:justify-start gap-1.5 py-2.5 px-3.5 rounded-xl text-xs font-bold min-w-0 transition ${
-                    sonTekliMi ? "col-span-2 sm:col-span-1" : ""
-                  } ${
-                    aktif
-                      ? "ns-grad-btn shadow-xs"
-                      : "bg-stone-50 sm:bg-transparent text-stone-600 hover:bg-stone-100"
-                  }`}
+                  title={tpl ? tpl.ad : "Umreci Listesi"}
+                  className={`touch-manipulation min-w-0 flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl text-xs md:text-sm font-bold transition ${
+                    idx === kayitliSablonlar.length && idx % 2 === 0 ? "col-span-2 sm:col-span-1" : ""
+                  } ${aktif ? aktifRenk : "text-stone-600 hover:bg-stone-100"}`}
                 >
-                  <FileSpreadsheet className="w-4 h-4 shrink-0" />
-                  <span className="truncate">{tpl.ad}</span>
+                  {tpl ? (
+                    <FileSpreadsheet className="w-4 h-4 shrink-0" />
+                  ) : (
+                    <Users className="w-4 h-4 shrink-0" />
+                  )}
+                  <span className="truncate">{tpl ? tpl.ad : "Umreci Listesi"}</span>
                 </button>
               );
             })}
+
           </div>
 
-          <div className="pt-1.5 border-t border-stone-100 sm:pt-0 sm:border-t-0 shrink-0">
-            <button
-              type="button"
-              onClick={() => setSablonYonetimAcik(true)}
-              className="touch-manipulation w-full sm:w-auto inline-flex items-center justify-center gap-1.5 py-2.5 px-3.5 rounded-xl text-xs font-bold bg-white hover:bg-[#141416] text-stone-700 hover:text-[var(--ns-accent,#DFB468)] border border-stone-200 hover:border-[#141416] shadow-2xs transition"
-            >
-              <SlidersHorizontal className="w-3.5 h-3.5 text-[var(--ns-accent-text,#9E7538)] shrink-0" />
-              <span>Şablon Yönet</span>
-              {kayitliSablonlar.length > 0 && (
-                <span className="px-1.5 py-0.5 rounded-md bg-stone-100 text-stone-600 text-[10px] font-bold">
-                  {kayitliSablonlar.length}
-                </span>
-              )}
-            </button>
-          </div>
+        <ExcelSablonAraci
+          yolcular={kafileYolculari}
+          turlar={turlar}
+          aktifTurAdi={aktifTurBasligi}
+          seciliSablon={seciliSablon}
+          onSablonSec={(tpl) => {
+            setSeciliSablon(tpl);
+            setOzelDosyaAdi(null);
+            if (tpl) setBelgeBasligi(tpl.ad);
+          }}
+          onTetikHazir={(fn) => {
+            sablonTetikRef.current = fn;
+          }}
+          onSablonlarYuklendi={sablonlarDegisti}
+          acikDisaridan={sablonYonetimAcik}
+          onKapat={() => setSablonYonetimAcik(false)}
+          butonGizle={true}
+        />
+        </>
+      )}
 
-          <ExcelSablonAraci
-            yolcular={kafileYolculari}
-            turlar={turlar}
-            aktifTurAdi={aktifTurBasligi}
-            seciliSablon={seciliSablon}
-            onSablonSec={(tpl) => {
-              setSeciliSablon(tpl);
-              setOzelDosyaAdi(null);
-              if (tpl) setBelgeBasligi(tpl.ad);
-            }}
-            onTetikHazir={(fn) => {
-              sablonTetikRef.current = fn;
-            }}
-            onSablonlarYuklendi={sablonlarDegisti}
-            acikDisaridan={sablonYonetimAcik}
-            onKapat={() => setSablonYonetimAcik(false)}
-            butonGizle={true}
-          />
-        </div>
+      {yakaKartiModu && (
+        <YakaKartiAraci
+          yolcular={kafileYolculari}
+          turSecici={
+            <TurSecici
+              turlar={turlar}
+              umreciler={umreciler}
+              seciliDeger={seciliTurId}
+              onDegistir={(val) => setSeciliTurId(val)}
+              tumunuGoster={true}
+              tumuEtiketi={`Tüm Turlar (${mevcutUmreciler.length} Kişi)`}
+              compact={true}
+            />
+          }
+          turBasligi={aktifTurBasligi}
+          dosyaAdi={aktifDosyaAdi}
+          onDosyaAdiDegistir={setOzelDosyaAdi}
+          onBildirim={(mesaj) => {
+            setBildirim(mesaj);
+            setTimeout(() => setBildirim(""), 4000);
+          }}
+        />
       )}
 
       {/* KONTROL KUTUSU */}
+      {!yakaKartiModu && (
       <div className="bg-white p-4 md:p-5 rounded-2xl border border-stone-200 shadow-xs space-y-3.5">
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
           <div className="w-full sm:w-80 min-w-0">
@@ -2087,7 +2096,7 @@ export default function ListeYazdirmaAraci({
           </div>
 
           <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2 w-full lg:w-auto">
-            <div className="col-span-2 sm:order-2 flex items-center bg-stone-50 border border-stone-300 focus-within:border-[var(--ns-accent,#DFB468)] rounded-xl px-2.5 h-10 min-w-0 sm:w-56 transition">
+            <div className="col-span-2 sm:order-2 flex items-center bg-stone-50 border border-stone-300 focus-within:border-[var(--ns-accent,#DFB468)] rounded-xl px-2.5 h-9 min-w-0 sm:w-56 transition">
               <input
                 type="text"
                 value={aktifDosyaAdi}
@@ -2101,11 +2110,28 @@ export default function ListeYazdirmaAraci({
               </span>
             </div>
 
+            {anaSekme === "excel" && (
+              <button
+                type="button"
+                onClick={() => setSablonYonetimAcik(true)}
+                title="Excel şablonlarını ekle, düzenle veya sil"
+                className="sm:order-1 h-9 w-full sm:w-auto touch-manipulation inline-flex items-center justify-center gap-1 bg-stone-100 hover:bg-stone-200 text-stone-700 px-3 rounded-xl text-xs font-semibold transition"
+              >
+                <FileSpreadsheet className="w-3.5 h-3.5 text-[var(--ns-accent-text,#9E7538)] shrink-0" />
+                <span className="truncate">Şablonlar</span>
+                {kayitliSablonlar.length > 0 && (
+                  <span className="px-1.5 py-0.5 rounded-md bg-white text-stone-600 text-[10px] font-bold">
+                    {kayitliSablonlar.length}
+                  </span>
+                )}
+              </button>
+            )}
+
             {!(anaSekme === "excel" && seciliSablon) ? (
               <button
                 type="button"
                 onClick={() => setAyarlarAcik((p) => !p)}
-                className="sm:order-1 h-10 w-full sm:w-auto touch-manipulation inline-flex items-center justify-center gap-1 bg-stone-100 hover:bg-stone-200 text-stone-700 px-3 rounded-xl text-xs font-semibold transition"
+                className="sm:order-1 h-9 w-full sm:w-28 touch-manipulation inline-flex items-center justify-center gap-1 bg-stone-100 hover:bg-stone-200 text-stone-700 px-3 rounded-xl text-xs font-semibold border border-transparent transition"
               >
                 <SlidersHorizontal className="w-3.5 h-3.5 text-[var(--ns-accent-text,#9E7538)] shrink-0" />
                 <span className="truncate">Sütunlar</span>
@@ -2120,7 +2146,7 @@ export default function ListeYazdirmaAraci({
                 type="button"
                 onClick={seciliSablonIngilizceDegistir}
                 title="Türkçe harfleri İngilizceye çevir (Ş→S, İ→I)"
-                className={`sm:order-1 h-10 w-full sm:w-auto touch-manipulation inline-flex items-center justify-center gap-1.5 px-3 rounded-xl text-xs font-bold border transition ${
+                className={`sm:order-1 h-9 w-full sm:w-28 touch-manipulation inline-flex items-center justify-center gap-1 px-3 rounded-xl text-xs font-bold border transition ${
                   seciliSablon.ingilizceKarakter !== false
                     ? "bg-[#141416] text-[var(--ns-accent,#DFB468)] border-[#141416]"
                     : "bg-stone-100 hover:bg-stone-200 text-stone-700 border-stone-200"
@@ -2139,7 +2165,7 @@ export default function ListeYazdirmaAraci({
                 <button
                   type="button"
                   onClick={() => sablonTetikRef.current?.(aktifDosyaAdi)}
-                  className="sm:order-3 h-10 w-full sm:w-auto touch-manipulation inline-flex items-center justify-center gap-1.5 bg-emerald-700 hover:bg-emerald-800 text-white font-bold px-3.5 rounded-xl text-xs shadow-xs transition"
+                  className="col-span-2 sm:col-span-1 sm:order-3 h-9 w-full sm:w-36 touch-manipulation inline-flex items-center justify-center gap-1.5 bg-emerald-700 hover:bg-emerald-800 text-white font-bold px-3.5 rounded-xl text-xs shadow-xs transition"
                 >
                   <FileSpreadsheet className="w-4 h-4 shrink-0" />
                   <span className="truncate">
@@ -2150,7 +2176,7 @@ export default function ListeYazdirmaAraci({
                 <button
                   type="button"
                   onClick={excelIndir}
-                  className="sm:order-3 h-10 w-full sm:w-auto touch-manipulation inline-flex items-center justify-center gap-1.5 bg-emerald-700 hover:bg-emerald-800 text-white font-bold px-3.5 rounded-xl text-xs shadow-xs transition"
+                  className="col-span-2 sm:col-span-1 sm:order-3 h-9 w-full sm:w-36 touch-manipulation inline-flex items-center justify-center gap-1.5 bg-emerald-700 hover:bg-emerald-800 text-white font-bold px-3.5 rounded-xl text-xs shadow-xs transition"
                 >
                   <FileSpreadsheet className="w-4 h-4 shrink-0" />
                   <span className="truncate">
@@ -2162,13 +2188,13 @@ export default function ListeYazdirmaAraci({
               <button
                 type="button"
                 onClick={pdfYazdir}
-                className="sm:order-3 h-10 w-full sm:w-auto ns-grad-btn touch-manipulation inline-flex items-center justify-center gap-1.5 font-bold px-3.5 rounded-xl text-xs shadow-xs transition hover:opacity-90"
+                className="sm:order-3 h-9 w-full sm:w-36 ns-grad-btn touch-manipulation inline-flex items-center justify-center gap-1.5 font-bold px-3.5 rounded-xl text-xs shadow-xs transition hover:opacity-90"
               >
                 <Printer className="w-4 h-4 shrink-0" />
                 <span className="truncate">
                   {ciktiModu === "oda-dagilimi"
                     ? `Oda PDF (${seciliTurOdalari.length})`
-                    : `PDF Al (${kafileYolculari.length})`}
+                    : `Liste PDF (${kafileYolculari.length})`}
                 </span>
               </button>
             )}
@@ -2262,9 +2288,10 @@ export default function ListeYazdirmaAraci({
           </div>
         )}
       </div>
+      )}
 
       {/* CANLI BELGE ÖNİZLEMESİ */}
-      {anaSekme === "excel" && seciliSablon ? (
+      {yakaKartiModu ? null : anaSekme === "excel" && seciliSablon ? (
         <div className="bg-white p-4 md:p-5 rounded-2xl border border-stone-200 shadow-xs space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-stone-100 pb-3">
             <span className="text-xs font-bold uppercase tracking-wider text-stone-500 flex items-center gap-1.5">
@@ -2286,7 +2313,7 @@ export default function ListeYazdirmaAraci({
           >
             <table
               style={{ fontFamily: '"Times New Roman", Times, serif' }}
-              className="w-max border-collapse bg-white text-[13px] text-black"
+              className="w-max min-w-full border-collapse bg-white text-[13px] text-black"
             >
               <thead>
                 <tr className="bg-[#F3F3F3] text-[#595959] font-sans text-[11px]">
@@ -2299,6 +2326,7 @@ export default function ListeYazdirmaAraci({
                       {s.harf}
                     </th>
                   ))}
+                  <th aria-hidden="true" className="w-full border border-[#D4D4D4] py-1" />
                 </tr>
               </thead>
               <tbody>
@@ -2315,6 +2343,7 @@ export default function ListeYazdirmaAraci({
                       {s.baslik}
                     </td>
                   ))}
+                  <td aria-hidden="true" className="w-full border border-[#E3E3E3] bg-white" />
                 </tr>
 
                 {kafileYolculari.length === 0 ? (
@@ -2323,7 +2352,7 @@ export default function ListeYazdirmaAraci({
                       {seciliSablon.baslangicSatiri}
                     </td>
                     <td
-                      colSpan={seciliSablon.sutunlar.length}
+                      colSpan={seciliSablon.sutunlar.length + 1}
                       className="border border-[#D4D4D4] p-6 text-center text-stone-500 font-sans text-xs"
                     >
                       Seçili turda kayıtlı yolcu bulunmuyor.
@@ -2429,6 +2458,7 @@ export default function ListeYazdirmaAraci({
                             {s.alan ? degerGetir(s.alan) : ""}
                           </td>
                         ))}
+                        <td aria-hidden="true" className="w-full border border-[#E3E3E3] bg-white" />
                       </tr>
                     );
                   })
@@ -2459,7 +2489,7 @@ export default function ListeYazdirmaAraci({
           >
             <table
               style={{ fontFamily: 'Calibri, "Segoe UI", Arial, sans-serif' }}
-              className="w-max border-collapse bg-white text-[13px] text-black"
+              className="w-max min-w-full border-collapse bg-white text-[13px] text-black"
             >
               <thead>
                 <tr className="bg-[#F3F3F3] text-[#595959] text-[11px]">
@@ -2472,6 +2502,10 @@ export default function ListeYazdirmaAraci({
                       {excelSutunHarfi(colIdx)}
                     </th>
                   ))}
+                  {/* Sağdaki boş alanı Excel'deki gibi boş sütun doldursun */}
+                  <th className="w-full border border-[#D4D4D4] px-3 py-1 text-left font-normal whitespace-nowrap">
+                    {excelSutunHarfi(standartExcelVerisi.basliklar.length)}
+                  </th>
                 </tr>
               </thead>
               <tbody>
@@ -2516,6 +2550,7 @@ export default function ListeYazdirmaAraci({
                           );
                         })
                       )}
+                      <td aria-hidden="true" className="w-full border border-[#E3E3E3] bg-white" />
                     </tr>
                   );
                 })}
@@ -2524,8 +2559,8 @@ export default function ListeYazdirmaAraci({
           </div>
         </div>
       ) : anaSekme === "pdf" && ciktiModu === "oda-dagilimi" ? (
-        <div className="bg-white p-4 md:p-5 rounded-2xl border border-stone-200 shadow-xs space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-2.5 border-b border-stone-100 pb-3">
+        <div className="bg-white p-4 md:p-5 rounded-2xl border border-stone-200 shadow-xs space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-stone-100 pb-3">
             <div className="space-y-0.5 min-w-0">
               <span className="text-xs font-bold uppercase tracking-wider text-stone-500 flex items-center gap-1.5">
                 <BedDouble className="w-4 h-4 text-[var(--ns-accent-text,#B88B4A)] shrink-0" />
@@ -2536,7 +2571,7 @@ export default function ListeYazdirmaAraci({
               {altNot && <p className="text-xs text-stone-500">Not: {altNot}</p>}
             </div>
 
-            <div className="flex items-center justify-between sm:justify-end gap-3 w-full sm:w-auto shrink-0">
+            <div className="flex items-center justify-between sm:justify-end gap-3 w-full sm:w-auto shrink-0 sm:h-4">
               <span className="text-xs text-stone-400 whitespace-nowrap">
                 {seciliTurOdalari.length} Oda • {kafileYolculari.length} Yolcu
               </span>
@@ -2574,81 +2609,7 @@ export default function ListeYazdirmaAraci({
             </div>
           </div>
 
-          {seciliTurOdalari.length === 0 ? (
-            <div className="p-8 text-center text-sm text-stone-400 border border-dashed border-stone-200 rounded-xl">
-              Bu tur için henüz oda yerleşimi yapılmamış. Turlar sekmesinden ilgili turun{" "}
-              <strong>Oda Yerleşimi</strong> bölümünden odaları oluşturabilirsiniz.
-            </div>
-          ) : (
-            <div className="space-y-5">
-              {([2, 3, 4] as const).map((kapasite) => {
-                const grup = seciliTurOdalari.filter(
-                  (o) => o.kapasite === kapasite
-                );
-                if (grup.length === 0) return null;
-                return (
-                  <div key={kapasite} className="space-y-2.5">
-                    <h4 className="text-xs font-bold uppercase tracking-wider text-stone-500">
-                      {kapasite} Kişilik Odalar ({grup.length} Oda)
-                    </h4>
-                    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
-                      {grup.map((oda, idx) => {
-                        const uyeler = oda.uyelerIds
-                          .map((id) =>
-                            kafileYolculari.find((u) => u.id === id)
-                          )
-                          .filter(Boolean) as Umreci[];
-                        return (
-                          <div
-                            key={oda.id}
-                            className="rounded-xl border border-stone-200 overflow-hidden bg-white"
-                          >
-                            <div className="bg-[#141416] text-[var(--ns-accent,#DFB468)] px-3 py-2 text-xs font-bold flex justify-between">
-                              <span>
-                                Oda #{idx + 1} ({kapasite} Kişilik)
-                              </span>
-                              <span>
-                                {uyeler.length}/{kapasite}
-                              </span>
-                            </div>
-                            <div className="divide-y divide-stone-200/70 text-xs">
-                              {Array.from({ length: kapasite }).map(
-                                (_, bIdx) => {
-                                  const uye = uyeler[bIdx];
-                                  return (
-                                    <div
-                                      key={bIdx}
-                                      className="px-3 py-2 flex items-center justify-between"
-                                    >
-                                      <span
-                                        className={
-                                          uye
-                                            ? "font-semibold text-stone-800"
-                                            : "text-stone-400 italic"
-                                        }
-                                      >
-                                        {bIdx + 1}.{" "}
-                                        {uye ? uye.adSoyad : "Boş Yatak"}
-                                      </span>
-                                      {uye?.pasaportNo && (
-                                        <span className="font-mono text-[11px] text-stone-500">
-                                          {uye.pasaportNo}
-                                        </span>
-                                      )}
-                                    </div>
-                                  );
-                                }
-                              )}
-                            </div>
-                          </div>
-                        );
-                      })}
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          )}
+          {belgeOnizlemesi}
         </div>
       ) : (
         <div className="bg-white p-4 md:p-5 rounded-2xl border border-stone-200 shadow-xs space-y-3">
@@ -2660,209 +2621,26 @@ export default function ListeYazdirmaAraci({
               </span>
               {altNot && <p className="text-xs text-stone-500">Not: {altNot}</p>}
             </div>
-            <span className="text-xs text-stone-400">
-              {kafileYolculari.length} Yolcu
-            </span>
+            <div className="flex items-center gap-3 sm:h-4">
+              <span className="text-xs text-stone-400 whitespace-nowrap">
+                {kafileYolculari.length} Yolcu
+              </span>
+              <div className="w-52">
+                <OzelSecici
+                  secenekler={siralamaSecenekleri}
+                  seciliDeger={siralama.alan ? `${siralama.alan}-${siralama.yon}` : ""}
+                  onDegistir={(v) => {
+                    if (!v) return setSiralama({ alan: null, yon: "asc" });
+                    const [alan, yon] = v.split("-") as [NonNullable<typeof siralama.alan>, "asc" | "desc"];
+                    setSiralama({ alan, yon });
+                  }}
+                  compact={true}
+                />
+              </div>
+            </div>
           </div>
 
-          <div className="overflow-x-auto border border-stone-200 rounded-xl">
-            <table className="w-full text-left text-xs">
-              <thead className="bg-[#141416] text-[var(--ns-accent,#DFB468)]">
-                <tr>
-                  {sutunlar.siraNo && (
-                    <th className="p-3 w-12 text-center">#</th>
-                  )}
-                  {sutunlar.adSoyad && (
-                    <th className="px-3 py-1.5 whitespace-nowrap">
-                      <OzelSecici
-                        sadeceYazi={true}
-                        koyuBaslik={true}
-                        secenekler={[
-                          { value: "", label: "AD SOYAD" },
-                          { value: "ad-asc", label: "Ad (A → Z)" },
-                          { value: "ad-desc", label: "Ad (Z → A)" },
-                          { value: "soyad-asc", label: "Soyad / Aile (A → Z)" },
-                          {
-                            value: "soyad-desc",
-                            label: "Soyad / Aile (Z → A)",
-                          },
-                        ]}
-                        seciliDeger={
-                          siralama.alan === "adSoyad"
-                            ? `ad-${siralama.yon}`
-                            : siralama.alan === "soyad"
-                            ? `soyad-${siralama.yon}`
-                            : ""
-                        }
-                        onDegistir={(v) => {
-                          if (v === "ad-asc")
-                            setSiralama({ alan: "adSoyad", yon: "asc" });
-                          else if (v === "ad-desc")
-                            setSiralama({ alan: "adSoyad", yon: "desc" });
-                          else if (v === "soyad-asc")
-                            setSiralama({ alan: "soyad", yon: "asc" });
-                          else if (v === "soyad-desc")
-                            setSiralama({ alan: "soyad", yon: "desc" });
-                          else setSiralama({ alan: null, yon: "asc" });
-                        }}
-                      />
-                    </th>
-                  )}
-                  {[
-                    {
-                      goster: tumTurlarMi,
-                      id: "tur" as const,
-                      etiket: "KAFİLE / TUR",
-                    },
-                    {
-                      goster: sutunlar.tcNo,
-                      id: "tcNo" as const,
-                      etiket: "T.C. KİMLİK NO",
-                    },
-                    {
-                      goster: sutunlar.pasaportNo,
-                      id: "pasaportNo" as const,
-                      etiket: "PASAPORT NO",
-                    },
-                    {
-                      goster: sutunlar.telefon,
-                      id: "telefon" as const,
-                      etiket: "TELEFON",
-                    },
-                    {
-                      goster: sutunlar.odaTipi,
-                      id: "odaTipi" as const,
-                      etiket: "ODA TİPİ",
-                    },
-                    {
-                      goster: sutunlar.pnrKodu,
-                      id: "pnrKodu" as const,
-                      etiket: "PNR / BİLET",
-                    },
-                  ].map((sutun) => {
-                    if (!sutun.goster) return null;
-                    const aktif = siralama.alan === sutun.id;
-                    return (
-                      <th key={sutun.id} className="p-3 whitespace-nowrap">
-                        <button
-                          type="button"
-                          onClick={() => siralamaDegistir(sutun.id)}
-                          className={`inline-flex items-center gap-1 px-2 py-1 -ml-2 -my-1 rounded-lg font-bold transition select-none cursor-pointer ${
-                            aktif
-                              ? "bg-white/15 text-white"
-                              : "hover:bg-white/10 hover:text-white"
-                          }`}
-                        >
-                          <span>{sutun.etiket}</span>
-                          {aktif &&
-                            (siralama.yon === "asc" ? (
-                              <ChevronUp className="w-3.5 h-3.5" />
-                            ) : (
-                              <ChevronDown className="w-3.5 h-3.5" />
-                            ))}
-                        </button>
-                      </th>
-                    );
-                  })}
-                  {sutunlar.dogumTarihi && (
-                    <th className="p-3 whitespace-nowrap">DOĞUM TARİHİ</th>
-                  )}
-                  {sutunlar.cinsiyet && (
-                    <th className="p-3 whitespace-nowrap">CİNSİYET</th>
-                  )}
-                  {sutunlar.pasaportVerilisTarihi && (
-                    <th className="p-3 whitespace-nowrap">PAS. VERİLİŞ</th>
-                  )}
-                  {sutunlar.pasaportGecerlilikTarihi && (
-                    <th className="p-3 whitespace-nowrap">PAS. BİTİŞ</th>
-                  )}
-                  {sutunlar.imzaKutusu && (
-                    <th className="p-3 w-24 text-center">İMZA</th>
-                  )}
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-stone-200">
-                {kafileYolculari.length === 0 ? (
-                  <tr>
-                    <td colSpan={9} className="p-8 text-center text-stone-400">
-                      Seçili turda henüz kayıtlı yolcu bulunmuyor.
-                    </td>
-                  </tr>
-                ) : (
-                  kafileYolculari.map((u, idx) => {
-                    const turAdi =
-                      turlar.find((t) => t.id === u.turId)?.ad || "-";
-                    return (
-                      <tr
-                        key={u.id}
-                        className="odd:bg-white even:bg-stone-50/60"
-                      >
-                        {sutunlar.siraNo && (
-                          <td className="p-3 text-center font-bold text-stone-500">
-                            {idx + 1}
-                          </td>
-                        )}
-                        {sutunlar.adSoyad && (
-                          <td className="p-3 font-bold text-stone-800">
-                            {u.adSoyad}
-                          </td>
-                        )}
-                        {tumTurlarMi && (
-                          <td className="p-3 text-stone-600">{turAdi}</td>
-                        )}
-                        {sutunlar.tcNo && (
-                          <td className="p-3 font-mono text-stone-700">
-                            {u.tcNo || "-"}
-                          </td>
-                        )}
-                        {sutunlar.pasaportNo && (
-                          <td className="p-3 font-mono text-stone-700">
-                            {u.pasaportNo || "-"}
-                          </td>
-                        )}
-                        {sutunlar.telefon && (
-                          <td className="p-3 text-stone-600">
-                            {u.telefon || "-"}
-                          </td>
-                        )}
-                        {sutunlar.odaTipi && (
-                          <td className="p-3 text-stone-600">{u.odaTipi}</td>
-                        )}
-                        {sutunlar.pnrKodu && (
-                          <td className="p-3 font-mono font-semibold text-stone-700">
-                            {u.pnrKodu || "-"}
-                          </td>
-                        )}
-                        {sutunlar.dogumTarihi && (
-                          <td className="p-3 font-mono text-stone-700 whitespace-nowrap">
-                            {isoToDdMmYyyy(u.dogumTarihi) || "-"}
-                          </td>
-                        )}
-                        {sutunlar.cinsiyet && (
-                          <td className="p-3 text-stone-600 whitespace-nowrap">
-                            {cinsiyetEtiketi(u.cinsiyet)}
-                          </td>
-                        )}
-                        {sutunlar.pasaportVerilisTarihi && (
-                          <td className="p-3 font-mono text-stone-700 whitespace-nowrap">
-                            {isoToDdMmYyyy(u.pasaportVerilisTarihi) || "-"}
-                          </td>
-                        )}
-                        {sutunlar.pasaportGecerlilikTarihi && (
-                          <td className="p-3 font-mono text-stone-700 whitespace-nowrap">
-                            {isoToDdMmYyyy(u.pasaportGecerlilikTarihi) || "-"}
-                          </td>
-                        )}
-                        {sutunlar.imzaKutusu && (
-                          <td className="p-3 border-l border-stone-200"></td>
-                        )}
-                      </tr>
-                    );
-                  })
-                )}
-              </tbody>
-            </table>
-          </div>
+          {belgeOnizlemesi}
         </div>
       )}
     </div>
