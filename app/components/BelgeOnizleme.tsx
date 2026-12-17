@@ -8,22 +8,37 @@
 
 import React, { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { X, ZoomIn } from "lucide-react";
+import { X, ZoomIn, ZoomOut, Plus, Minus } from "lucide-react";
 
 /** A4 genişliği (210 mm) 96 dpi'de piksel */
 export const A4_PX = 794;
 /** PDF çıktısındaki @page kenar boşluğu */
 const KENAR_MM = 12;
 
+/** Büyütme penceresindeki yakınlaştırma adımları (1 = ekrana sığdır) */
+const YAKINLIK_ADIMLARI = [1, 1.5, 2, 3, 4];
+
 export function OnizlemeModali({
   acik,
   onKapat,
   children,
+  eylemler,
 }: {
   acik: boolean;
   onKapat: () => void;
   children: React.ReactNode;
+  /** Üst çubukta, yakınlaştırma düğmelerinin yanında gösterilecek düğmeler (örn. Yazdır / PDF Kaydet) */
+  eylemler?: React.ReactNode;
 }) {
+  const [yakinlik, setYakinlik] = useState(1);
+  const adim = YAKINLIK_ADIMLARI.indexOf(yakinlik);
+  // Pencere her açıldığında ekrana sığdırılmış hâlden başlar
+  const [oncekiAcik, setOncekiAcik] = useState(acik);
+  if (oncekiAcik !== acik) {
+    setOncekiAcik(acik);
+    if (acik) setYakinlik(1);
+  }
+
   useEffect(() => {
     if (!acik) return;
     const tus = (e: KeyboardEvent) => {
@@ -41,21 +56,64 @@ export function OnizlemeModali({
   if (!acik || typeof document === "undefined") return null;
   return createPortal(
     <div
-      className="fixed inset-0 z-[200] bg-black/75 overflow-y-auto p-3 pt-14 md:px-6 md:pb-6"
+      className="fixed inset-0 z-[200] bg-black/75 overflow-auto overscroll-contain p-3 pt-16 md:px-6 md:pb-6"
       onClick={onKapat}
       role="dialog"
       aria-modal="true"
     >
-      <button
-        type="button"
-        onClick={onKapat}
-        className="fixed top-3 right-3 z-[201] h-10 w-10 inline-flex items-center justify-center rounded-full bg-white text-stone-700 shadow-lg hover:bg-stone-100"
-        aria-label="Kapat"
+      {/* Üst çubuk: yakınlaştırma (telefonda tek sayfayı büyütebilmek için) + isteğe bağlı eylemler + kapat */}
+      <div
+        className="fixed top-3 inset-x-3 z-[201] flex items-center justify-between gap-2 pointer-events-none"
+        onClick={(e) => e.stopPropagation()}
       >
-        <X className="w-5 h-5" />
-      </button>
-      <div className="mx-auto w-full max-w-[1600px]" onClick={(e) => e.stopPropagation()}>
-        {children}
+        <div className="pointer-events-auto inline-flex items-center gap-0.5 rounded-full bg-white p-1 shadow-lg">
+          <button
+            type="button"
+            disabled={adim <= 0}
+            onClick={() => setYakinlik(YAKINLIK_ADIMLARI[Math.max(0, adim - 1)])}
+            className="touch-manipulation h-8 w-8 inline-flex items-center justify-center rounded-full text-stone-700 hover:bg-stone-100 disabled:opacity-30"
+            aria-label="Uzaklaştır"
+          >
+            <Minus className="w-4 h-4" />
+          </button>
+          <button
+            type="button"
+            onClick={() => setYakinlik(1)}
+            title="Ekrana sığdır"
+            className="touch-manipulation h-8 min-w-12 px-1.5 inline-flex items-center justify-center gap-1 rounded-full text-[11px] font-bold text-stone-700 hover:bg-stone-100 tabular-nums"
+          >
+            {yakinlik === 1 ? <ZoomOut className="w-3.5 h-3.5 text-stone-400" /> : null}
+            %{Math.round(yakinlik * 100)}
+          </button>
+          <button
+            type="button"
+            disabled={adim >= YAKINLIK_ADIMLARI.length - 1}
+            onClick={() => setYakinlik(YAKINLIK_ADIMLARI[Math.min(YAKINLIK_ADIMLARI.length - 1, adim + 1)])}
+            className="touch-manipulation h-8 w-8 inline-flex items-center justify-center rounded-full text-stone-700 hover:bg-stone-100 disabled:opacity-30"
+            aria-label="Yakınlaştır"
+          >
+            <Plus className="w-4 h-4" />
+          </button>
+        </div>
+        <div className="pointer-events-auto flex items-center gap-2 min-w-0">
+          {eylemler}
+          <button
+            type="button"
+            onClick={onKapat}
+            className="h-10 w-10 shrink-0 inline-flex items-center justify-center rounded-full bg-white text-stone-700 shadow-lg hover:bg-stone-100"
+            aria-label="Kapat"
+          >
+            <X className="w-5 h-5" />
+          </button>
+        </div>
+      </div>
+      <div
+        className="mx-auto"
+        style={{ width: `min(100%, 1600px)` }}
+        onClick={(e) => e.stopPropagation()}
+      >
+        {/* Yakınlaştırınca içerik genişler; pencere yatay da kaydırılır */}
+        <div style={{ width: `${yakinlik * 100}%` }}>{children}</div>
       </div>
     </div>,
     document.body
@@ -87,7 +145,7 @@ export function BuyutulebilirAlan({
           }
         }}
         title="Büyütmek için tıklayın"
-        className={`group relative cursor-zoom-in ${className}`}
+        className={`group relative cursor-pointer ${className}`}
       >
         {children}
         <span className="pointer-events-none absolute top-2 right-2 inline-flex items-center gap-1 rounded-lg bg-[#141416]/80 px-2 py-1 text-[10px] font-bold text-[var(--ns-accent,#DFB468)] opacity-0 group-hover:opacity-100 transition">
@@ -169,7 +227,8 @@ const tablolariSayfalaraBol = (belge: Document, sayfa: number) => {
 
 /**
  * PDF'e basılan HTML'i A4 sayfalar halinde gösterir ve bulunduğu alana sığacak kadar ölçekler.
- * Tek sayfalık belge içerik boyunda; çok sayfalık belge yan yana (ikişerli) A4 sayfalar olarak çizilir.
+ * Tek sayfalık belge içerik boyunda; çok sayfalık belge geniş ekranda yan yana (ikişerli),
+ * telefonda alt alta A4 sayfalar olarak çizilir.
  * İçerik etkileşimsizdir (tıklama dış kapsayıcıya gider).
  */
 export function HtmlBelgeOnizleme({ html }: { html: string }) {
@@ -214,7 +273,16 @@ export function HtmlBelgeOnizleme({ html }: { html: string }) {
     setTimeout(olc, 300);
   };
 
-  const kolon = sayfaSayisi > 1 ? 2 : 1;
+  // Çok sayfalı belge: geniş ekranda yan yana iki sayfa, telefonda/dar ekranda alt alta tek sayfa
+  // (pencere genişliğine bakılır; büyütme penceresinde yakınlaştırınca düzen değişmesin diye)
+  const [genisEkran, setGenisEkran] = useState(true);
+  useEffect(() => {
+    const bak = () => setGenisEkran(window.innerWidth >= 900);
+    bak();
+    window.addEventListener("resize", bak);
+    return () => window.removeEventListener("resize", bak);
+  }, []);
+  const kolon = sayfaSayisi > 1 && genisEkran ? 2 : 1;
   const olcek = Math.max(0.1, (genislik - (kolon - 1) * SAYFA_ARALIGI) / (kolon * A4_PX));
   const sayfaYuksekligi = sayfaSayisi > 1 ? A4_YUKSEKLIK_PX : tekYukseklik;
 

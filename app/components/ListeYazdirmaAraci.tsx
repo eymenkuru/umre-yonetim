@@ -14,6 +14,8 @@ import {
   SlidersHorizontal,
   ChevronDown,
   ChevronUp,
+  Settings2,
+  Download,
 } from "lucide-react";
 import { TurPaketi, Umreci, turGecmisMi } from "./TurHesaplayici";
 import TurSecici from "./TurSecici";
@@ -24,7 +26,7 @@ import type { OdaKarti } from "./TurDetay";
 import { dosyaIndir } from "../lib/dosyaIndir";
 import { hataKaydet } from "../lib/hataKaydi";
 import YakaKartiAraci from "./YakaKartiAraci";
-import { BuyutulebilirAlan, HtmlBelgeOnizleme } from "./BelgeOnizleme";
+import { BuyutulebilirAlan, HtmlBelgeOnizleme, OnizlemeModali } from "./BelgeOnizleme";
 import { jpegSayfalarindanPdf, type JpegSayfa } from "../lib/pdfOlustur";
 
 import BildirimKutusu from "./BildirimKutusu";
@@ -152,7 +154,9 @@ export default function ListeYazdirmaAraci({
     }
   }, [turlar, seciliTurId, enYakinAktifTurId]);
   const [belgeBasligi, setBelgeBasligi] = useState("KAFİLE YOLCU İSİM LİSTESİ");
-  const [ozelDosyaAdi, setOzelDosyaAdi] = useState<string | null>(null);
+  // Elle değiştirilen dosya adları; her çıktı türü (liste, oda, yaka kartı, Excel şablonu) ve tur için ayrı tutulur
+  const [ozelDosyaAdlari, setOzelDosyaAdlari] = useState<Record<string, string>>({});
+  const [yazdirmaOnizlemeAcik, setYazdirmaOnizlemeAcik] = useState(false);
   const [altNot, setAltNot] = useState("");
   const [bildirim, setBildirim] = useState("");
   const logoSvgRef = useRef<HTMLDivElement>(null);
@@ -437,6 +441,17 @@ export default function ListeYazdirmaAraci({
     .replace(/\s+/g, " ")
     .trim()
     .toLocaleUpperCase("tr-TR");
+  const dosyaAdiAnahtari = `${anaSekme}|${
+    anaSekme === "pdf" ? ciktiModu : seciliSablon?.id ?? "standart"
+  }|${seciliTurId}`;
+  const ozelDosyaAdi = ozelDosyaAdlari[dosyaAdiAnahtari] ?? null;
+  const setOzelDosyaAdi = (ad: string | null) =>
+    setOzelDosyaAdlari((onceki) => {
+      const yeni = { ...onceki };
+      if (ad === null) delete yeni[dosyaAdiAnahtari];
+      else yeni[dosyaAdiAnahtari] = ad;
+      return yeni;
+    });
   const aktifDosyaAdi = (ozelDosyaAdi ?? varsayilanDosyaAdi).replace(
     /\.(xlsx|pdf)$/i,
     ""
@@ -1628,7 +1643,25 @@ export default function ListeYazdirmaAraci({
     setTimeout(() => setBildirim(""), 4000);
   };
 
+  // Masaüstü / tarayıcı: doğrudan indirmek yerine önce büyük önizleme (Yazdır / PDF Kaydet) açılır.
+  // Telefonda PDF eskisi gibi doğrudan oluşturulup indirilir.
   const pdfYazdir = async () => {
+    const ua = typeof navigator !== "undefined" ? navigator.userAgent.toLowerCase() : "";
+    const mobil =
+      !ua.includes("electron") &&
+      (/android|iphone|ipad|ipod|mobile/.test(ua) ||
+        Boolean(
+          (window as unknown as { Capacitor?: { isNativePlatform?: () => boolean } })
+            ?.Capacitor?.isNativePlatform?.()
+        ));
+    if (mobil) {
+      await pdfCiktisiniGonder("kaydet");
+      return;
+    }
+    setYazdirmaOnizlemeAcik(true);
+  };
+
+  const pdfCiktisiniGonder = async (yontem: "kaydet" | "yazdir") => {
     try {
       const ua =
         typeof navigator !== "undefined" ? navigator.userAgent.toLowerCase() : "";
@@ -1762,7 +1795,13 @@ export default function ListeYazdirmaAraci({
 
       const printRoot = document.createElement("div");
       printRoot.id = "ns-print-root";
-      printRoot.innerHTML = icerikBody;
+      // Masaüstü uygulaması PDF dosya adını ilk ".doc-title" yazısından alır: görünmez bir başlıkla
+      // kullanıcının yazdığı dosya adını ona veriyoruz (sayfada/çıktıda görünmez)
+      const gizliAd = (aktifDosyaAdi.trim() || "NS PANEL LİSTE")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;");
+      printRoot.innerHTML = `<div class="doc-title" style="display:none !important">${gizliAd}</div>${icerikBody}`;
 
       const oncekiTitle = document.title;
       sekmeBasligiYaz(aktifDosyaAdi.trim() || "NS_Panel_Liste");
@@ -1777,7 +1816,7 @@ export default function ListeYazdirmaAraci({
         window.removeEventListener("afterprint", temizle);
       };
 
-      if (electronOrtam) {
+      if (electronOrtam && yontem === "kaydet") {
         setTimeout(() => {
           console.log("__NS_PRINT_PDF__");
           setTimeout(temizle, 4000);
@@ -1952,7 +1991,7 @@ export default function ListeYazdirmaAraci({
               setCiktiModu("yolcu-listesi");
               setBelgeBasligi("KAFİLE YOLCU İSİM LİSTESİ");
             }}
-            className={`touch-manipulation flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl text-xs md:text-sm font-bold transition ${
+            className={`touch-manipulation flex items-center justify-center gap-1.5 sm:gap-2 py-2.5 px-1.5 sm:px-4 rounded-xl text-[11.5px] sm:text-xs md:text-sm font-bold whitespace-nowrap transition ${
               ciktiModu === "yolcu-listesi"
                 ? "bg-[#141416] text-[var(--ns-accent,#DFB468)] shadow-xs"
                 : "text-stone-600 hover:bg-stone-100"
@@ -1971,7 +2010,7 @@ export default function ListeYazdirmaAraci({
               }
               setBelgeBasligi("OTEL ODA YERLEŞİM LİSTESİ");
             }}
-            className={`touch-manipulation flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl text-xs md:text-sm font-bold transition ${
+            className={`touch-manipulation flex items-center justify-center gap-1.5 sm:gap-2 py-2.5 px-1.5 sm:px-4 rounded-xl text-[11.5px] sm:text-xs md:text-sm font-bold whitespace-nowrap transition ${
               ciktiModu === "oda-dagilimi"
                 ? "ns-grad-btn shadow-xs"
                 : "text-stone-600 hover:bg-stone-100"
@@ -1984,7 +2023,7 @@ export default function ListeYazdirmaAraci({
           <button
             type="button"
             onClick={() => setCiktiModu("yaka-karti")}
-            className={`touch-manipulation flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl text-xs md:text-sm font-bold transition ${
+            className={`touch-manipulation flex items-center justify-center gap-1.5 sm:gap-2 py-2.5 px-1.5 sm:px-4 rounded-xl text-[11.5px] sm:text-xs md:text-sm font-bold whitespace-nowrap transition ${
               ciktiModu === "yaka-karti"
                 ? "bg-[#141416] text-[var(--ns-accent,#DFB468)] shadow-xs"
                 : "text-stone-600 hover:bg-stone-100"
@@ -1998,8 +2037,9 @@ export default function ListeYazdirmaAraci({
         <>
           {/* Excel seçenekleri: PDF şeridiyle aynı düzen; her yeni şablon yanına eşit sütun olarak eklenir.
               Seçili renk sırayla siyah / tema rengi / siyah ... (PDF'teki Yolcu Listesi / Oda Dağılımı / Yaka Kartı gibi) */}
+          <div className="bg-white p-1.5 rounded-2xl border border-stone-200 shadow-xs flex items-stretch gap-1.5">
           <div
-            className="bg-white p-1.5 rounded-2xl border border-stone-200 shadow-xs grid grid-cols-2 sm:[grid-template-columns:repeat(var(--excel-sutun),minmax(0,1fr))] gap-1.5"
+            className="flex-1 min-w-0 grid grid-cols-2 sm:[grid-template-columns:repeat(var(--excel-sutun),minmax(0,1fr))] gap-1.5"
             style={{ "--excel-sutun": kayitliSablonlar.length + 1 } as React.CSSProperties}
           >
             {[null, ...kayitliSablonlar].map((tpl, idx) => {
@@ -2014,7 +2054,6 @@ export default function ListeYazdirmaAraci({
                   type="button"
                   onClick={() => {
                     setSeciliSablon(tpl);
-                    setOzelDosyaAdi(null);
                     if (tpl) setBelgeBasligi(tpl.ad);
                   }}
                   title={tpl ? tpl.ad : "Umreci Listesi"}
@@ -2031,7 +2070,18 @@ export default function ListeYazdirmaAraci({
                 </button>
               );
             })}
-
+          </div>
+          {/* Şablon yönetimi bir seçenek değil: ayraçla ayrılmış, şeridin sağında ayrı bir düğme */}
+          <span className="w-px bg-stone-200 my-1.5 shrink-0" aria-hidden />
+          <button
+            type="button"
+            onClick={() => setSablonYonetimAcik(true)}
+            title="Excel şablonlarını ekle, düzenle veya sil"
+            className="touch-manipulation shrink-0 inline-flex items-center justify-center gap-1.5 px-3 rounded-xl text-xs font-semibold text-stone-600 hover:bg-stone-100 transition"
+          >
+            <Settings2 className="w-4 h-4 text-[var(--ns-accent-text,#9E7538)] shrink-0" />
+            <span className="hidden sm:inline">Şablonları Yönet</span>
+          </button>
           </div>
 
         <ExcelSablonAraci
@@ -2041,7 +2091,6 @@ export default function ListeYazdirmaAraci({
           seciliSablon={seciliSablon}
           onSablonSec={(tpl) => {
             setSeciliSablon(tpl);
-            setOzelDosyaAdi(null);
             if (tpl) setBelgeBasligi(tpl.ad);
           }}
           onTetikHazir={(fn) => {
@@ -2109,23 +2158,6 @@ export default function ListeYazdirmaAraci({
                 {anaSekme === "excel" ? ".xlsx" : ".pdf"}
               </span>
             </div>
-
-            {anaSekme === "excel" && (
-              <button
-                type="button"
-                onClick={() => setSablonYonetimAcik(true)}
-                title="Excel şablonlarını ekle, düzenle veya sil"
-                className="sm:order-1 h-9 w-full sm:w-auto touch-manipulation inline-flex items-center justify-center gap-1 bg-stone-100 hover:bg-stone-200 text-stone-700 px-3 rounded-xl text-xs font-semibold transition"
-              >
-                <FileSpreadsheet className="w-3.5 h-3.5 text-[var(--ns-accent-text,#9E7538)] shrink-0" />
-                <span className="truncate">Şablonlar</span>
-                {kayitliSablonlar.length > 0 && (
-                  <span className="px-1.5 py-0.5 rounded-md bg-white text-stone-600 text-[10px] font-bold">
-                    {kayitliSablonlar.length}
-                  </span>
-                )}
-              </button>
-            )}
 
             {!(anaSekme === "excel" && seciliSablon) ? (
               <button
@@ -2309,7 +2341,7 @@ export default function ListeYazdirmaAraci({
             onMouseUp={excelMouseUp}
             onMouseLeave={excelMouseUp}
             style={{ touchAction: "pan-x pan-y" }}
-            className="overflow-x-auto overflow-y-auto max-h-[440px] border border-[#BFBFBF] rounded-lg bg-[#E6E6E6] cursor-grab active:cursor-grabbing select-none"
+            className="overflow-x-auto overflow-y-auto max-h-[440px] border border-[#BFBFBF] rounded-lg bg-[#E6E6E6] active:cursor-grabbing select-none"
           >
             <table
               style={{ fontFamily: '"Times New Roman", Times, serif' }}
@@ -2485,7 +2517,7 @@ export default function ListeYazdirmaAraci({
             onMouseUp={excelMouseUp}
             onMouseLeave={excelMouseUp}
             style={{ touchAction: "pan-x pan-y" }}
-            className="overflow-x-auto overflow-y-auto max-h-[440px] border border-[#BFBFBF] rounded-lg bg-[#E6E6E6] cursor-grab active:cursor-grabbing select-none"
+            className="overflow-x-auto overflow-y-auto max-h-[440px] border border-[#BFBFBF] rounded-lg bg-[#E6E6E6] active:cursor-grabbing select-none"
           >
             <table
               style={{ fontFamily: 'Calibri, "Segoe UI", Arial, sans-serif' }}
@@ -2643,6 +2675,39 @@ export default function ListeYazdirmaAraci({
           {belgeOnizlemesi}
         </div>
       )}
+
+      {/* Masaüstü: PDF düğmesine basınca açılan yazdırma önizlemesi */}
+      <OnizlemeModali
+        acik={yazdirmaOnizlemeAcik}
+        onKapat={() => setYazdirmaOnizlemeAcik(false)}
+        eylemler={
+          <>
+            <button
+              type="button"
+              onClick={() => {
+                setYazdirmaOnizlemeAcik(false);
+                pdfCiktisiniGonder("yazdir");
+              }}
+              className="touch-manipulation h-10 px-4 inline-flex items-center gap-1.5 rounded-full bg-white text-stone-800 text-xs font-bold shadow-lg hover:bg-stone-100"
+            >
+              <Printer className="w-4 h-4" /> Yazdır
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setYazdirmaOnizlemeAcik(false);
+                pdfCiktisiniGonder("kaydet");
+              }}
+              title={`${aktifDosyaAdi || "NS PANEL LİSTE"}.pdf`}
+              className="touch-manipulation h-10 px-4 inline-flex items-center gap-1.5 rounded-full ns-grad-btn text-xs font-bold shadow-lg"
+            >
+              <Download className="w-4 h-4" /> PDF Olarak Kaydet
+            </button>
+          </>
+        }
+      >
+        <HtmlBelgeOnizleme html={onizlemeHtml} />
+      </OnizlemeModali>
     </div>
   );
 }

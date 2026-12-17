@@ -77,7 +77,7 @@ import AyarlarVeriBulut from "./components/anasayfa/AyarlarVeriBulut";
 import AyarlarKilavuz from "./components/anasayfa/AyarlarKilavuz";
 
 import BildirimKutusu, { GenelBildirim, bildir } from "./components/BildirimKutusu";
-const MEVCUT_SURUM = "1.6.0";
+const MEVCUT_SURUM = "1.6.1";
 const BEKLEYEN_KAYIT_ANAHTARI = "nurusiyah_bulut_bekleyen_v1";
 const SURUM_KONTROL_URL =
   "https://raw.githubusercontent.com/eymenkuru/umre-yonetim/main/public/version.json";
