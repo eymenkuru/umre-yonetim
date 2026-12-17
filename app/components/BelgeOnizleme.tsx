@@ -63,47 +63,47 @@ export function OnizlemeModali({
     >
       {/* Üst çubuk: yakınlaştırma (telefonda tek sayfayı büyütebilmek için) + isteğe bağlı eylemler + kapat */}
       <div
-        className="fixed top-3 inset-x-3 z-[201] flex items-center justify-between gap-2 pointer-events-none"
+        className="fixed top-3 inset-x-2.5 sm:inset-x-3 z-[201] flex flex-wrap items-center justify-between gap-1.5 sm:gap-2 pointer-events-none"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="pointer-events-auto inline-flex items-center gap-0.5 rounded-full bg-white p-1 shadow-lg">
+        <div className="pointer-events-auto inline-flex items-center gap-0.5 rounded-full bg-white p-0.5 sm:p-1 shadow-lg shrink-0">
           <button
             type="button"
             disabled={adim <= 0}
             onClick={() => setYakinlik(YAKINLIK_ADIMLARI[Math.max(0, adim - 1)])}
-            className="touch-manipulation h-8 w-8 inline-flex items-center justify-center rounded-full text-stone-700 hover:bg-stone-100 disabled:opacity-30"
+            className="touch-manipulation h-7 w-7 sm:h-8 sm:w-8 inline-flex items-center justify-center rounded-full text-stone-700 hover:bg-stone-100 disabled:opacity-30"
             aria-label="Uzaklaştır"
           >
-            <Minus className="w-4 h-4" />
+            <Minus className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
           </button>
           <button
             type="button"
             onClick={() => setYakinlik(1)}
             title="Ekrana sığdır"
-            className="touch-manipulation h-8 min-w-12 px-1.5 inline-flex items-center justify-center gap-1 rounded-full text-[11px] font-bold text-stone-700 hover:bg-stone-100 tabular-nums"
+            className="touch-manipulation h-7 sm:h-8 min-w-10 sm:min-w-12 px-1 sm:px-1.5 inline-flex items-center justify-center gap-0.5 sm:gap-1 rounded-full text-[11px] font-bold text-stone-700 hover:bg-stone-100 tabular-nums"
           >
-            {yakinlik === 1 ? <ZoomOut className="w-3.5 h-3.5 text-stone-400" /> : null}
+            {yakinlik === 1 ? <ZoomOut className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-stone-400" /> : null}
             %{Math.round(yakinlik * 100)}
           </button>
           <button
             type="button"
             disabled={adim >= YAKINLIK_ADIMLARI.length - 1}
             onClick={() => setYakinlik(YAKINLIK_ADIMLARI[Math.min(YAKINLIK_ADIMLARI.length - 1, adim + 1)])}
-            className="touch-manipulation h-8 w-8 inline-flex items-center justify-center rounded-full text-stone-700 hover:bg-stone-100 disabled:opacity-30"
+            className="touch-manipulation h-7 w-7 sm:h-8 sm:w-8 inline-flex items-center justify-center rounded-full text-stone-700 hover:bg-stone-100 disabled:opacity-30"
             aria-label="Yakınlaştır"
           >
-            <Plus className="w-4 h-4" />
+            <Plus className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
           </button>
         </div>
-        <div className="pointer-events-auto flex items-center gap-2 min-w-0">
+        <div className="pointer-events-auto flex items-center gap-1.5 sm:gap-2 min-w-0 ml-auto">
           {eylemler}
           <button
             type="button"
             onClick={onKapat}
-            className="h-10 w-10 shrink-0 inline-flex items-center justify-center rounded-full bg-white text-stone-700 shadow-lg hover:bg-stone-100"
+            className="h-9 w-9 sm:h-10 sm:w-10 shrink-0 inline-flex items-center justify-center rounded-full bg-white text-stone-700 shadow-lg hover:bg-stone-100"
             aria-label="Kapat"
           >
-            <X className="w-5 h-5" />
+            <X className="w-4 h-4 sm:w-5 sm:h-5" />
           </button>
         </div>
       </div>

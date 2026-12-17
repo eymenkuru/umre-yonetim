@@ -1490,9 +1490,9 @@ export default function ListeYazdirmaAraci({
       const genislikler = aktifSutunlar.map(
         (s) => (s.agirlik / toplamAgirlik) * icerikW
       );
-      const fontBoyut = aktifSutunlar.length >= 8 ? 14 : 17;
-      const headerH = 44;
-      const satirH = 38;
+      const fontBoyut = aktifSutunlar.length >= 8 ? 15 : 18;
+      const headerH = 50;
+      const satirH = 49;
 
       const tabloBlokuCiz = (
         ctx: CanvasRenderingContext2D,
@@ -1524,16 +1524,16 @@ export default function ListeYazdirmaAraci({
             ctx.stroke();
           }
           ctx.fillStyle = "#DFB468";
-          ctx.font = `800 ${Math.max(12, fontBoyut - 1)}px ${FONT}`;
+          ctx.font = `800 ${Math.max(13, fontBoyut - 1)}px ${FONT}`;
           if (s.ortala) {
             ctx.textAlign = "center";
-            ctx.fillText(s.baslik, hx + w / 2, tabloY + 28);
+            ctx.fillText(s.baslik, hx + w / 2, tabloY + 31);
             ctx.textAlign = "left";
           } else {
             ctx.fillText(
               metinSigdir(ctx, s.baslik, w - 20),
               hx + 12,
-              tabloY + 28
+              tabloY + 31
             );
           }
           hx += w;
@@ -1585,13 +1585,13 @@ export default function ListeYazdirmaAraci({
               }`;
               if (s.ortala) {
                 ctx.textAlign = "center";
-                ctx.fillText(metin, rx + w / 2, ry + 25);
+                ctx.fillText(metin, rx + w / 2, ry + 31);
                 ctx.textAlign = "left";
               } else {
                 ctx.fillText(
                   metinSigdir(ctx, metin, w - 20),
                   rx + 12,
-                  ry + 25
+                  ry + 31
                 );
               }
               rx += w;
@@ -1616,7 +1616,7 @@ export default function ListeYazdirmaAraci({
         let ilkSayfa = true;
         while (indeks < kafileYolculari.length) {
           const { ctx, y } = yeniSayfaAc(ilkSayfa);
-          const uygunYukseklik = H - 90 - y - headerH;
+          const uygunYukseklik = H - 105 - y - headerH;
           const sigacakAdet = Math.max(1, Math.floor(uygunYukseklik / satirH));
           const dilim = kafileYolculari
             .slice(indeks, indeks + sigacakAdet)
@@ -1643,21 +1643,8 @@ export default function ListeYazdirmaAraci({
     setTimeout(() => setBildirim(""), 4000);
   };
 
-  // Masaüstü / tarayıcı: doğrudan indirmek yerine önce büyük önizleme (Yazdır / PDF Kaydet) açılır.
-  // Telefonda PDF eskisi gibi doğrudan oluşturulup indirilir.
-  const pdfYazdir = async () => {
-    const ua = typeof navigator !== "undefined" ? navigator.userAgent.toLowerCase() : "";
-    const mobil =
-      !ua.includes("electron") &&
-      (/android|iphone|ipad|ipod|mobile/.test(ua) ||
-        Boolean(
-          (window as unknown as { Capacitor?: { isNativePlatform?: () => boolean } })
-            ?.Capacitor?.isNativePlatform?.()
-        ));
-    if (mobil) {
-      await pdfCiktisiniGonder("kaydet");
-      return;
-    }
+  // Masaüstü, tarayıcı ve mobil: PDF düğmesine basınca önce büyük önizleme (Yazdır / PDF Olarak Kaydet) açılır.
+  const pdfYazdir = () => {
     setYazdirmaOnizlemeAcik(true);
   };
 
@@ -1666,15 +1653,13 @@ export default function ListeYazdirmaAraci({
       const ua =
         typeof navigator !== "undefined" ? navigator.userAgent.toLowerCase() : "";
       const electronOrtam = ua.includes("electron");
-      const mobilOrtam =
-        !electronOrtam &&
-        (/android|iphone|ipad|ipod|mobile/.test(ua) ||
-          Boolean(
-            (window as unknown as { Capacitor?: { isNativePlatform?: () => boolean } })
-              ?.Capacitor?.isNativePlatform?.()
-          ));
-
-      if (mobilOrtam) {
+      const capacitorNative = Boolean(
+        (window as unknown as { Capacitor?: { isNativePlatform?: () => boolean } })
+          ?.Capacitor?.isNativePlatform?.()
+      );
+      // Electron dışında "PDF Olarak Kaydet" doğrudan PDF dosyası indirir (ikinci yazdırma ekranı açılmaz).
+      // Capacitor (APK) WebView window.print() desteklemediği için Yazdır da PDF üretip paylaşım menüsünü açar.
+      if ((!electronOrtam && yontem === "kaydet") || capacitorNative) {
         await mobilPdfOlusturVeIndir();
         return;
       }
@@ -2653,11 +2638,11 @@ export default function ListeYazdirmaAraci({
               </span>
               {altNot && <p className="text-xs text-stone-500">Not: {altNot}</p>}
             </div>
-            <div className="flex items-center gap-3 sm:h-4">
+            <div className="flex items-center justify-between sm:justify-end gap-3 w-full sm:w-auto shrink-0 sm:h-4">
               <span className="text-xs text-stone-400 whitespace-nowrap">
                 {kafileYolculari.length} Yolcu
               </span>
-              <div className="w-52">
+              <div className="w-48 sm:w-52 min-w-0">
                 <OzelSecici
                   secenekler={siralamaSecenekleri}
                   seciliDeger={siralama.alan ? `${siralama.alan}-${siralama.yon}` : ""}
@@ -2688,9 +2673,9 @@ export default function ListeYazdirmaAraci({
                 setYazdirmaOnizlemeAcik(false);
                 pdfCiktisiniGonder("yazdir");
               }}
-              className="touch-manipulation h-10 px-4 inline-flex items-center gap-1.5 rounded-full bg-white text-stone-800 text-xs font-bold shadow-lg hover:bg-stone-100"
+              className="touch-manipulation h-9 sm:h-10 px-2.5 sm:px-4 shrink-0 whitespace-nowrap inline-flex items-center gap-1 sm:gap-1.5 rounded-full bg-white text-stone-800 text-[11px] sm:text-xs font-bold shadow-lg hover:bg-stone-100"
             >
-              <Printer className="w-4 h-4" /> Yazdır
+              <Printer className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" /> Yazdır
             </button>
             <button
               type="button"
@@ -2699,9 +2684,11 @@ export default function ListeYazdirmaAraci({
                 pdfCiktisiniGonder("kaydet");
               }}
               title={`${aktifDosyaAdi || "NS PANEL LİSTE"}.pdf`}
-              className="touch-manipulation h-10 px-4 inline-flex items-center gap-1.5 rounded-full ns-grad-btn text-xs font-bold shadow-lg"
+              className="touch-manipulation h-9 sm:h-10 px-3 sm:px-4 shrink-0 whitespace-nowrap inline-flex items-center gap-1 sm:gap-1.5 rounded-full ns-grad-btn text-[11px] sm:text-xs font-bold shadow-lg"
             >
-              <Download className="w-4 h-4" /> PDF Olarak Kaydet
+              <Download className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" />
+              <span className="sm:hidden">PDF Kaydet</span>
+              <span className="hidden sm:inline">PDF Olarak Kaydet</span>
             </button>
           </>
         }

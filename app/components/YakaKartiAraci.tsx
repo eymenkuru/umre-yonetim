@@ -8,6 +8,7 @@ import React, { useDeferredValue, useMemo, useState } from "react";
 import {
   IdCard,
   Printer,
+  Download,
   Crosshair,
   Scissors,
   Minus,
@@ -244,6 +245,7 @@ export default function YakaKartiAraci({
   const [detayAcik, setDetayAcik] = useState(false);
   const [calisiyor, setCalisiyor] = useState(false);
   const [buyukSayfa, setBuyukSayfa] = useState<number | null>(null);
+  const [yazdirmaOnizlemeAcik, setYazdirmaOnizlemeAcik] = useState(false);
   const [ayar, setAyarState] = useState<YakaKartiAyari>(ayarOku);
   const [ofsetMetni, setOfsetMetni] = useState(() => ({
     x: String(ayar.arkaOfsetX),
@@ -314,7 +316,7 @@ export default function YakaKartiAraci({
     );
   };
 
-  const pdfUret = async (test: boolean) => {
+  const pdfUret = async (test: boolean, yontem?: "kaydet" | "yazdir") => {
     if (calisiyor) return;
     const liste: YakaKarti[] = test
       ? Array.from({ length: SAYFA_BASINA_KART }, () => ({ tur: "test" as const }))
@@ -328,12 +330,16 @@ export default function YakaKartiAraci({
       const svgler = yakaKartiSayfalari(liste, ayar);
       const adGovde = dosyaAdiTemizle(test ? "YAKA KARTI HIZALAMA TESTİ" : dosyaAdi) || "YAKA KARTLARI";
       const { electron, mobil } = ortamBul();
-      if (!electron && !mobil) {
-        // Tarayıcı: Yolcu Listesi / Oda Dağılımı gibi yazdırma önizlemesi açılır
+      const capacitorNative = Boolean(
+        (window as unknown as { Capacitor?: { isNativePlatform?: () => boolean } })?.Capacitor?.isNativePlatform?.()
+      );
+      const yazdirilsinMi =
+        yontem === "yazdir" ? !capacitorNative : yontem === "kaydet" ? false : !electron && !mobil;
+      if (yazdirilsinMi) {
         await tarayicidaYazdir(svgler, adGovde);
         return;
       }
-      // Masaüstü uygulaması ve telefon: kenar boşluksuz PDF dosyası üretilir
+      // Kenar boşluksuz PDF dosyası üretilir
       // (masaüstü uygulamasının kendi PDF yazıcısı 11 mm kenar boşluğu eklediği için hizayı bozardı)
       const jpegler = await svgSayfalariniJpegYap(svgler);
       const blob = jpegSayfalarindanPdf(jpegler);
@@ -382,7 +388,7 @@ export default function YakaKartiAraci({
 
             <button
               type="button"
-              onClick={() => pdfUret(false)}
+              onClick={() => setYazdirmaOnizlemeAcik(true)}
               disabled={calisiyor || kartlar.length === 0}
               className="sm:order-3 h-9 w-full sm:w-36 ns-grad-btn touch-manipulation inline-flex items-center justify-center gap-1.5 font-bold px-3.5 rounded-xl text-xs shadow-xs transition hover:opacity-90 disabled:opacity-60"
             >
@@ -603,6 +609,60 @@ export default function YakaKartiAraci({
             />
           </>
         )}
+      </OnizlemeModali>
+
+      {/* Kart PDF düğmesine basınca açılan yazdırma önizlemesi (Yolcu Listesi / Oda Dağılımı ile aynı) */}
+      <OnizlemeModali
+        acik={yazdirmaOnizlemeAcik}
+        onKapat={() => setYazdirmaOnizlemeAcik(false)}
+        eylemler={
+          <>
+            <button
+              type="button"
+              disabled={calisiyor}
+              onClick={() => {
+                setYazdirmaOnizlemeAcik(false);
+                pdfUret(false, "yazdir");
+              }}
+              className="touch-manipulation h-9 sm:h-10 px-2.5 sm:px-4 shrink-0 whitespace-nowrap inline-flex items-center gap-1 sm:gap-1.5 rounded-full bg-white text-stone-800 text-[11px] sm:text-xs font-bold shadow-lg hover:bg-stone-100 disabled:opacity-60"
+            >
+              <Printer className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" /> Yazdır
+            </button>
+            <button
+              type="button"
+              disabled={calisiyor}
+              onClick={() => {
+                setYazdirmaOnizlemeAcik(false);
+                pdfUret(false, "kaydet");
+              }}
+              title={`${dosyaAdi || "YAKA KARTLARI"}.pdf`}
+              className="touch-manipulation h-9 sm:h-10 px-3 sm:px-4 shrink-0 whitespace-nowrap inline-flex items-center gap-1 sm:gap-1.5 rounded-full ns-grad-btn text-[11px] sm:text-xs font-bold shadow-lg disabled:opacity-60"
+            >
+              <Download className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" />
+              <span className="sm:hidden">PDF Kaydet</span>
+              <span className="hidden sm:inline">PDF Olarak Kaydet</span>
+            </button>
+          </>
+        }
+      >
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          {Array.from({ length: onizlemeYaprak * 2 }, (_, i) => {
+            const etiket = `${Math.floor(i / 2) + 1}. yaprak · ${i % 2 ? "Arka" : "Ön"}`;
+            return (
+              <div key={i} className="relative">
+                {/* eslint-disable-next-line @next/next/no-img-element -- Yazdırma önizlemesi (data URL SVG). */}
+                <img
+                  src={onizlemeler[i]}
+                  alt={etiket}
+                  className="block w-full h-auto border border-stone-200 rounded-md bg-white shadow-xs"
+                />
+                <span className="pointer-events-none absolute bottom-1.5 right-2 rounded-md bg-stone-900/70 px-1.5 py-0.5 text-[10px] font-bold text-white">
+                  {etiket}
+                </span>
+              </div>
+            );
+          })}
+        </div>
       </OnizlemeModali>
     </>
   );
