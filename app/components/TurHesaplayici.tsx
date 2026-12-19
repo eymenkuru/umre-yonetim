@@ -900,16 +900,17 @@ export default function TurHesaplayici({
           className="animate-ns-enter w-full space-y-4"
         >
           {/* SADE VE ŞIK ÜST BAŞLIK ŞERİDİ */}
-          <div className="flex flex-wrap items-center justify-between gap-2 px-1">
-            <div className="flex items-center gap-2">
+          {/* Kurlar mobilde de başlığın sağında durur (dar ekranda iki satır, alt alta) */}
+          <div className="flex items-center justify-between gap-2 px-1">
+            <div className="flex items-center gap-2 min-w-0">
               <Calculator className="w-4 h-4 text-[var(--ns-accent-text,#9E7538)] shrink-0" />
-              <h3 className="font-bold text-stone-800 text-sm sm:text-base">
+              <h3 className="font-bold text-stone-800 text-sm sm:text-base leading-tight">
                 Yeni Tur &amp; Maliyet Hesaplayıcı
               </h3>
             </div>
-            <div className="inline-flex items-center gap-2 bg-white px-3 py-1.5 rounded-xl border border-stone-200/90 text-[11px] font-bold text-stone-600 shadow-2xs">
+            <div className="shrink-0 inline-flex flex-col sm:flex-row items-end sm:items-center gap-0 sm:gap-2 bg-white px-2.5 sm:px-3 py-1 sm:py-1.5 rounded-xl border border-stone-200/90 text-[10px] sm:text-[11px] leading-tight font-bold text-stone-600 shadow-2xs whitespace-nowrap tabular-nums">
               <span>1$ = {usdKur.toFixed(2)}₺</span>
-              <span className="text-stone-300">|</span>
+              <span className="hidden sm:inline text-stone-300">|</span>
               <span>1 SAR = {sarKur.toFixed(2)}₺</span>
             </div>
           </div>

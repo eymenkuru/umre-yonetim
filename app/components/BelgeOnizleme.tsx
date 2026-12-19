@@ -45,10 +45,20 @@ export function OnizlemeModali({
       if (e.key === "Escape") onKapat();
     };
     window.addEventListener("keydown", tus);
+    // Telefonun / tarayıcının / faresinin geri tuşu: arkadaki sayfa yerine önce önizleme kapansın.
+    // Uygulamanın geri işleyicisi bu olayı gönderir; iptal edilirse sayfa değiştirmez.
+    // Yakalama aşamasında dinlenir ki arkadaki açık listelerden (örn. Sütunlar) önce bu kapansın.
+    const geri = (e: Event) => {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      onKapat();
+    };
+    window.addEventListener("ns:geri-kapat-liste", geri, true);
     const eskiTasma = document.body.style.overflow;
     document.body.style.overflow = "hidden";
     return () => {
       window.removeEventListener("keydown", tus);
+      window.removeEventListener("ns:geri-kapat-liste", geri, true);
       document.body.style.overflow = eskiTasma;
     };
   }, [acik, onKapat]);

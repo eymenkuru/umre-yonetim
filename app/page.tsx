@@ -77,7 +77,7 @@ import AyarlarVeriBulut from "./components/anasayfa/AyarlarVeriBulut";
 import AyarlarKilavuz from "./components/anasayfa/AyarlarKilavuz";
 
 import BildirimKutusu, { GenelBildirim, bildir } from "./components/BildirimKutusu";
-const MEVCUT_SURUM = "1.6.2";
+const MEVCUT_SURUM = "1.6.3";
 const BEKLEYEN_KAYIT_ANAHTARI = "nurusiyah_bulut_bekleyen_v1";
 const SURUM_KONTROL_URL =
   "https://raw.githubusercontent.com/eymenkuru/umre-yonetim/main/public/version.json";
@@ -2500,11 +2500,18 @@ export default function UmreYonetimApp() {
     const yatayKutuKayiyorMu =
       yatayKutu && yatayKutu.scrollWidth > yatayKutu.clientWidth + 4;
 
+    // Yazı kutuları (tur adı, otel, dosya adı vb.) sayfa kaydırmayı engellemesin:
+    // yalnızca kaydırıcılar, odaktaki ve içi taşan kutular ile sürüklenebilir öğeler hariç tutulur.
+    // (Yatay/dikey hareket ayrımı zaten dokunma hareketinde yapılıyor.)
+    const alan = hedef.closest("input, textarea") as HTMLInputElement | HTMLTextAreaElement | null;
+    const alanKaydirmaIstiyor =
+      !!alan &&
+      ((alan instanceof HTMLInputElement && alan.type === "range") ||
+        (document.activeElement === alan && alan.scrollWidth > alan.clientWidth + 2));
+
     if (
       yatayKutuKayiyorMu ||
-      hedef.closest("input") ||
-      hedef.closest("select") ||
-      hedef.closest("textarea") ||
+      alanKaydirmaIstiyor ||
       hedef.closest("[draggable='true']")
     ) {
       touchStartXRef.current = null;
@@ -4082,7 +4089,10 @@ const handleYedekIndir = async () => {
         aksiyon: () => navigasyonKaydet({ sekme: "turlar", turDetayId: t.id }),
       }));
 
+    // Yalnızca mevcut (silinmemiş) turlardaki yolcular aranır; silinen turlarda kalan
+    // ya da turu bulunmayan eski kayıtlar sonuçlarda görünmez.
     const umreciSonuclari: EvrenselAramaOgesi[] = umreciler
+      .filter((u) => turlar.some((t) => t.id === u.turId))
       .filter((u) => {
         const turAdi = turlar.find((t) => t.id === u.turId)?.ad || "";
         return eslesiyorMu(
