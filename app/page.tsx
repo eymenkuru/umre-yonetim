@@ -1,7 +1,7 @@
 "use client";
 
 
-import React, { useState, useEffect, useCallback, useRef } from "react";
+import React, { useState, useEffect, useLayoutEffect, useCallback, useRef } from "react";
 import {
   LayoutDashboard,
   Plane,
@@ -77,7 +77,7 @@ import AyarlarVeriBulut from "./components/anasayfa/AyarlarVeriBulut";
 import AyarlarKilavuz from "./components/anasayfa/AyarlarKilavuz";
 
 import BildirimKutusu, { GenelBildirim, bildir } from "./components/BildirimKutusu";
-const MEVCUT_SURUM = "1.6.3";
+const MEVCUT_SURUM = "1.6.4";
 const BEKLEYEN_KAYIT_ANAHTARI = "nurusiyah_bulut_bekleyen_v1";
 const SURUM_KONTROL_URL =
   "https://raw.githubusercontent.com/eymenkuru/umre-yonetim/main/public/version.json";
@@ -170,6 +170,7 @@ export default function UmreYonetimApp() {
   };
 
   const pagerTrackRef = useRef<HTMLDivElement>(null);
+  const mobilAramaRef = useRef<HTMLDivElement>(null);
   // Klavye yön tuşları (masaüstü) her zaman en güncel sekmeyeGec fonksiyonunu
   // çağırsın diye burada tutulur. Aşağıda sekmeyeGec tanımlandıktan sonra
   // her render'da güncellenir. (Eskiden klavye dinleyicisi bazen eski
@@ -522,6 +523,35 @@ export default function UmreYonetimApp() {
     0,
     (sekmeSirasi as readonly string[]).indexOf(aktifSekme)
   );
+
+  // Mobil arama kutusu açılınca ekranın iki yanında eşit boşluk kalacak şekilde genişler.
+  // Genişlik ve sağ kenar doğrudan stile yazılır; CSS geçişi (ns-arama-kutu) bunu yumuşak animasyonla yapar.
+  useLayoutEffect(() => {
+    const kutu = mobilAramaRef.current;
+    if (!kutu) return;
+    const sifirla = () => {
+      kutu.style.width = "";
+      kutu.style.right = "";
+    };
+    if (!hizliAramaAcik) {
+      sifirla();
+      return;
+    }
+    const yerlestir = () => {
+      const kap = kutu.parentElement;
+      if (!kap) return;
+      const ekran = window.innerWidth;
+      const KENAR = 12;
+      const genislik = Math.min(ekran - 2 * KENAR, 520);
+      const solKenar = (ekran - genislik) / 2;
+      const kapSag = kap.getBoundingClientRect().right;
+      kutu.style.width = `${genislik}px`;
+      kutu.style.right = `${kapSag - (solKenar + genislik)}px`;
+    };
+    yerlestir();
+    window.addEventListener("resize", yerlestir);
+    return () => window.removeEventListener("resize", yerlestir);
+  }, [hizliAramaAcik]);
 
   const pagerPozisyonuUygula = useCallback(
     (deltaX: number, animasyonlu: boolean) => {
@@ -1925,7 +1955,11 @@ export default function UmreYonetimApp() {
               new CustomEvent("nurusiyah:kasa-senkron", { detail: d.kasa })
             );
           }
-          setKasaAramaListesi(d.kasa);
+          // Yalnızca değiştiyse (ya da ilk açılışta) güncelle: her 10 sn'de yeni bir dizi vermek
+          // bütün ekranı baştan çizdiriyor, telefonda periyodik takılmaya yol açıyordu.
+          if (ilkAcilis || mevcutKasaStr !== yeniKasaStr) {
+            setKasaAramaListesi(d.kasa);
+          }
         }
 
         let yerelVeriyiBulutaIt = false;
@@ -2218,8 +2252,41 @@ export default function UmreYonetimApp() {
     if (acilisGoster || !yuklendi) return;
     // eslint-disable-next-line react-hooks/set-state-in-effect -- Bulut eşitlemesi bir ağ isteğidir; açılış ekranı bittikten sonra efekt içinde başlatılması gerekir.
     buluttanCek(true);
-    const senkronZamanlayici = setInterval(() => buluttanCek(false), 10000);
-    return () => clearInterval(senkronZamanlayici);
+    // Periyodik eşitleme kullanıcı ekranı kaydırırken / dokunurken çalışmasın: veri işleme ve
+    // yeniden çizim, kaydırmanın ortasına denk gelince akıcılığı bozuyordu. O anda atlanır,
+    // bir sonraki turda (en geç 10 sn sonra) yapılır. Uygulama arka plandayken de çekilmez.
+    let sonEtkilesim = 0;
+    let dokunmaSuruyor = false;
+    const etkilesim = () => {
+      sonEtkilesim = Date.now();
+    };
+    const dokunmaBasladi = () => {
+      dokunmaSuruyor = true;
+      sonEtkilesim = Date.now();
+    };
+    const dokunmaBitti = () => {
+      dokunmaSuruyor = false;
+      sonEtkilesim = Date.now();
+    };
+    const secenek = { passive: true, capture: true } as const;
+    window.addEventListener("touchstart", dokunmaBasladi, secenek);
+    window.addEventListener("touchend", dokunmaBitti, secenek);
+    window.addEventListener("touchcancel", dokunmaBitti, secenek);
+    window.addEventListener("scroll", etkilesim, secenek);
+    window.addEventListener("wheel", etkilesim, secenek);
+    const senkronZamanlayici = setInterval(() => {
+      if (document.hidden) return;
+      if (dokunmaSuruyor || Date.now() - sonEtkilesim < 1500) return;
+      buluttanCek(false);
+    }, 10000);
+    return () => {
+      clearInterval(senkronZamanlayici);
+      window.removeEventListener("touchstart", dokunmaBasladi, secenek);
+      window.removeEventListener("touchend", dokunmaBitti, secenek);
+      window.removeEventListener("touchcancel", dokunmaBitti, secenek);
+      window.removeEventListener("scroll", etkilesim, secenek);
+      window.removeEventListener("wheel", etkilesim, secenek);
+    };
   }, [acilisGoster, yuklendi, buluttanCek]);
 
   useEffect(() => {
@@ -4531,7 +4598,7 @@ const handleYedekIndir = async () => {
 
                 <div className="relative h-9 w-[74px] shrink-0">
                   <div
-                    className={`absolute right-0 top-0 rounded-xl border overflow-hidden transform-gpu will-change-[width] transition-[width,background-color,border-color,box-shadow] duration-200 ease-out ${
+                    className={`ns-arama-kutu absolute right-0 top-0 rounded-xl border overflow-hidden transform-gpu ${
                       hizliAramaAcik
                         ? "z-50 w-[360px] bg-white border-[var(--ns-accent,#DFB468)] shadow-2xl"
                         : "z-10 w-[74px] bg-stone-50 border-stone-200 hover:bg-stone-100 hover:border-[var(--ns-accent,#DFB468)] hover:shadow-xs cursor-pointer select-none"
@@ -4560,7 +4627,7 @@ const handleYedekIndir = async () => {
                           }}
                           className="touch-manipulation p-1 rounded-lg hover:bg-stone-100 active:scale-75 transition-transform duration-150 shrink-0 cursor-pointer"
                         >
-                          <Search className="w-4 h-4 text-[var(--ns-accent-text,#B88B4A)]" />
+                          <Search className="ns-arama-ikon-yuvarlan w-4 h-4 text-[var(--ns-accent-text,#B88B4A)]" />
                         </button>
                       ) : (
                         <Search className="w-4 h-4 text-[var(--ns-accent-text,#B88B4A)] shrink-0" />
@@ -4606,7 +4673,7 @@ const handleYedekIndir = async () => {
                                 }
                               }
                             }}
-                            className="ns-search-input flex-1 min-w-0 text-xs font-semibold bg-transparent focus:outline-none border-none placeholder:select-none"
+                            className="ns-search-input ns-arama-icerik flex-1 min-w-0 text-xs font-semibold bg-transparent focus:outline-none border-none placeholder:select-none"
                           />
                           {hizliAramaSorgu && (
                             <button
@@ -4751,9 +4818,10 @@ const handleYedekIndir = async () => {
 
                   <div className="relative h-8 w-[64px] shrink-0">
                     <div
-                      className={`absolute right-0 top-0 rounded-xl border overflow-hidden ${
+                      ref={mobilAramaRef}
+                      className={`ns-arama-kutu absolute right-0 top-0 rounded-xl border overflow-hidden ${
                         hizliAramaAcik
-                          ? "z-50 w-[calc(100vw-48px)] max-w-[340px] bg-white border-[var(--ns-accent,#DFB468)] shadow-2xl origin-top-right animate-ns-pop"
+                          ? "z-50 w-[64px] bg-white border-[var(--ns-accent,#DFB468)] shadow-2xl"
                           : "z-10 w-[64px] bg-stone-50 border-stone-200 hover:border-[var(--ns-accent,#DFB468)] active:scale-95 cursor-pointer select-none"
                       }`}
                       onClick={() => {
@@ -4780,7 +4848,7 @@ const handleYedekIndir = async () => {
                             }}
                             className="touch-manipulation p-1 rounded-lg active:scale-75 transition-transform duration-150 shrink-0"
                           >
-                            <Search className="w-3.5 h-3.5 text-[var(--ns-accent-text,#B88B4A)]" />
+                            <Search className="ns-arama-ikon-yuvarlan w-3.5 h-3.5 text-[var(--ns-accent-text,#B88B4A)]" />
                           </button>
                         ) : (
                           <Search className="w-3.5 h-3.5 text-[var(--ns-accent-text,#B88B4A)] shrink-0" />
@@ -4810,7 +4878,7 @@ const handleYedekIndir = async () => {
                                   }
                                 }
                               }}
-                              className="flex-1 min-w-0 text-xs font-semibold bg-transparent focus:outline-none border-none"
+                              className="ns-arama-icerik flex-1 min-w-0 text-xs font-semibold bg-transparent focus:outline-none border-none"
                             />
                             <button
                               type="button"
@@ -4818,7 +4886,7 @@ const handleYedekIndir = async () => {
                                 e.stopPropagation();
                                 setHizliAramaAcik(false);
                               }}
-                              className="p-0.5 rounded-lg text-stone-400 hover:text-stone-700 shrink-0"
+                              className="ns-arama-icerik p-0.5 rounded-lg text-stone-400 hover:text-stone-700 shrink-0"
                             >
                               <X className="w-3.5 h-3.5" />
                             </button>

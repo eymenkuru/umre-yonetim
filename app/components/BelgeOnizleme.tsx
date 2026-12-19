@@ -67,6 +67,8 @@ export function OnizlemeModali({
   return createPortal(
     <div
       className="fixed inset-0 z-[200] bg-black/75 overflow-auto overscroll-contain p-3 pt-16 md:px-6 md:pb-6"
+      // Telefonda kamera çentiği / durum çubuğu altına kaçmasın
+      style={{ paddingTop: "calc(env(safe-area-inset-top, 0px) + 4rem)" }}
       onClick={onKapat}
       role="dialog"
       aria-modal="true"
@@ -74,6 +76,7 @@ export function OnizlemeModali({
       {/* Üst çubuk: yakınlaştırma (telefonda tek sayfayı büyütebilmek için) + isteğe bağlı eylemler + kapat */}
       <div
         className="fixed top-3 inset-x-2.5 sm:inset-x-3 z-[201] flex flex-wrap items-center justify-between gap-1.5 sm:gap-2 pointer-events-none"
+        style={{ top: "calc(env(safe-area-inset-top, 0px) + 0.75rem)" }}
         onClick={(e) => e.stopPropagation()}
       >
         <div className="pointer-events-auto inline-flex items-center gap-0.5 rounded-full bg-white p-0.5 sm:p-1 shadow-lg shrink-0">

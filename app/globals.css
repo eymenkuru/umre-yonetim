@@ -961,3 +961,47 @@ select:focus {
 .ns-splash-backdrop-run {
   animation: ns-splash-fade-out 380ms cubic-bezier(0.4, 0, 0.2, 1) 540ms both;
 }
+/* Dokunmatik cihazlarda (telefon/tablet) arka plan bulanıklığı kapalı: Android WebView'de
+   backdrop-filter her karede arkasını yeniden çizdiği için kaydırma ve animasyonlarda kare düşürüyordu.
+   Yarı saydam karartma rengi aynen kalır. */
+@media (pointer: coarse) {
+  [class*="backdrop-blur"],
+  [class*="backdrop-saturate"] {
+    -webkit-backdrop-filter: none !important;
+    backdrop-filter: none !important;
+  }
+}
+
+/* ARAMA KUTUSU AÇILIŞI: kutu olduğu yerden sola doğru yumuşakça genişler,
+   büyüteç ikonu bu sırada kendi etrafında yuvarlanarak sola gider, yazı alanı ardından belirir. */
+.ns-arama-kutu {
+  transition:
+    width 380ms cubic-bezier(0.32, 0.72, 0, 1),
+    right 380ms cubic-bezier(0.32, 0.72, 0, 1),
+    background-color 220ms ease,
+    border-color 220ms ease,
+    box-shadow 320ms ease;
+}
+@keyframes nsAramaIkonYuvarlan {
+  0% { transform: rotate(360deg) scale(0.82); }
+  70% { transform: rotate(-12deg) scale(1.08); }
+  100% { transform: rotate(0deg) scale(1); }
+}
+.ns-arama-ikon-yuvarlan {
+  animation: nsAramaIkonYuvarlan 440ms cubic-bezier(0.32, 0.72, 0, 1) both;
+}
+@keyframes nsAramaIcerik {
+  0% { opacity: 0; transform: translateX(10px); }
+  100% { opacity: 1; transform: translateX(0); }
+}
+.ns-arama-icerik {
+  animation: nsAramaIcerik 280ms cubic-bezier(0.22, 1, 0.36, 1) 120ms both;
+}
+.ns-no-anim .ns-arama-kutu { transition: none !important; }
+.ns-no-anim .ns-arama-ikon-yuvarlan,
+.ns-no-anim .ns-arama-icerik { animation: none !important; }
+@media (prefers-reduced-motion: reduce) {
+  .ns-arama-kutu { transition: none !important; }
+  .ns-arama-ikon-yuvarlan,
+  .ns-arama-icerik { animation: none !important; }
+}
