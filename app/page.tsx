@@ -90,7 +90,7 @@ import AyarlarVeriBulut from "./components/anasayfa/AyarlarVeriBulut";
 import AyarlarKilavuz from "./components/anasayfa/AyarlarKilavuz";
 
 import BildirimKutusu, { GenelBildirim, SilmeOnayi, bildir, silmeSor } from "./components/BildirimKutusu";
-const MEVCUT_SURUM = "1.6.6";
+const MEVCUT_SURUM = "1.6.7";
 const BEKLEYEN_KAYIT_ANAHTARI = "nurusiyah_bulut_bekleyen_v1";
 const SURUM_KONTROL_URL =
   "https://raw.githubusercontent.com/eymenkuru/umre-yonetim/main/public/version.json";
@@ -3347,7 +3347,24 @@ export default function UmreYonetimApp() {
   };
 
   const handleUmreciSil = (id: number) => {
-    setUmreciler(umreciler.filter((u) => u.id !== id));
+    const sira = umreciler.findIndex((u) => u.id === id);
+    if (sira < 0) return;
+    const silinen = umreciler[sira];
+    setUmreciler((liste) => liste.filter((u) => u.id !== id));
+    bildir(`${silinen.adSoyad} silindi.`, {
+      tur: "silme",
+      sure: 10000,
+      eylem: {
+        etiket: "Geri Al",
+        // Bildirim açıkken liste değişmiş olabilir: güncel listeye eski sırasıyla eklenir
+        onClick: () =>
+          setUmreciler((liste) =>
+            liste.some((u) => u.id === id)
+              ? liste
+              : [...liste.slice(0, sira), silinen, ...liste.slice(sira)]
+          ),
+      },
+    });
   };
 
   const handlePasaportToggle = (id: number) => {

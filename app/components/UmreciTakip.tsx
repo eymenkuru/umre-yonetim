@@ -15,7 +15,6 @@ import {
   DollarSign,
   Users,
   ScanLine,
-  RotateCcw,
   ChevronDown,
   ChevronUp,
   Plane,
@@ -981,7 +980,6 @@ export default function UmreciTakip({
     isim: string;
     turAdi: string;
   } | null>(null);
-  const [silinenSonUmreci, setSilinenSonUmreci] = useState<Umreci | null>(null);
 
   const aktifTurIdSet = new Set(
     turlar.filter((t) => !turGecmisMi(t)).map((t) => t.id)
@@ -1238,22 +1236,6 @@ export default function UmreciTakip({
         kayitEkle();
       }
     }
-  };
-
-  const umreciSilVeGeriAlHazirla = (yolcu: Umreci) => {
-    setSilinenSonUmreci(yolcu);
-    onUmreciSil(yolcu.id);
-    setTimeout(() => {
-      setSilinenSonUmreci((mevcut) => (mevcut?.id === yolcu.id ? null : mevcut));
-    }, 6000);
-  };
-
-  const silineniGeriAl = () => {
-    if (!silinenSonUmreci) return;
-    onUmreciEkle(silinenSonUmreci);
-    setSilinenSonUmreci(null);
-    setKayitBasariliMesaj(`${silinenSonUmreci.adSoyad} geri yüklendi.`);
-    setTimeout(() => setKayitBasariliMesaj(""), 3000);
   };
 
   const editFormTarifeDegistir = (
@@ -1967,7 +1949,7 @@ export default function UmreciTakip({
             >
               <Edit3 className="w-4 h-4" />
             </button>
-            <SilDugmesi ad={u.adSoyad} onOnayla={() => umreciSilVeGeriAlHazirla(u)} />
+            <SilDugmesi ad={u.adSoyad} onOnayla={() => onUmreciSil(u.id)} />
           </div>
         </td>
       </tr>
@@ -2586,27 +2568,6 @@ export default function UmreciTakip({
           onKapat={() => setKayitBasariliMesaj("")}
         />
 
-      <BildirimKutusu
-          tur="silme"
-          mesaj={
-            silinenSonUmreci ? (
-              <>
-                <strong>{silinenSonUmreci.adSoyad}</strong> silindi.
-              </>
-            ) : (
-              ""
-            )
-          }
-          eylem={{
-            etiket: (
-              <>
-                <RotateCcw className="w-3.5 h-3.5" /> Geri Al
-              </>
-            ),
-            onClick: silineniGeriAl,
-          }}
-        />
-
       {/* 1. SEVİYE: 2 ANA SAYFA SEÇİCİ */}
       {gorunumModu !== "sadece-kayit" && (
         <div className="bg-white p-1.5 rounded-2xl border border-stone-200 shadow-xs grid grid-cols-2 gap-1.5">
@@ -3144,7 +3105,7 @@ return (
                                           ad={u.adSoyad}
                                           kenarlikli={true}
                                           ikonBoyut="sm"
-                                          onOnayla={() => umreciSilVeGeriAlHazirla(u)}
+                                          onOnayla={() => onUmreciSil(u.id)}
                                         />
                                       </div>
                                     </div>

@@ -156,10 +156,6 @@ export default function TurDetay({
   const [odaFilterTip, setOdaFilterTip] = useState<
     "Tümü" | "2 Kişilik" | "3 Kişilik" | "4 Kişilik"
   >("Tümü");
-  const yolcuSil = (u: Umreci) => {
-    onUmreciSil(u.id);
-    bildir(`${u.adSoyad} silindi.`, { tur: "silme" });
-  };
   const [turDuzenleAcik, setTurDuzenleAcik] = useState<boolean>(false);
   const [checklistAcik, setChecklistAcik] = useState<boolean>(false);
 
@@ -2533,7 +2529,7 @@ return (
                                 <Edit3 className="w-4 h-4" />
                               </button>
                             )}
-                            <SilDugmesi ad={u.adSoyad} onOnayla={() => yolcuSil(u)} />
+                            <SilDugmesi ad={u.adSoyad} onOnayla={() => onUmreciSil(u.id)} />
                           </div>
                         </td>
                       </tr>
@@ -2706,7 +2702,7 @@ return (
                           ad={u.adSoyad}
                           kenarlikli={true}
                           ikonBoyut="sm"
-                          onOnayla={() => yolcuSil(u)}
+                          onOnayla={() => onUmreciSil(u.id)}
                         />
                       </div>
                     </div>
