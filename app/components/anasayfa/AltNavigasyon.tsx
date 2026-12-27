@@ -13,11 +13,29 @@
 // durum (state) ve iş mantığı hâlâ page.tsx'te duruyor.
 // =====================================================================
 
-import React from "react";
+import React, { useCallback, useEffect, useImperativeHandle, useRef, useState } from "react";
 import { Plus } from "lucide-react";
 import type { AltBarStili, MenuElemani } from "../../lib/anasayfaTipleri";
 
+/** Göstergeyi verilen sayfa konumuna koyar; 1.5 = ikinci ile üçüncü sayfanın tam ortası */
+export type AltGostergeYerlestir = (konum: number, animasyonlu: boolean) => void;
+
+type Kutu = { x: number; y: number; en: number; boy: number; r: number };
+
+// Seçili sekmenin arkasındaki gösterge, menü stiline göre (köşe: yuvarlaklık px)
+const GOSTERGE: Record<AltBarStili, { sinif: string; kose: number }> = {
+  "yuzen-kapsul": { sinif: "bg-[var(--ns-accent-soft,rgba(223,180,104,0.16))]", kose: 12 },
+  "klasik-serit": { sinif: "bg-[var(--ns-accent-soft,rgba(223,180,104,0.16))]", kose: 12 },
+  "cam-kapsul": { sinif: "bg-[var(--ns-accent,#DFB468)] shadow-xs", kose: 16 },
+  "minimal-ada": {
+    sinif: "bg-gradient-to-r from-[var(--ns-accent,#DFB468)] to-[var(--ns-accent-dark,#C59B52)] shadow-xs",
+    kose: 22,
+  },
+  "altin-serit": { sinif: "bg-[var(--ns-accent,#DFB468)]", kose: 1 },
+};
+
 export interface AltNavigasyonProps {
+  gostergeRef: React.RefObject<AltGostergeYerlestir | null>;
   merkezEkleModu: boolean;
   sekmeyeGec: (yeniSekmeId: string) => void;
   animasyonAktif: boolean;
@@ -28,6 +46,7 @@ export interface AltNavigasyonProps {
 }
 
 export default function AltNavigasyon({
+  gostergeRef,
   merkezEkleModu,
   sekmeyeGec,
   animasyonAktif,
@@ -41,6 +60,100 @@ export default function AltNavigasyon({
     : "grid-cols-6";
   const navMaxW = "max-w-xl";
 
+  const kapRef = useRef<HTMLDivElement>(null);
+  const isaretRef = useRef<HTMLSpanElement>(null);
+  const kutularRef = useRef<Kutu[]>([]);
+  const sonKonumRef = useRef(0);
+  const sonAnimasyonRef = useRef(-1000);
+  // Göstergenin üstüne oturduğu sekme (iki sekme arasındayken boş)
+  const [vurgulu, setVurgulu] = useState(aktifSekme);
+
+  const yerlestir = useCallback<AltGostergeYerlestir>(
+    (konum, animasyonlu) => {
+      const kap = kapRef.current;
+      const isaret = isaretRef.current;
+      if (!kap || !isaret) return;
+      const dugmeler = Array.from(kap.querySelectorAll<HTMLElement>("[data-sekme]"));
+      if (!dugmeler.length) return;
+
+      // Kaydırma sürerken yeniden ölçülmez; sayfa yerine oturunca ölçülür
+      if (Number.isInteger(konum) || kutularRef.current.length !== dugmeler.length) {
+        const olc = (el: HTMLElement, r: number): Kutu => {
+          let x = 0;
+          let y = 0;
+          let e: HTMLElement | null = el;
+          while (e && e !== kap) {
+            x += e.offsetLeft;
+            y += e.offsetTop;
+            e = e.offsetParent as HTMLElement | null;
+          }
+          return { x, y, en: el.offsetWidth, boy: el.offsetHeight, r };
+        };
+        const kutular = dugmeler.map((dugme) => {
+          const parca = dugme.querySelector<HTMLElement>(".ns-altbar-arti, .ns-gosterge-yer");
+          const arti = parca?.classList.contains("ns-altbar-arti");
+          return olc(parca ?? dugme, arti ? 22 : GOSTERGE[altBarStili].kose);
+        });
+        if (altBarStili === "altin-serit") {
+          // İnce çizgi artı düğmesine gelince daire olmaz, aynı hizada arkasından geçer
+          kutular.forEach((k, i) => {
+            if (dugmeler[i].dataset.sekme !== "yeni") return;
+            const ornek = kutular[i === 0 ? 1 : 0];
+            kutular[i] = { ...ornek, x: k.x + (k.en - ornek.en) / 2 };
+          });
+        }
+        kutularRef.current = kutular;
+      }
+
+      const kutular = kutularRef.current;
+      const k = Math.max(0, Math.min(kutular.length - 1, konum));
+      sonKonumRef.current = k;
+      if (animasyonlu) sonAnimasyonRef.current = performance.now();
+      const a = kutular[Math.floor(k)];
+      const b = kutular[Math.ceil(k)];
+      const oran = k - Math.floor(k);
+      const ara = (alan: keyof Kutu) => a[alan] + (b[alan] - a[alan]) * oran;
+
+      isaret.style.transition = animasyonlu
+        ? ["transform", "width", "height", "border-radius"]
+            .map((o) => `${o} 280ms cubic-bezier(0.22, 1, 0.36, 1)`)
+            .join(", ")
+        : "none";
+      isaret.style.width = `${ara("en")}px`;
+      isaret.style.height = `${ara("boy")}px`;
+      isaret.style.borderRadius = `${ara("r")}px`;
+      isaret.style.transform = `translate3d(${ara("x")}px, ${ara("y")}px, 0)`;
+      isaret.style.opacity = "1";
+      // Yarı yoldayken hiçbiri seçili renkte olmaz: koyu yazı göstergenin dışında kaybolurdu
+      const yakin = Math.round(k);
+      setVurgulu(Math.abs(k - yakin) < 0.15 ? dugmeler[yakin].dataset.sekme ?? "" : "");
+    },
+    [altBarStili]
+  );
+
+  useImperativeHandle(gostergeRef, () => yerlestir, [yerlestir]);
+
+  // Menünün boyu değişince (ekran döndü, yazı büyüdü, stil ya da düzen değişti) yerine oturt
+  useEffect(() => {
+    const kap = kapRef.current;
+    if (!kap) return;
+    const gozcu = new ResizeObserver(() => {
+      kutularRef.current = [];
+      yerlestir(sonKonumRef.current, performance.now() - sonAnimasyonRef.current < 320);
+    });
+    gozcu.observe(kap);
+    return () => gozcu.disconnect();
+  }, [yerlestir, merkezEkleModu]);
+
+  const gosterge = (
+    <span
+      ref={isaretRef}
+      aria-hidden="true"
+      style={{ opacity: 0 }}
+      className={`ns-altbar-gosterge pointer-events-none absolute left-0 top-0 ${GOSTERGE[altBarStili].sinif}`}
+    />
+  );
+
   const ortaArtiButonu = (
     secili: boolean,
     _halkaSinifi?: string,
@@ -48,6 +161,7 @@ export default function AltNavigasyon({
   ) => (
     <button
       key="yeni"
+      data-sekme="yeni"
       type="button"
       title="Yeni Tur veya Yolcu Ekle"
       onClick={() => sekmeyeGec("yeni")}
@@ -99,10 +213,11 @@ export default function AltNavigasyon({
               : "bg-white border-stone-200/90"
           }`}
         >
-          <div className={`grid ${altGrid} gap-1 items-center`}>
+          <div ref={kapRef} className={`relative grid ${altGrid} gap-1 items-center`}>
+            {gosterge}
             {menuElemanlari.map((item) => {
               const Ikon = item.ikon;
-              const secili = aktifSekme === item.id;
+              const secili = vurgulu === item.id;
               if (item.id === "yeni") {
                 return ortaArtiButonu(
                   secili,
@@ -112,15 +227,16 @@ export default function AltNavigasyon({
               return (
                 <button
                   key={item.id}
+                  data-sekme={item.id}
                   type="button"
                   onClick={() => sekmeyeGec(item.id)}
-                  className={`touch-manipulation flex flex-col items-center justify-center py-2 px-1 rounded-xl ${
+                  className={`touch-manipulation relative flex flex-col items-center justify-center py-2 px-1 rounded-xl ${
                     animasyonAktif ? "transition-all duration-200" : ""
                   } ${
                     secili
                       ? koyuTema
-                        ? "bg-[var(--ns-accent-soft,rgba(223,180,104,0.16))] text-[var(--ns-accent,#DFB468)]"
-                        : "bg-[var(--ns-accent-soft,rgba(223,180,104,0.16))] text-[var(--ns-accent-text,#9E7538)]"
+                        ? "text-[var(--ns-accent,#DFB468)]"
+                        : "text-[var(--ns-accent-text,#9E7538)]"
                       : koyuTema
                       ? "text-stone-400 hover:text-stone-100"
                       : "text-stone-500 hover:text-stone-900"
@@ -156,9 +272,12 @@ export default function AltNavigasyon({
               : "bg-white border-stone-200"
           }`}
         >
+          <div ref={kapRef} className="relative inline-flex items-center gap-1 sm:gap-1.5">
+          {gosterge}
           {menuElemanlari.map((item) => {
             const Ikon = item.ikon;
-            const secili = aktifSekme === item.id;
+            const secili = vurgulu === item.id;
+            const acik = aktifSekme === item.id; // adı yazan, geniş düğme
             if (item.id === "yeni") {
               return (
                 <div key="yeni" className="px-0.5">
@@ -172,25 +291,27 @@ export default function AltNavigasyon({
             return (
               <button
                 key={item.id}
+                  data-sekme={item.id}
                 type="button"
                 onClick={() => sekmeyeGec(item.id)}
-                className={`touch-manipulation flex items-center justify-center gap-1.5 h-10 rounded-full ${
-                  animasyonAktif ? "transition-all duration-200" : ""
-                } ${
+                className={`touch-manipulation relative flex items-center justify-center gap-1.5 h-10 rounded-full ${
+                  animasyonAktif ? "transition-colors duration-200" : ""
+                } ${acik ? "px-3.5 sm:px-4 font-bold" : "w-9 sm:w-10"} ${
                   secili
-                    ? "px-3.5 sm:px-4 bg-gradient-to-r from-[var(--ns-accent,#DFB468)] to-[var(--ns-accent-dark,#C59B52)] text-[var(--ns-accent-fg,#111113)] font-bold shadow-xs"
+                    ? "text-[var(--ns-accent-fg,#111113)]"
                     : koyuTema
-                    ? "w-9 sm:w-10 text-stone-400 hover:text-stone-100"
-                    : "w-9 sm:w-10 text-stone-500 hover:text-stone-900"
+                    ? "text-stone-400 hover:text-stone-100"
+                    : "text-stone-500 hover:text-stone-900"
                 }`}
               >
                 <Ikon className="w-4 h-4 shrink-0" />
-                {secili && (
+                {acik && (
                   <span className="text-xs whitespace-nowrap">{item.kisaAd}</span>
                 )}
               </button>
             );
           })}
+          </div>
         </nav>
       </div>
     );
@@ -209,10 +330,11 @@ export default function AltNavigasyon({
               : "bg-white/95 md:bg-white/75 border-stone-300/70"
           }`}
         >
-          <div className={`grid ${altGrid} gap-1 items-center`}>
+          <div ref={kapRef} className={`relative grid ${altGrid} gap-1 items-center`}>
+            {gosterge}
             {menuElemanlari.map((item) => {
               const Ikon = item.ikon;
-              const secili = aktifSekme === item.id;
+              const secili = vurgulu === item.id;
               if (item.id === "yeni") {
                 return ortaArtiButonu(
                   secili,
@@ -222,13 +344,14 @@ export default function AltNavigasyon({
               return (
                 <button
                   key={item.id}
+                  data-sekme={item.id}
                   type="button"
                   onClick={() => sekmeyeGec(item.id)}
-                  className={`touch-manipulation flex flex-col items-center justify-center py-2 px-1 rounded-2xl ${
+                  className={`touch-manipulation relative flex flex-col items-center justify-center py-2 px-1 rounded-2xl ${
                     animasyonAktif ? "transition-all duration-200" : ""
                   } ${
                     secili
-                      ? "bg-[var(--ns-accent,#DFB468)] text-[var(--ns-accent-fg,#111113)] font-bold shadow-xs"
+                      ? "text-[var(--ns-accent-fg,#111113)] font-bold"
                       : koyuTema
                       ? "text-stone-300"
                       : "text-stone-600"
@@ -260,10 +383,11 @@ export default function AltNavigasyon({
               : "bg-white border-stone-200"
           }`}
         >
-          <div className={`grid ${altGrid} gap-1 items-center`}>
+          <div ref={kapRef} className={`relative grid ${altGrid} gap-1 items-center`}>
+            {gosterge}
             {menuElemanlari.map((item) => {
               const Ikon = item.ikon;
-              const secili = aktifSekme === item.id;
+              const secili = vurgulu === item.id;
               if (item.id === "yeni") {
                 return ortaArtiButonu(
                   secili,
@@ -273,6 +397,7 @@ export default function AltNavigasyon({
               return (
                 <button
                   key={item.id}
+                  data-sekme={item.id}
                   type="button"
                   onClick={() => sekmeyeGec(item.id)}
                   className={`touch-manipulation relative flex flex-col items-center justify-center py-1.5 px-1 rounded-xl ${
@@ -283,9 +408,7 @@ export default function AltNavigasyon({
                       : "text-stone-500"
                   }`}
                 >
-                  {secili && (
-                    <span className="w-6 h-0.5 rounded-full bg-[var(--ns-accent,#DFB468)] mb-1" />
-                  )}
+                  <span className="ns-gosterge-yer w-6 h-0.5 mb-1" />
                   <Ikon className="w-4 h-4" />
                   <span className="text-[10px] mt-0.5 truncate max-w-full">
                     {item.kisaAd}
@@ -310,10 +433,11 @@ export default function AltNavigasyon({
           : "bg-white border-stone-200"
       }`}
     >
-      <div className={`max-w-3xl mx-auto grid ${altGrid} gap-1 items-center`}>
+      <div ref={kapRef} className={`relative max-w-3xl mx-auto grid ${altGrid} gap-1 items-center`}>
+        {gosterge}
         {menuElemanlari.map((item) => {
           const Ikon = item.ikon;
-          const secili = aktifSekme === item.id;
+          const secili = vurgulu === item.id;
           if (item.id === "yeni") {
             return ortaArtiButonu(
               secili,
@@ -323,13 +447,14 @@ export default function AltNavigasyon({
           return (
             <button
               key={item.id}
+                  data-sekme={item.id}
               type="button"
               onClick={() => sekmeyeGec(item.id)}
-              className={`touch-manipulation flex flex-col items-center justify-center py-1.5 px-1 rounded-xl ${
+              className={`touch-manipulation relative flex flex-col items-center justify-center py-1.5 px-1 rounded-xl ${
                 secili
                   ? koyuTema
-                    ? "bg-[var(--ns-accent-soft,rgba(223,180,104,0.16))] text-[var(--ns-accent,#DFB468)]"
-                    : "bg-[var(--ns-accent-soft,rgba(223,180,104,0.16))] text-[var(--ns-accent-text,#9E7538)]"
+                    ? "text-[var(--ns-accent,#DFB468)]"
+                    : "text-[var(--ns-accent-text,#9E7538)]"
                   : koyuTema
                   ? "text-stone-400 hover:text-stone-200"
                   : "text-stone-500 hover:text-stone-900"

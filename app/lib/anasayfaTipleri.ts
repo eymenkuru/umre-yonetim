@@ -84,7 +84,6 @@ export interface NavigasyonDurumu {
   yeniAlt: "tur" | "yolcu";
   ayarlarAlt: AyarlarAltSekme;
   eksikFiltre: boolean;
-  onKayit?: boolean; // Ön Kayıt sayfası sekmelerin üstünde açık mı
 }
 
 // Hızlı arama penceresinde (Ctrl+K) listelenen her satır

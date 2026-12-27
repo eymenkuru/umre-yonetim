@@ -8,7 +8,6 @@ import {
   Edit3,
   BedDouble,
   Plane,
-  Calendar,
   Phone,
   CheckCircle2,
   FileWarning,
@@ -16,7 +15,6 @@ import {
   DollarSign,
   Trash2,
   Award,
-  Wallet,
   Lock,
   Unlock,
   Shuffle,
@@ -25,9 +23,6 @@ import {
   ChevronUp,
   ChevronDown,
   BarChart3,
-  Building2,
-  Receipt,
-  Tag,
   Briefcase,
   ClipboardCheck,
 } from "lucide-react";
@@ -39,9 +34,15 @@ import OzelTarihSecici from "./OzelTarihSecici";
 import HizliOdaSecici from "./HizliOdaSecici";
 import TurDuzenleModali from "./TurDuzenleModali";
 import TurChecklistModali, { turChecklistOzet } from "./TurChecklistModali";
-import { paraBicimle, kisaCinsiyet, trSayi } from "../lib/bicim";
+import type { Islem } from "./KasaYonetimi";
+import { turListeFiyati } from "../lib/fiyatTahmini";
+import { dovizCeviriciUret, turFinansHesapla } from "../lib/turFinansi";
+import { useKasaKayitlari } from "../lib/kasaKayitlari";
+import { dovizSembolu, kisaCinsiyet, trSayi } from "../lib/bicim";
 import { yeniId } from "../lib/kimlik";
 import { hataKaydet } from "../lib/hataKaydi";
+import { pasaportSureUyarisi } from "../lib/pasaportSuresi";
+import PasaportBitisEtiketi from "./PasaportBitisEtiketi";
 
 import BildirimKutusu from "./BildirimKutusu";
 import { bildir } from "./BildirimKutusu";
@@ -53,6 +54,8 @@ interface Props {
   varsayilanDoviz?: "USD" | "SAR" | "TL";
   usdKur?: number;
   sarKur?: number;
+  usdSarKur: number;
+  sarTrySabit: boolean;
   onGeriDon: () => void;
   onTurGuncelle?: (guncel: TurPaketi) => void;
   onTurSil?: (turId: number) => void;
@@ -63,6 +66,7 @@ interface Props {
   ) => void;
   onUmreciGuncelle?: (guncel: Umreci) => void;
   onTopluPnrAta: (turId: number, pnrKodu: string) => void;
+  onKasaGuncelle: (yeniKasa: Islem[]) => void;
   onOdemeEkle: (umreciId: number, tutarUsd: number) => void;
   onUmreciSil: (id: number) => void;
   onPasaportToggle: (id: number) => void;
@@ -109,10 +113,13 @@ export default function TurDetay({
   varsayilanDoviz = "USD",
   usdKur = 34.5,
   sarKur = 9.2,
+  usdSarKur,
+  sarTrySabit,
   onTurGuncelle,
   onTurSil,
   onUmreciGuncelle,
   onTopluPnrAta,
+  onKasaGuncelle,
   onOdemeEkle,
   onUmreciSil,
   onPasaportToggle,
@@ -381,21 +388,7 @@ export default function TurDetay({
   ) => {
     if (ucretsiz) return 0;
     if (!turObj) return 0;
-    let taban =
-      secilenOda === "2 Kişilik"
-        ? turObj.fiyat2Li
-        : secilenOda === "3 Kişilik"
-        ? turObj.fiyat3Lu
-        : secilenOda === "4 Kişilik"
-        ? turObj.fiyat4Lu
-        : 0;
-    if (tip === "Bebek") {
-      taban = turObj.fiyatBebek ?? Math.round(turObj.fiyat4Lu * 0.45);
-    } else if (tip === "Çocuk") {
-      taban = turObj.fiyatCocuk ?? Math.round(turObj.fiyat4Lu * 0.75);
-    }
-    if (taban <= 0) return 0;
-    return Math.max(0, taban);
+    return turListeFiyati(turObj, secilenOda || undefined, tip);
   };
 
   const editFormTarifeDegistir = (
@@ -555,6 +548,7 @@ export default function TurDetay({
     );
   }
   const [odenenPrimler, setOdenenPrimler] = useState<Record<string, boolean>>({});
+  const kasaKayitlari = useKasaKayitlari();
   const [primKasaMesaji, setPrimKasaMesaji] = useState<string>("");
 
   useEffect(() => {
@@ -591,8 +585,11 @@ export default function TurDetay({
 
     kasaKontrolEt();
     window.addEventListener("nurusiyah:kasa-guncellendi", kasaKontrolEt);
-    return () =>
+    window.addEventListener("nurusiyah:kasa-senkron", kasaKontrolEt);
+    return () => {
       window.removeEventListener("nurusiyah:kasa-guncellendi", kasaKontrolEt);
+      window.removeEventListener("nurusiyah:kasa-senkron", kasaKontrolEt);
+    };
   }, [tur.ad]);
 
   const [siralama, setSiralama] = useState<{
@@ -634,8 +631,13 @@ export default function TurDetay({
   };
 
   // Ortak fonksiyon: app/lib/bicim.ts → paraBicimle (kisaCinsiyet de oradan geliyor)
-  const paraGoster = (usdTutar: number, isaretli = false): string =>
-    paraBicimle(usdTutar, varsayilanDoviz, usdKur, sarKur, isaretli);
+  // Kasa ile aynı kur yolu: iki sayfa her dövizde aynı sayıyı gösterir
+  const paraGoster = (usdTutar: number, isaretli = false): string => {
+    const tutar = Math.round(
+      dovizCeviriciUret({ usdKur, sarKur, usdSarKur, sarTrySabit })(usdTutar, "USD", varsayilanDoviz)
+    );
+    return `${isaretli && tutar > 0 ? "+" : ""}${trSayi(tutar)} ${dovizSembolu(varsayilanDoviz)}`;
+  };
 
   const turYolculari = umreciler.filter((u) => Number(u.turId) === Number(tur.id));
   const baySayisi = turYolculari.filter((u) => u.cinsiyet === "Erkek").length;
@@ -707,8 +709,13 @@ export default function TurDetay({
       return 0;
     });
   })();
-  const toplamCiro = turYolculari.reduce((acc, u) => acc + u.toplamTutar, 0);
+  // Kişi kişi: fiyatı girilmemiş birinin ödemesi başkasının borcunu azaltmaz
+  const toplamKalan = turYolculari.reduce(
+    (acc, u) => acc + (u.ucretsizMi ? 0 : Math.max(0, u.toplamTutar - u.odenenTutar)),
+    0
+  );
   const toplamTahsilat = turYolculari.reduce((acc, u) => acc + u.odenenTutar, 0);
+  const [turBilgiAcik, setTurBilgiAcik] = useState(false);
   const dolulukOrani = Math.min(
     100,
     Math.round((turYolculari.length / Math.max(1, tur.kontenjan)) * 100)
@@ -1167,7 +1174,7 @@ export default function TurDetay({
   ) => {
     if (tutarUsd <= 0) return;
     const temizHoca = hocaAdi.trim().toLocaleUpperCase("tr-TR");
-    let mevcutKasa: unknown[] = [];
+    let mevcutKasa: Islem[] = [];
     try {
       const parsed = JSON.parse(
         localStorage.getItem("nurusiyah_kasa_v2") || "[]"
@@ -1196,7 +1203,7 @@ export default function TurDetay({
       return;
     }
 
-    const yeniGider = {
+    const yeniGider: Islem = {
       id: yeniId(),
       tarih: new Date().toLocaleDateString("tr-TR"),
       tip: "Gider",
@@ -1212,8 +1219,10 @@ export default function TurDetay({
     const guncelKasa = [yeniGider, ...mevcutKasa];
     localStorage.setItem("nurusiyah_kasa_v2", JSON.stringify(guncelKasa));
     window.dispatchEvent(
-      new CustomEvent("nurusiyah:kasa-guncellendi", { detail: guncelKasa })
+      new CustomEvent("nurusiyah:kasa-senkron", { detail: guncelKasa })
     );
+    // Buluta da gönderilmezse 10 sn'de bir çekilen eski liste kaydı siler
+    onKasaGuncelle(guncelKasa);
     setOdenenPrimler((prev) => ({ ...prev, [temizHoca]: true }));
     setPrimKasaMesaji(
       `${temizHoca} için ${trSayi(tutarUsd)} $ prim ödemesi Kasa Gideri olarak işlendi ✓`
@@ -1374,7 +1383,7 @@ return (
 
                     <div className="min-w-0">
                       <label className="h-3 flex items-center text-[9.5px] sm:text-[10px] font-semibold text-stone-500 mb-1 leading-none truncate">
-                        Pas. Bitiş
+                        <PasaportBitisEtiketi bitis={editForm.pasaportGecerlilikTarihi} tur={turlar.find((t) => t.id === Number(editForm.turId))} />
                       </label>
                       <OzelTarihSecici
                         value={editForm.pasaportGecerlilikTarihi || ""}
@@ -1841,109 +1850,148 @@ return (
         )}
 
       {/* ÜST TUR ÖZET KARTI */}
-      <div className="bg-[#141416] text-white p-4 sm:px-5 sm:py-3.5 rounded-2xl border border-zinc-800 shadow-sm space-y-2.5">
-        <div className="flex flex-wrap justify-between items-start gap-4">
-          <div className="space-y-1.5 min-w-0 flex-1">
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="inline-block px-2.5 py-0.5 rounded-md bg-zinc-800 text-[var(--ns-accent,#DFB468)] text-[11px] font-bold tracking-wider uppercase">
-                Aktif Kafile Detayı
-              </span>
-              {onTurGuncelle && (
-                <button
-                  type="button"
-                  onClick={() => setTurDuzenleAcik(true)}
-                  className="touch-manipulation inline-flex items-center gap-1 px-2.5 py-0.5 rounded-md bg-white/[0.06] hover:bg-white/[0.14] text-stone-300 hover:text-[var(--ns-accent,#DFB468)] border border-white/10 hover:border-[var(--ns-accent,#DFB468)]/50 text-[11px] font-semibold transition"
-                >
-                  <Edit3 className="w-3 h-3" />
-                  <span>Turu Düzenle</span>
-                </button>
-              )}
-              {(() => {
-                const ozet = turChecklistOzet(tur, umreciler);
-                return (
-                  <button
-                    type="button"
-                    onClick={() => setChecklistAcik(true)}
-                    className="touch-manipulation inline-flex items-center gap-1 px-2.5 py-0.5 rounded-md bg-white/[0.06] hover:bg-white/[0.14] text-stone-300 hover:text-[var(--ns-accent,#DFB468)] border border-white/10 hover:border-[var(--ns-accent,#DFB468)]/50 text-[11px] font-semibold transition"
-                  >
-                    <ClipboardCheck className="w-3 h-3" />
-                    <span>
-                      Checklist ({ozet.tamamlanan}/{ozet.toplam})
-                    </span>
-                  </button>
-                );
-              })()}
-              {onTurSil && (
-                <SilDugmesi
-                  title="Turu Sil"
-                  soru={
-                    <>
-                      <strong>{tur.ad}</strong> silinsin mi?
-                    </>
-                  }
-                  aciklama="Silinen turlardan geri yükleyebilirsiniz."
-                  onOnayla={() => onTurSil(tur.id)}
-                  className="touch-manipulation inline-flex items-center gap-1 px-2.5 py-0.5 rounded-md bg-white/[0.06] hover:bg-red-500/20 text-stone-400 hover:text-red-300 border border-white/10 hover:border-red-500/40 text-[11px] font-semibold transition"
-                >
-                  <Trash2 className="w-3 h-3" />
-                  <span>Turu Sil</span>
-                </SilDugmesi>
-              )}
-            </div>
-
-            <h2 className="text-xl md:text-2xl font-bold text-white uppercase">
+      <div className="ns-tur-ust relative overflow-hidden bg-[#141416] text-white rounded-2xl border border-zinc-800 shadow-sm">
+        <div className="px-5 py-5 sm:px-6 grid grid-cols-[minmax(0,1fr)_auto] md:grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-x-4 lg:gap-x-12 gap-y-5">
+          <div className="min-w-0">
+            <h2 className="text-xl md:text-2xl font-bold tracking-tight leading-tight text-white uppercase break-words">
               {tur.ad.toLocaleUpperCase("tr-TR")}
             </h2>
-            <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-stone-400 pt-0.5">
-              <span className="flex items-center gap-1">
-                <Calendar className="w-3.5 h-3.5 text-[var(--ns-accent,#DFB468)]" /> Gidiş:{" "}
-                {ggAaYyyyFormatla(tur.baslangicTarihi)}
-                {donusTarihiStr && (
-                  <>
-                    <span className="mx-1 text-stone-600">•</span>
-                    Dönüş: {donusTarihiStr}
-                  </>
-                )}
-              </span>
-              <span>
-                {tur.mekkeGece}G Mekke + {tur.medineGece}G Medine
-              </span>
-              <span>
-                {baySayisi} Bay • {bayanSayisi} Bayan
-                {belirlenmemisSayisi > 0 && ` • ${belirlenmemisSayisi} Belirlenmemiş`}
-              </span>
-              <span>
-                Paket: 2&apos;li {paraGoster(tur.fiyat2Li)} • 3&apos;lü {paraGoster(tur.fiyat3Lu)} • 4&apos;lü{" "}
-                {paraGoster(tur.fiyat4Lu)}
-              </span>
-            </div>
+            <p className="mt-1.5 text-xs text-stone-400 tabular-nums">
+              {ggAaYyyyFormatla(tur.baslangicTarihi)}
+              {donusTarihiStr && ` – ${donusTarihiStr}`}
+            </p>
           </div>
 
-          <div className="grid grid-cols-3 gap-2.5 text-center w-full sm:w-auto">
-            <div className="bg-zinc-900/90 border border-zinc-800 px-4 py-2.5 rounded-xl">
-              <p className="text-[11px] text-stone-400">Doluluk</p>
-              <p className="text-base font-bold text-[var(--ns-accent,#DFB468)]">
-                {turYolculari.length} / {tur.kontenjan}
-              </p>
-            </div>
-            <div className="bg-zinc-900/90 border border-zinc-800 px-4 py-2.5 rounded-xl">
-              <p className="text-[11px] text-stone-400">Tahsilat</p>
-              <p className="text-base font-bold text-emerald-400">
-                {paraGoster(toplamTahsilat)}
-              </p>
-            </div>
-            <div className="bg-zinc-900/90 border border-zinc-800 px-4 py-2.5 rounded-xl">
-              <p className="text-[11px] text-stone-400">Kalan</p>
-              <p className="text-base font-bold text-stone-200">
-                {paraGoster(Math.max(0, toplamCiro - toplamTahsilat))}
-              </p>
-            </div>
+          <div className="order-3 md:order-none col-span-2 md:col-span-1 grid grid-cols-3 md:flex md:gap-8 lg:gap-12 tabular-nums">
+            {[
+              {
+                ad: "Doluluk",
+                deger: `${turYolculari.length} / ${tur.kontenjan}`,
+                renk: "text-[var(--ns-accent,#DFB468)]",
+              },
+              { ad: "Tahsilat", deger: paraGoster(toplamTahsilat), renk: "text-emerald-400" },
+              { ad: "Kalan", deger: paraGoster(toplamKalan), renk: "text-white" },
+            ].map((k) => (
+              <div key={k.ad}>
+                <p className="text-xs text-stone-400">{k.ad}</p>
+                <p className={`mt-1 text-lg leading-tight font-bold whitespace-nowrap ${k.renk}`}>
+                  {k.deger}
+                </p>
+              </div>
+            ))}
+          </div>
+
+          <div className="-mr-2 sm:-mr-2.5 flex items-center self-start md:self-center">
+            {(() => {
+              const ozet = turChecklistOzet(tur, umreciler);
+              return (
+                <button
+                  type="button"
+                  title="Checklist"
+                  aria-label={`Checklist, ${ozet.tamamlanan}/${ozet.toplam}`}
+                  onClick={() => setChecklistAcik(true)}
+                  className="touch-manipulation h-9 min-w-9 px-1.5 sm:px-2.5 inline-flex items-center justify-center gap-1.5 rounded-xl text-xs font-semibold text-stone-300 transition hover:bg-white/10 hover:text-white tabular-nums"
+                >
+                  <ClipboardCheck className="w-4 h-4" />
+                  {ozet.tamamlanan}/{ozet.toplam}
+                </button>
+              );
+            })()}
+            {onTurGuncelle && (
+              <button
+                type="button"
+                title="Turu Düzenle"
+                aria-label="Turu Düzenle"
+                onClick={() => setTurDuzenleAcik(true)}
+                className="touch-manipulation h-9 min-w-9 px-1.5 sm:px-2.5 inline-flex items-center justify-center gap-1.5 rounded-xl text-xs font-semibold text-stone-300 transition hover:bg-white/10 hover:text-white"
+              >
+                <Edit3 className="w-4 h-4" />
+              </button>
+            )}
+            {onTurSil && (
+              <SilDugmesi
+                title="Turu Sil"
+                soru={
+                  <>
+                    <strong>{tur.ad}</strong> silinsin mi?
+                  </>
+                }
+                aciklama="Silinen turlardan geri yükleyebilirsiniz."
+                onOnayla={() => onTurSil(tur.id)}
+                className="touch-manipulation h-9 min-w-9 px-1.5 sm:px-2.5 inline-flex items-center justify-center gap-1.5 rounded-xl text-xs font-semibold text-stone-300 transition hover:bg-red-500/20 hover:text-red-300"
+              >
+                <Trash2 className="w-4 h-4" />
+              </SilDugmesi>
+            )}
+            <button
+              type="button"
+              title="Tur bilgileri"
+              aria-label="Tur bilgileri"
+              aria-expanded={turBilgiAcik}
+              onClick={() => setTurBilgiAcik((p) => !p)}
+              className="touch-manipulation h-9 min-w-9 px-1.5 sm:px-2.5 inline-flex items-center justify-center gap-1.5 rounded-xl text-xs font-semibold text-stone-300 transition hover:bg-white/10 hover:text-white"
+            >
+              <span className="hidden lg:inline">Bilgiler</span>
+              <ChevronDown className={`w-4 h-4 transition-transform ${turBilgiAcik ? "rotate-180" : ""}`} />
+            </button>
           </div>
         </div>
 
-        <div className="w-full bg-zinc-800 h-2 rounded-full overflow-hidden">
+        {turBilgiAcik && (
+          <div className="mx-5 sm:mx-6 mb-6 pt-5 border-t border-white/10 grid grid-cols-2 lg:grid-cols-4 gap-x-8 lg:gap-x-12 gap-y-6">
+            {[
+              {
+                baslik: "Tarih",
+                satirlar: [
+                  { ad: "Gidiş", deger: ggAaYyyyFormatla(tur.baslangicTarihi) },
+                  ...(donusTarihiStr ? [{ ad: "Dönüş", deger: donusTarihiStr }] : []),
+                ],
+              },
+              {
+                baslik: "Konaklama",
+                satirlar: [
+                  { ad: "Mekke", deger: `${tur.mekkeGece} gece` },
+                  { ad: "Medine", deger: `${tur.medineGece} gece` },
+                ],
+              },
+              {
+                baslik: "Yolcular",
+                satirlar: [
+                  { ad: "Bay", deger: String(baySayisi) },
+                  { ad: "Bayan", deger: String(bayanSayisi) },
+                  ...(belirlenmemisSayisi > 0
+                    ? [{ ad: "Belirlenmemiş", deger: String(belirlenmemisSayisi) }]
+                    : []),
+                ],
+              },
+              {
+                baslik: "Paket fiyatı",
+                satirlar: [
+                  { ad: "2 kişilik", deger: tur.fiyat2Li > 0 ? paraGoster(tur.fiyat2Li) : "—" },
+                  { ad: "3 kişilik", deger: tur.fiyat3Lu > 0 ? paraGoster(tur.fiyat3Lu) : "—" },
+                  { ad: "4 kişilik", deger: tur.fiyat4Lu > 0 ? paraGoster(tur.fiyat4Lu) : "—" },
+                ],
+              },
+            ].map((g) => (
+              <div key={g.baslik} className="min-w-0 text-xs">
+                <p className="font-semibold text-white">{g.baslik}</p>
+                <dl className="mt-2 space-y-1.5 tabular-nums">
+                  {g.satirlar.map((r) => (
+                    <div key={r.ad} className="flex justify-between gap-3">
+                      <dt className="text-stone-400">{r.ad}</dt>
+                      <dd className="font-semibold text-stone-200 whitespace-nowrap">{r.deger}</dd>
+                    </div>
+                  ))}
+                </dl>
+              </div>
+            ))}
+          </div>
+        )}
+
+        {/* Doluluk, kartın alt kenarında ince çizgi */}
+        <div className="absolute inset-x-0 bottom-0 h-[3px] bg-zinc-800">
           <div
-            className="bg-gradient-to-r from-[var(--ns-accent,#DFB468)] to-[var(--ns-accent-dark,#C59B52)] h-full rounded-full transition-all"
+            className="h-full bg-[var(--ns-accent,#DFB468)] transition-all"
             style={{ width: `${dolulukOrani}%` }}
           />
         </div>
@@ -2144,10 +2192,11 @@ return (
                           <div className="text-[11px] text-stone-500 flex flex-wrap items-center gap-x-2.5 gap-y-0.5 mt-1">
                             {u.telefon && (
                               <span className="inline-flex items-center gap-1">
-                                <Phone className="w-3 h-3 text-stone-400" /> {u.telefon}
+                                <Phone className="w-3 h-3 text-stone-400" />{" "}
+                <span className="ns-kopyalanir">{u.telefon}</span>
                               </span>
                             )}
-                            {u.tcNo && <span className="font-mono">T.C.: {u.tcNo}</span>}
+                            {u.tcNo && <span className="font-mono">T.C.: <span className="ns-kopyalanir">{u.tcNo}</span></span>}
                             {u.referansHoca && (
                               <span className="text-[var(--ns-accent-text,#9E7538)] font-semibold">
                                 Ref: {u.referansHoca.toLocaleUpperCase("tr-TR")}
@@ -2166,11 +2215,21 @@ return (
                                   Veriliş: <strong className="font-mono font-semibold text-stone-700">{kisaTarihGoster(u.pasaportVerilisTarihi)}</strong>
                                 </span>
                               )}
-                              {u.pasaportGecerlilikTarihi && (
-                                <span>
-                                  Bitiş: <strong className="font-mono font-semibold text-stone-700">{kisaTarihGoster(u.pasaportGecerlilikTarihi)}</strong>
-                                </span>
-                              )}
+                              {u.pasaportGecerlilikTarihi &&
+                                (() => {
+                                  const uyari = pasaportSureUyarisi(u.pasaportGecerlilikTarihi, tur);
+                                  return (
+                                    <span className={uyari ? "font-semibold text-red-600" : undefined}>
+                                      Bitiş:{" "}
+                                      <strong
+                                        className={`font-mono font-semibold ${uyari ? "text-red-600" : "text-stone-700"}`}
+                                      >
+                                        {kisaTarihGoster(u.pasaportGecerlilikTarihi)}
+                                      </strong>
+                                      {uyari && ` ${uyari}`}
+                                    </span>
+                                  );
+                                })()}
                             </div>
                           )}
                         </td>
@@ -2412,10 +2471,18 @@ return (
                               <div className="ns-odeme-kutu w-full flex items-center justify-between gap-2.5 bg-stone-50/90 px-2.5 py-1.5 rounded-xl border border-stone-200/80">
                                 <div className="flex-1 min-w-0 space-y-1">
                                   <div className="text-[11px] font-bold text-stone-800 whitespace-nowrap leading-none">
-                                    {paraGoster(u.odenenTutar)}
-                                    <span className="text-stone-400 font-normal">
-                                      {" / "}{paraGoster(u.toplamTutar)}
-                                    </span>
+                                    {u.toplamTutar > 0 || u.odenenTutar > 0 ? (
+                                      <>
+                                        {paraGoster(u.odenenTutar)}
+                                        {u.toplamTutar > 0 && (
+                                          <span className="text-stone-400 font-normal">
+                                            {" / "}{paraGoster(u.toplamTutar)}
+                                          </span>
+                                        )}
+                                      </>
+                                    ) : (
+                                      <span className="text-stone-300 font-normal">—</span>
+                                    )}
                                   </div>
                                   <div className="w-full h-1 bg-stone-200 rounded-full overflow-hidden">
                                     <div
@@ -2609,10 +2676,10 @@ return (
                           {u.telefon && (
                             <span className="inline-flex items-center gap-1">
                               <Phone className="w-3 h-3 text-stone-400 shrink-0" />
-                              <span>{u.telefon}</span>
+                              <span className="ns-kopyalanir">{u.telefon}</span>
                             </span>
                           )}
-                          {u.tcNo && <span className="font-mono">T.C.: {u.tcNo}</span>}
+                          {u.tcNo && <span className="font-mono">T.C.: <span className="ns-kopyalanir">{u.tcNo}</span></span>}
                           {u.referansHoca && (
                             <span className="text-[var(--ns-accent-text,#9E7538)] font-semibold">
                               Ref: {u.referansHoca.toLocaleUpperCase("tr-TR")}
@@ -2731,7 +2798,9 @@ return (
                           </strong>
                         </div>
                         <div className="truncate">
-                          <span className="block text-[9px] text-stone-400">Pas. Bitiş</span>
+                          <span className="block text-[9px] text-stone-400 truncate">
+<PasaportBitisEtiketi bitis={u.pasaportGecerlilikTarihi} tur={tur} />
+</span>
                           <strong className="font-mono font-semibold text-stone-700">
                             {kisaTarihGoster(u.pasaportGecerlilikTarihi) || "—"}
                           </strong>
@@ -2865,7 +2934,15 @@ return (
                         <div className="flex-1 min-w-0 space-y-1">
                           <div className="flex items-center justify-between text-[11px] font-bold">
                             <span className="text-stone-800">
-                              {paraGoster(u.odenenTutar)} / {paraGoster(u.toplamTutar)}
+                              {u.toplamTutar > 0 ? (
+                                <>
+                                  {paraGoster(u.odenenTutar)} / {paraGoster(u.toplamTutar)}
+                                </>
+                              ) : u.odenenTutar > 0 ? (
+                                paraGoster(u.odenenTutar)
+                              ) : (
+                                <span className="text-stone-300 font-normal">—</span>
+                              )}
                             </span>
                             <span
                               className={
@@ -2874,8 +2951,8 @@ return (
                                   : "text-stone-500"
                               }
                             >
-                              {u.toplamTutar === 0
-                                ? "Belirsiz"
+                              {!(u.toplamTutar > 0)
+                                ? u.odenenTutar > 0 ? "Fiyat yok" : ""
                                 : kalan === 0
                                 ? "Ödendi ✓"
                                 : `Kalan: ${paraGoster(kalan)}`}
@@ -3449,23 +3526,17 @@ return (
         <div className="space-y-5">
           <BildirimKutusu satirIci mesaj={primKasaMesaji} />
 
-          <div className="bg-white p-5 md:p-6 rounded-2xl border border-stone-200 shadow-xs flex flex-wrap items-center justify-between gap-4">
-            <div>
-              <h3 className="font-bold text-stone-800 text-base flex items-center gap-2">
-                <Award className="w-5 h-5 text-[var(--ns-accent-text,#B88B4A)]" /> Kafile Hocaları &amp; Referans
-                Prim Hakedişi
-              </h3>
-              <p className="text-xs text-stone-500 mt-0.5">
-                Yolcu kaydında özel prim girildiyse o tutar, girilmediyse aşağıdaki
-                varsayılan kişi başı prim tutarı esas alınır.
-              </p>
-            </div>
-
-            <div className="flex items-center gap-3 bg-stone-50 p-3 rounded-xl border border-stone-200">
+          <div className="ns-prim-sayfasi bg-white p-5 rounded-2xl border border-stone-200 shadow-xs">
+            <div className="flex flex-wrap items-start justify-between gap-x-8 gap-y-4">
               <div>
-                <label className="block text-[11px] font-semibold text-stone-500">
-                  Varsayılan Prim ($ / Kişi)
-                </label>
+                <h3 className="font-bold text-stone-800 text-sm">Hoca ve Referans Primleri</h3>
+                <p className="mt-1.5 text-2xl font-bold tracking-tight text-stone-900 tabular-nums">
+                  {paraGoster(toplamDagıtılacakPrim)}
+                </p>
+                <p className="mt-1 text-xs text-stone-500">Turun toplam primi</p>
+              </div>
+              <label className="block text-xs text-stone-500">
+                <span className="block font-semibold text-stone-800">Yolcu başı prim ($)</span>
                 <input
                   type="number"
                   min={0}
@@ -3478,131 +3549,94 @@ return (
                     setVarsayilanPrimUsd(yeniPrim);
                     onTurGuncelle?.({ ...tur, hocaPrimUsd: yeniPrim });
                   }}
-                  className="w-24 mt-1 border border-stone-300 rounded-lg px-2.5 py-1 text-sm font-bold bg-white"
+                  className="my-1.5 block w-28 h-9 border border-stone-300 rounded-xl px-3 text-sm font-bold text-stone-900 bg-white"
                 />
-              </div>
-              <div className="h-9 w-px bg-stone-200" />
-              <div>
-                <span className="block text-[11px] text-stone-500">Toplam Prim</span>
-                <span className="text-base font-bold text-[var(--ns-accent-text,#9E7538)]">
-                  {trSayi(toplamDagıtılacakPrim)} $
-                </span>
-              </div>
+                Özel prim girilenlerde kendi tutarı geçerli
+              </label>
             </div>
-          </div>
 
-          {hocaPrimRaporu.length === 0 ? (
-            <div className="bg-white p-10 rounded-2xl border border-stone-200 text-center text-stone-400 text-sm">
-              Bu kafilede henüz <strong>Kafile Hocası</strong> işaretli bir kayıt veya
-              referans hoca girilmiş yolcu bulunmuyor.
-            </div>
-          ) : (
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              {hocaPrimRaporu.map((hoca) => {
+            {hocaPrimRaporu.length === 0 ? (
+              <p className="mt-5 pt-5 border-t border-stone-200 text-xs text-stone-500">
+                Bu turda hoca ya da referans yok. Yolcuyu düzenlerken hoca olarak işaretleyince veya
+                referansını yazınca burada görünür.
+              </p>
+            ) : (
+              hocaPrimRaporu.map((hoca) => {
                 const odendiMi = Boolean(odenenPrimler[hoca.hocaAdi]);
+                const rolAdi =
+                  hoca.rol === "hoca"
+                    ? "Kafile hocası"
+                    : hoca.rol === "referans"
+                    ? "Referans"
+                    : "Temsilci";
                 return (
-                  <div
-                    key={hoca.hocaAdi}
-                    className="bg-white p-5 rounded-2xl border border-stone-200 shadow-xs space-y-4"
-                  >
-                    <div className="flex items-start justify-between gap-2 border-b border-stone-100 pb-3">
-                      <div>
-                        <div className="flex flex-wrap items-center gap-2">
-                          <h4 className="font-bold text-stone-800 text-base">
-                            {hoca.hocaAdi}
-                          </h4>
-                          {hoca.rol === "hoca" && (
-                            <span className="px-2 py-0.5 rounded-md bg-[#141416] text-[var(--ns-accent,#DFB468)] text-[10px] font-bold">
-                              Kafile Hocası
-                            </span>
-                          )}
-                          {hoca.rol === "referans" && (
-                            <span className="px-2 py-0.5 rounded-md bg-amber-100 text-amber-900 border border-amber-200 text-[10px] font-bold">
-                              Referans
-                            </span>
-                          )}
-                          {hoca.rol === "temsilci" && (
-                            <span className="px-2 py-0.5 rounded-md bg-stone-100 text-stone-700 border border-stone-200 text-[10px] font-bold">
-                              Temsilci / Referans
-                            </span>
-                          )}
-                        </div>
-                        <p className="text-xs text-stone-500 mt-0.5">
-                          Getirdiği Yolcu Sayısı:{" "}
-                          <strong>{hoca.yolcular.length} Kişi</strong>
-                          {hoca.primAlicisi && (
-                            <span className="ml-2 text-[var(--ns-accent-text,#9E7538)] font-semibold">
-                              • Prim → {hoca.primAlicisi}
-                            </span>
-                          )}
+                  <section key={hoca.hocaAdi} className="mt-5 pt-5 border-t border-stone-200">
+                    <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-3">
+                      <div className="min-w-0">
+                        <h4 className="text-base font-bold text-stone-900 break-words">
+                          {hoca.hocaAdi}
+                        </h4>
+                        <p className="mt-0.5 text-xs text-stone-500">
+                          {rolAdi}, {hoca.yolcular.length} yolcu
+                          {hoca.primAlicisi && `, primi ${hoca.primAlicisi} alıyor`}
                         </p>
                       </div>
-
-                      <div className="text-right">
-                        <span className="text-[11px] text-stone-400 block">
-                          Toplam Hakediş
+                      <div className="flex items-center gap-4">
+                        <span className="text-lg font-bold text-stone-900 tabular-nums">
+                          {paraGoster(hoca.toplamPrim)}
                         </span>
-                        <span className="text-lg font-bold text-emerald-700">
-                          {trSayi(hoca.toplamPrim)} $
-                        </span>
+                        {odendiMi ? (
+                          <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-700">
+                            <CheckCircle2 className="w-4 h-4" /> Kasaya işlendi
+                          </span>
+                        ) : (
+                          hoca.toplamPrim > 0 && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                primOdemesiniKasayaIsle(
+                                  hoca.hocaAdi,
+                                  hoca.toplamPrim,
+                                  hoca.yolcular.length
+                                )
+                              }
+                              className="touch-manipulation h-9 bg-[#141416] hover:bg-zinc-800 text-[var(--ns-accent,#DFB468)] px-4 rounded-xl text-xs font-bold transition"
+                            >
+                              Kasaya İşle
+                            </button>
+                          )
+                        )}
                       </div>
                     </div>
 
                     {hoca.yolcular.length > 0 && (
-                      <div className="space-y-1.5 max-h-48 overflow-y-auto">
-                        {hoca.yolcular.map(({ yolcu, primTutari, kaynakRef }, idx) => (
-                          <div
-                            key={yolcu.id}
-                            className="flex items-center justify-between gap-2 text-xs bg-stone-50 px-3 py-2 rounded-xl border border-stone-200/70"
-                          >
-                            <span className="font-semibold text-stone-700 truncate">
-                              {idx + 1}. {yolcu.adSoyad} ({yolcu.odaTipi || "—"})
+                      <div className="mt-3 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-x-10 gap-y-1.5 text-xs">
+                        {hoca.yolcular.map(({ yolcu, primTutari, kaynakRef }, sira) => (
+                          <div key={yolcu.id} className="flex items-baseline justify-between gap-3">
+                            <span className="min-w-0 break-words text-stone-600">
+                              {sira + 1}. {yolcu.adSoyad}
+                              <span className="font-normal text-stone-500"> ({yolcu.odaTipi || "oda yok"})</span>
                               {kaynakRef && (
-                                <span className="ml-1.5 text-[10px] text-stone-400 font-normal">
-                                  ({kaynakRef} üzerinden)
-                                </span>
+                                <span className="text-stone-400"> ({kaynakRef} üzerinden)</span>
                               )}
                             </span>
-                            <span className="font-bold text-[var(--ns-accent-text,#9E7538)] shrink-0">
-                              {primTutari > 0 ? `+${primTutari} $` : "0 $"}
+                            <span className="shrink-0 font-semibold text-stone-800 tabular-nums">
+                              {paraGoster(primTutari)}
                             </span>
                           </div>
                         ))}
                       </div>
                     )}
-
-                    <div className="pt-1 flex justify-end">
-                      {odendiMi ? (
-                        <span className="inline-flex items-center gap-1.5 text-xs font-bold text-emerald-700 bg-emerald-50 px-3.5 py-2 rounded-xl border border-emerald-200">
-                          <CheckCircle2 className="w-4 h-4" /> Kasaya Gider İşlendi ✓
-                        </span>
-                      ) : (
-                        <button
-                          type="button"
-                          disabled={hoca.toplamPrim <= 0}
-                          onClick={() =>
-                            primOdemesiniKasayaIsle(
-                              hoca.hocaAdi,
-                              hoca.toplamPrim,
-                              hoca.yolcular.length
-                            )
-                          }
-                          className="touch-manipulation inline-flex items-center gap-1.5 bg-[#141416] hover:bg-zinc-800 disabled:opacity-40 text-[var(--ns-accent,#DFB468)] px-4 py-2 rounded-xl text-xs font-bold transition"
-                        >
-                          <Wallet className="w-3.5 h-3.5" /> Primi Kasaya Gider Olarak İşle
-                        </button>
-                      )}
-                    </div>
-                  </div>
+                  </section>
                 );
-              })}
-            </div>
-          )}
+              })
+            )}
+          </div>
         </div>
       )}
 
       {altSekme === "detaylar" && (() => {
-        const sarToUsd = usdKur > 0 ? sarKur / usdKur : 0.2666;
+        const sarToUsd = dovizCeviriciUret({ usdKur, sarKur, usdSarKur, sarTrySabit })(1, "SAR", "USD");
         const toplamOdaSar =
           (tur.mekkeGece || 0) * (tur.mekkeOdaGecelikSar || 0) +
           (tur.medineGece || 0) * (tur.medineOdaGecelikSar || 0);
@@ -3612,6 +3646,12 @@ return (
           (acc, k) => acc + Number(k.tutarUsd || 0),
           0
         );
+
+        // Girilen küsurat ekranda kaybolmasın (45,5 $)
+        const ekstraGoster = (usd: number) =>
+          varsayilanDoviz && varsayilanDoviz !== "USD"
+            ? paraGoster(usd)
+            : `${usd.toLocaleString("tr-TR", { maximumFractionDigits: 2 })} $`;
 
         const ekstraNorm = (s: string) =>
           (s || "")
@@ -3623,10 +3663,8 @@ return (
             .replace(/[Çç]/g, "c")
             .toLowerCase();
 
-        const kisiBazMaliyet = (u: Umreci) => {
-          if (!u.ucretsizMi && (!u.odaTipi || Number(u.toplamTutar || 0) <= 0)) {
-            return 0;
-          }
+        // Oda seçilmemişse otel payı 3 kişilik odaya göre tahmin edilir
+        const kisiMaliyeti = (u: Umreci) => {
           const muaf = new Set(
             u.muafGiderler && u.muafGiderler.length > 0
               ? u.muafGiderler
@@ -3640,7 +3678,7 @@ return (
             const ucakPay = muaf.has("ucak") ? 0 : bebekUcak;
             const vizePay = muaf.has("vize") ? 0 : 120;
             const otelPay = muaf.has("otel") ? 0 : toplamOdaUsd / bolen;
-            return ucakPay + vizePay + otelPay;
+            return { ucak: ucakPay, otel: otelPay, ekstra: vizePay };
           }
 
           const ucakPay = muaf.has("ucak") ? 0 : tur.ucakBiletiUsd;
@@ -3660,18 +3698,30 @@ return (
             })
             .reduce((acc, k) => acc + Number(k.tutarUsd || 0), 0);
 
-          return ucakPay + otelPay + ekstraPay;
+          return { ucak: ucakPay, otel: otelPay, ekstra: ekstraPay };
+        };
+        const kisiBazMaliyet = (u: Umreci) => {
+          const m = kisiMaliyeti(u);
+          return m.ucak + m.otel + m.ekstra;
         };
 
         const belirsizler = turYolculari.filter(
-          (u) => !u.ucretsizMi && (!u.odaTipi || Number(u.toplamTutar || 0) <= 0)
+          (u) => !u.ucretsizMi && !(Number(u.toplamTutar || 0) > 0)
         );
-        const hesabaDahilYolcular = turYolculari.filter(
-          (u) => u.ucretsizMi || (Boolean(u.odaTipi) && Number(u.toplamTutar || 0) > 0)
-        );
+        // Sözleşme, maliyet ve kâr Kasa ile ortak hesaptan gelir (turun tamamı)
+        const finans = turFinansHesapla(tur, {
+          umreciler,
+          islemler: kasaKayitlari.islemler,
+          kalemAdetleri: kasaKayitlari.kalemAdetleri,
+          tutariCevir: dovizCeviriciUret({ usdKur, sarKur, usdSarKur, sarTrySabit }),
+        });
+        const { ciro, beklenenSozlesme, hedeflenenButceKari: netKar, toplamAsimUsd } = finans;
+        const odasiTahminiler = finans.odaTahmini
+          ? turYolculari.filter((u) => !u.odaTipi && kisiMaliyeti(u).otel > 0)
+          : [];
 
-        const ucretsizler = hesabaDahilYolcular.filter((u) => u.ucretsizMi);
-        const odeyenler = hesabaDahilYolcular.filter((u) => !u.ucretsizMi);
+        const ucretsizler = turYolculari.filter((u) => u.ucretsizMi);
+        const odeyenler = turYolculari.filter((u) => !u.ucretsizMi);
         const gercekIndirimBul = (u: Umreci) => {
           const liste = paketFiyatiHesapla(tur, u.odaTipi, u.yolcuTipi, false);
           if (liste > 0 && u.toplamTutar > 0 && u.toplamTutar < liste) {
@@ -3700,20 +3750,48 @@ return (
           (acc, u) => acc + gercekIndirimBul(u),
           0
         );
-        const hesabaDahilCiro = hesabaDahilYolcular.reduce(
-          (acc, u) => acc + Number(u.toplamTutar || 0),
-          0
-        );
-        const toplamKafileMaliyeti =
-          hesabaDahilYolcular.reduce((acc, u) => acc + kisiBazMaliyet(u), 0) +
-          toplamDagıtılacakPrim;
-        const tahminiNetKar = hesabaDahilCiro - toplamKafileMaliyeti;
+        const kalemToplami = (tur: "ucak" | "otel" | "ekstra" | "prim") =>
+          finans.siraliKarsilastirma
+            .filter((k) => k.tur === tur)
+            .reduce((acc, k) => acc + k.planlananUsd, 0);
+        const maliyetKalemleri = [
+          { ad: "Uçak", tutar: kalemToplami("ucak") },
+          { ad: "Otel", tutar: kalemToplami("otel") },
+          { ad: "Ekstra giderler", tutar: kalemToplami("ekstra") },
+          { ad: "Hoca ve temsilci primi", tutar: kalemToplami("prim") },
+        ];
+        const toplamKafileMaliyeti = finans.planlananButceMaliyeti;
+        const fiyatliSayisi = odeyenler.length - belirsizler.length;
+        const fiyatVar = beklenenSozlesme > 0;
+        const eksikMaliyetler = [
+          !(tur.ucakBiletiUsd > 0) && "uçak bileti",
+          tur.mekkeGece > 0 && !((tur.mekkeOdaGecelikSar || 0) > 0) && "Mekke oteli",
+          tur.medineGece > 0 && !((tur.medineOdaGecelikSar || 0) > 0) && "Medine oteli",
+        ].filter(Boolean);
+        const hesapNotlari = [
+          ciro.tahminiYolcu > 0 && {
+            baslik: `${ciro.tahminiYolcu} yolcunun fiyatı eksik`,
+            aciklama: "tahmin edildi",
+          },
+          ciro.tahminsizYolcu > 0 && {
+            baslik: `${ciro.tahminsizYolcu} yolcunun fiyatı eksik`,
+            aciklama: "tura oda fiyatlarını girince kâr hesaplanır",
+          },
+          odasiTahminiler.length > 0 && {
+            baslik: `${odasiTahminiler.length} yolcunun odası eksik`,
+            aciklama: "3 kişilik sayıldı",
+          },
+          eksikMaliyetler.length > 0 && {
+            baslik: `Turun ${eksikMaliyetler.join(", ")} fiyatı eksik`,
+            aciklama: "kâr olduğundan yüksek görünür",
+          },
+        ].filter((n) => n !== false);
         const karMarjiYuzde =
-          hesabaDahilCiro > 0 ? Math.round((tahminiNetKar / hesabaDahilCiro) * 100) : 0;
-        const kisiBasiOrtalamaKar =
-          odeyenler.length > 0
-            ? Math.round(tahminiNetKar / odeyenler.length)
+          netKar !== null && beklenenSozlesme > 0
+            ? Math.round((netKar / beklenenSozlesme) * 100)
             : 0;
+        const kisiBasiOrtalamaKar =
+          netKar !== null && odeyenler.length > 0 ? Math.round(netKar / odeyenler.length) : 0;
 
         const pasaportTeslimSayi = turYolculari.filter((u) => u.pasaportTeslim).length;
         const vizeOnayliSayi = turYolculari.filter(
@@ -3733,278 +3811,335 @@ return (
           const bazMaliyet = Math.round(
             tur.ucakBiletiUsd + toplamOdaUsd / o.bolen + kisiBasiEkstraUsd
           );
-          const nihaiMaliyet = Math.round(bazMaliyet + ucretsizKisiPayi + primKisiPayi);
-          const normalKar = o.satis - nihaiMaliyet;
-          return { ...o, kisiSayisi: gruptakiler.length, bazMaliyet, nihaiMaliyet, normalKar };
+          // Satırlar tek tek yuvarlanır ki ekrandaki çıkarma tam tutsun
+          const kesintiler = [
+            { ad: "Uçak, otel ve ekstra", tutar: bazMaliyet },
+            { ad: `Ücretsiz payı (${ucretsizler.length} kişi)`, tutar: Math.round(ucretsizKisiPayi) },
+            { ad: "Hoca ve temsilci primi", tutar: Math.round(primKisiPayi) },
+          ].filter((k, i) => i === 0 || k.tutar > 0);
+          const normalKar = o.satis - kesintiler.reduce((acc, k) => acc + k.tutar, 0);
+          return { ...o, kisiSayisi: gruptakiler.length, kesintiler, normalKar };
         });
 
         return (
           <div className="space-y-4 animate-ns-enter">
             {/* 1. GENEL FİNANSAL ÖZET */}
-            <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-              <div className="bg-white p-4 rounded-2xl border border-stone-200 shadow-xs">
-                <span className="text-[11px] font-semibold text-stone-500 block">
-                  Toplam Sözleşme Cirosu
-                </span>
-                <span className="text-lg font-bold text-stone-900 mt-0.5 block">
-                  {paraGoster(toplamCiro)}
-                </span>
-                <span className="text-[10px] text-stone-400">
-                  {odeyenler.length} ücretli • {ucretsizler.length} ücretsiz
-                  {belirsizler.length > 0 ? ` • ${belirsizler.length} belirsiz hariç` : ""}
-                </span>
-              </div>
-
-              <div className="bg-white p-4 rounded-2xl border border-stone-200 shadow-xs">
-                <span className="text-[11px] font-semibold text-stone-500 block">
-                  Toplam Kafile Maliyeti
-                </span>
-                <span className="text-lg font-bold text-red-600 mt-0.5 block">
-                  {paraGoster(toplamKafileMaliyeti)}
-                </span>
-                <span className="text-[10px] text-stone-400">
-                  Uçak + Otel + Ekstra + {paraGoster(toplamDagıtılacakPrim)} Prim
-                </span>
-              </div>
-
-              <div className="bg-[#141416] text-white p-4 rounded-2xl border border-zinc-800 shadow-xs">
-                <span className="text-[11px] font-semibold text-[var(--ns-accent,#DFB468)] block">
-                  Tahmini Net Kâr
-                </span>
-                <span
-                  className={`text-lg font-bold mt-0.5 block ${
-                    tahminiNetKar >= 0 ? "text-emerald-400" : "text-red-400"
-                  }`}
-                >
-                  {paraGoster(tahminiNetKar, true)}
-                </span>
-                <span className="text-[10px] text-stone-400">
-                  Kâr Marjı: %{karMarjiYuzde} • Ort: {paraGoster(kisiBasiOrtalamaKar, true)}/kişi
-                </span>
-              </div>
-
-              <div className="bg-white p-4 rounded-2xl border border-stone-200 shadow-xs">
-                <span className="text-[11px] font-semibold text-stone-500 block">
-                  Toplam İndirim &amp; Ücretsiz Yükü
-                </span>
-                <span className="text-lg font-bold text-amber-700 mt-0.5 block">
-                  {paraGoster(toplamIndirimTutari + ucretsizToplamMaliyet)}
-                </span>
-                <span className="text-[10px] text-stone-400">
-                  İndirim: {paraGoster(toplamIndirimTutari)} • Ücretsiz: {paraGoster(ucretsizToplamMaliyet)}
-                </span>
-              </div>
+            <div className="ns-tur-hesabi bg-white p-5 rounded-2xl border border-stone-200 shadow-xs grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4">
+              {[
+                {
+                  ad: ciro.tahminiYolcu > 0 ? "Beklenen sözleşme" : "Toplam sözleşme",
+                  deger: fiyatVar ? paraGoster(beklenenSozlesme) : "—",
+                  renk: fiyatVar ? "text-stone-900" : "text-stone-400",
+                  satirlar: [
+                    {
+                      ad: `Fiyatı girilen (${fiyatliSayisi} yolcu)`,
+                      deger: paraGoster(ciro.girilen),
+                    },
+                    ...(ciro.tahminiYolcu > 0
+                      ? [
+                          {
+                            ad: `Tahmin edilen (${ciro.tahminiYolcu} yolcu)`,
+                            deger: paraGoster(ciro.tahmini),
+                          },
+                        ]
+                      : []),
+                    { ad: "Ücretsiz", deger: `${ucretsizler.length} yolcu` },
+                    ...(fiyatVar
+                      ? [
+                          {
+                            ad: "Kişi başı ortalama",
+                            deger: paraGoster(
+                              beklenenSozlesme / Math.max(1, fiyatliSayisi + ciro.tahminiYolcu)
+                            ),
+                          },
+                        ]
+                      : []),
+                  ],
+                  yer: "sm:pr-6",
+                },
+                {
+                  ad: "Planlanan maliyet",
+                  deger: turYolculari.length > 0 ? paraGoster(toplamKafileMaliyeti) : "—",
+                  renk: turYolculari.length > 0 ? "text-stone-900" : "text-stone-400",
+                  satirlar: maliyetKalemleri.map((k) => ({
+                    ad: k.ad,
+                    deger: paraGoster(k.tutar),
+                  })),
+                  yer: "border-t pt-5 mt-5 sm:border-t-0 sm:pt-0 sm:mt-0 sm:border-l sm:pl-6 lg:pr-6",
+                },
+                {
+                  ad: "Öngörülen net kâr",
+                  deger: netKar !== null && turYolculari.length > 0 ? paraGoster(netKar, true) : "—",
+                  renk:
+                    netKar === null || turYolculari.length === 0
+                      ? "text-stone-400"
+                      : netKar >= 0
+                      ? "text-emerald-700"
+                      : "text-red-600",
+                  satirlar:
+                    netKar !== null && fiyatVar
+                      ? [
+                          { ad: "Sözleşme", deger: paraGoster(beklenenSozlesme) },
+                          { ad: "Maliyet", deger: `− ${paraGoster(toplamKafileMaliyeti)}` },
+                          ...(toplamAsimUsd > 0
+                            ? [{ ad: "Plan üstü gider", deger: `− ${paraGoster(toplamAsimUsd)}` }]
+                            : []),
+                          {
+                            ad: "Kâr oranı",
+                            deger: `${karMarjiYuzde < 0 ? "-" : ""}%${Math.abs(karMarjiYuzde)}`,
+                          },
+                          { ad: "Kişi başı kâr", deger: paraGoster(kisiBasiOrtalamaKar, true) },
+                        ]
+                      : [],
+                  yer: "border-t pt-5 mt-5 sm:pr-6 lg:border-t-0 lg:pt-0 lg:mt-0 lg:border-l lg:pl-6",
+                },
+                {
+                  ad: "İndirim ve ücretsiz yükü",
+                  deger: paraGoster(toplamIndirimTutari + ucretsizToplamMaliyet),
+                  renk: "text-stone-900",
+                  satirlar: [
+                    { ad: "Yapılan indirim", deger: paraGoster(toplamIndirimTutari) },
+                    { ad: "Ücretsiz yolcular", deger: paraGoster(ucretsizToplamMaliyet) },
+                  ],
+                  yer: "border-t pt-5 mt-5 sm:border-l sm:pl-6 lg:border-t-0 lg:pt-0 lg:mt-0",
+                },
+              ].map((k) => (
+                <div key={k.ad} className={`min-w-0 border-stone-200 ${k.yer}`}>
+                  <p className="text-xs font-semibold text-stone-800">{k.ad}</p>
+                  <p className={`mt-1.5 text-2xl font-bold tracking-tight tabular-nums ${k.renk}`}>
+                    {k.deger}
+                  </p>
+                  <dl className="mt-3 space-y-1.5 text-xs text-stone-500 tabular-nums">
+                    {k.satirlar.map((r) => (
+                      <div key={r.ad} className="flex justify-between gap-3">
+                        <dt>{r.ad}</dt>
+                        <dd className="font-semibold text-stone-800 whitespace-nowrap">{r.deger}</dd>
+                      </div>
+                    ))}
+                  </dl>
+                </div>
+              ))}
             </div>
 
-            {/* 2. ODA TİPİNE GÖRE MALİYET & KÂR */}
-            <div className="bg-white p-5 rounded-2xl border border-stone-200 shadow-xs space-y-3">
-              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-stone-100 pb-2.5">
-                <h3 className="font-bold text-stone-800 text-sm flex items-center gap-2">
-                  <BedDouble className="w-4 h-4 text-[var(--ns-accent-text,#9E7538)]" />
-                  Oda Tipine Göre Gerçek Maliyet &amp; Kâr
-                </h3>
-                {ucretsizler.length > 0 && (
-                  <span className="px-2.5 py-1 rounded-lg bg-amber-50 border border-amber-200 text-amber-900 text-[11px] font-bold">
-                    Ücretsiz Payı ({ucretsizler.length} kişi): +{Math.round(ucretsizKisiPayi)}$ / ödeyen
-                  </span>
-                )}
+            {/* Eksik bilgi varken sayıların neyi kapsadığı */}
+            {hesapNotlari.length > 0 && (
+              <div className="ns-hesap-notu px-1 flex flex-wrap gap-x-6 gap-y-1 text-xs leading-relaxed text-stone-500">
+                {hesapNotlari.map((n) => (
+                  <p key={n.baslik}>
+                    <span className="font-semibold text-stone-700">{n.baslik}</span>, {n.aciklama}
+                  </p>
+                ))}
               </div>
+            )}
 
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-                {odaOzetleri.map((o) => (
+            {/* 2. ODA TİPİNE GÖRE MALİYET & KÂR */}
+            <div className="ns-oda-kar bg-white p-5 rounded-2xl border border-stone-200 shadow-xs">
+              <h3 className="font-bold text-stone-800 text-sm">Oda Tipine Göre Kişi Başı Kâr</h3>
+
+              <div className="mt-4 grid grid-cols-1 md:grid-cols-3">
+                {odaOzetleri.map((o, i) => (
                   <div
                     key={o.tip}
-                    className="p-3.5 rounded-xl bg-stone-50 border border-stone-200/80 space-y-2 text-xs"
+                    className={`flex flex-col ${
+                      i === 0
+                        ? "md:pr-6"
+                        : `border-t md:border-t-0 md:border-l border-stone-200 pt-5 mt-5 md:pt-0 md:mt-0 ${
+                            i === 1 ? "md:px-6" : "md:pl-6"
+                          }`
+                    }`}
                   >
-                    <div className="flex items-center justify-between">
-                      <span className="font-bold text-stone-900">{o.tip}</span>
-                      <span className="px-2 py-0.5 rounded-md bg-white border border-stone-200 text-[11px] font-bold text-stone-600">
-                        {o.kisiSayisi} Yolcu
+                    <div className="flex items-baseline justify-between gap-3 text-xs">
+                      <span className="font-semibold text-stone-800">{o.tip}</span>
+                      <span className="text-stone-400">
+                        {o.kisiSayisi > 0 ? `${o.kisiSayisi} yolcu` : "Yolcu yok"}
                       </span>
                     </div>
-                    <div className="space-y-1 text-[11px] text-stone-600">
-                      <div className="flex justify-between">
-                        <span>Baz Maliyet (Uçak+Otel+Ekstra)</span>
-                        <span className="font-bold text-stone-800">{paraGoster(o.bazMaliyet)}</span>
+                    <span
+                      className={`mt-1.5 text-2xl font-bold tracking-tight tabular-nums ${
+                        !(o.satis > 0)
+                          ? "text-stone-400"
+                          : o.normalKar >= 0
+                          ? "text-emerald-700"
+                          : "text-red-600"
+                      }`}
+                    >
+                      {o.satis > 0 ? paraGoster(o.normalKar, true) : "—"}
+                    </span>
+                    <dl className="mt-3 space-y-1.5 text-xs text-stone-500 tabular-nums">
+                      <div className="flex justify-between gap-3">
+                        <dt>Satış fiyatı</dt>
+                        <dd className="font-semibold text-stone-800">
+                          {o.satis > 0 ? paraGoster(o.satis) : "—"}
+                        </dd>
                       </div>
-                      {ucretsizler.length > 0 && (
-                        <div className="flex justify-between text-amber-800">
-                          <span>Ücretsiz Yolcu Payı</span>
-                          <span className="font-bold">{paraGoster(ucretsizKisiPayi, true)}</span>
+                      {o.kesintiler.map((k) => (
+                        <div key={k.ad} className="flex justify-between gap-3">
+                          <dt>{k.ad}</dt>
+                          <dd className="font-medium text-stone-600 whitespace-nowrap">
+                            − {paraGoster(k.tutar)}
+                          </dd>
                         </div>
-                      )}
-                      {primKisiPayi > 0 && (
-                        <div className="flex justify-between text-amber-800">
-                          <span>Hoca / Temsilci Prim Payı</span>
-                          <span className="font-bold">{paraGoster(primKisiPayi, true)}</span>
-                        </div>
-                      )}
-                      <div className="flex justify-between">
-                        <span>Liste Satış Fiyatı</span>
-                        <span className="font-bold text-stone-900">{paraGoster(o.satis)}</span>
-                      </div>
-                      <div className="flex justify-between pt-1.5 border-t border-stone-200">
-                        <span className="font-semibold text-stone-700">Kişi Başı Net Kâr</span>
-                        <span
-                          className={`font-bold ${
-                            o.normalKar >= 0 ? "text-emerald-700" : "text-red-600"
-                          }`}
-                        >
-                          {paraGoster(o.normalKar, true)}
-                        </span>
-                      </div>
-                    </div>
+                      ))}
+                    </dl>
                   </div>
                 ))}
               </div>
             </div>
 
-            {/* 3. İNDİRİMLİ & ÜCRETSİZ YOLCULARIN KÂR ANALİZİ */}
+            {/* 3. İNDİRİMLİ & ÜCRETSİZ YOLCULAR */}
             {(indirimliler.length > 0 || ucretsizler.length > 0) && (
-              <div className="bg-white p-5 rounded-2xl border border-stone-200 shadow-xs space-y-3">
-                <h3 className="font-bold text-stone-800 text-sm flex items-center gap-2 border-b border-stone-100 pb-2.5">
-                  <Tag className="w-4 h-4 text-[var(--ns-accent-text,#9E7538)]" />
-                  İndirimli &amp; Ücretsiz Yolcu Kâr Analizi ({indirimliler.length + ucretsizler.length} Kişi)
-                </h3>
+              <div className="ns-ozel-yolcu bg-white p-5 rounded-2xl border border-stone-200 shadow-xs">
+                <div className="flex items-baseline justify-between gap-3">
+                  <h3 className="font-bold text-stone-800 text-sm">İndirimli ve Ücretsiz Yolcular</h3>
+                  <span className="text-xs text-stone-400 whitespace-nowrap">
+                    {indirimliler.length + ucretsizler.length} kişi
+                  </span>
+                </div>
 
-                <div className="overflow-x-auto">
-                  <table className="w-full text-left text-xs">
-                    <thead className="bg-stone-50 text-stone-500 border-b border-stone-200">
-                      <tr>
-                        <th className="p-2.5">Yolcu</th>
-                        <th className="p-2.5">Durum</th>
-                        <th className="p-2.5">Satış</th>
-                        <th className="p-2.5">Maliyet (Ücretsiz Payı Dahil)</th>
-                        <th className="p-2.5 text-right">Net Kâr / Yük</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-stone-100">
-                      {indirimliler.map((u) => {
-                        const maliyet = Math.round(kisiBazMaliyet(u) + ucretsizKisiPayi + primKisiPayi);
-                        const kar = u.toplamTutar - maliyet;
-                        return (
-                          <tr key={u.id}>
-                            <td className="p-2.5 font-bold text-stone-800">
-                              {u.adSoyad}{" "}
-                              <span className="text-[10px] font-normal text-stone-400">
-                                ({u.odaTipi})
-                              </span>
-                            </td>
-                            <td className="p-2.5">
-                              <span className="px-2 py-0.5 rounded bg-emerald-50 text-emerald-700 font-bold text-[10px]">
-                                -{gercekIndirimBul(u)}$ İndirimli
-                              </span>
-                            </td>
-                            <td className="p-2.5 font-bold">{u.toplamTutar} $</td>
-                            <td className="p-2.5 text-stone-600">{maliyet} $</td>
-                            <td
-                              className={`p-2.5 text-right font-bold ${
-                                kar >= 0 ? "text-emerald-700" : "text-red-600"
-                              }`}
-                            >
-                              {kar >= 0 ? "+" : ""}
-                              {kar} $
-                            </td>
-                          </tr>
-                        );
-                      })}
-                      {ucretsizler.map((u) => {
-                        const maliyet = Math.round(kisiBazMaliyet(u));
-                        return (
-                          <tr key={u.id} className="bg-amber-50/30">
-                            <td className="p-2.5 font-bold text-stone-800">
-                              {u.adSoyad}{" "}
-                              <span className="text-[10px] font-normal text-stone-400">
-                                ({u.odaTipi})
-                              </span>
-                            </td>
-                            <td className="p-2.5">
-                              <span className="px-2 py-0.5 rounded bg-[#141416] text-[var(--ns-accent,#DFB468)] font-bold text-[10px]">
-                                Ücretsiz (0 $)
-                              </span>
-                            </td>
-                            <td className="p-2.5 font-bold">0 $</td>
-                            <td className="p-2.5 text-stone-600">{maliyet} $</td>
-                            <td className="p-2.5 text-right font-bold text-red-600">
-                              -{maliyet} $ (Ödeyenlere dağıldı)
-                            </td>
-                          </tr>
-                        );
-                      })}
-                    </tbody>
-                  </table>
+                <div className="mt-3 tabular-nums">
+                  <div className="hidden md:grid md:grid-cols-[minmax(0,1fr)_9rem_7rem_7rem_8rem] gap-x-4 pb-2 text-xs text-stone-500">
+                    <span>Yolcu</span>
+                    <span>Durum</span>
+                    <span className="text-right">Satış</span>
+                    <span className="text-right">Maliyet</span>
+                    <span className="text-right">Net kâr / yük</span>
+                  </div>
+                  {[...indirimliler, ...ucretsizler].map((u) => {
+                    const ucretsiz = Boolean(u.ucretsizMi);
+                    const satis = ucretsiz ? 0 : u.toplamTutar;
+                    const maliyet = Math.round(
+                      kisiBazMaliyet(u) + (ucretsiz ? 0 : ucretsizKisiPayi + primKisiPayi)
+                    );
+                    const kar = satis - maliyet;
+                    return (
+                      <div
+                        key={u.id}
+                        className="grid grid-cols-3 md:grid-cols-[minmax(0,1fr)_9rem_7rem_7rem_8rem] md:items-center gap-x-4 gap-y-2 py-3 border-t border-stone-100 text-xs"
+                      >
+                        <div className="col-span-3 md:col-span-1 min-w-0">
+                          <p className="text-sm font-semibold text-stone-800 break-words">{u.adSoyad}</p>
+                          <p className="mt-0.5 text-stone-500">{u.odaTipi || "Oda seçilmemiş"}</p>
+                        </div>
+                        <p className="col-span-3 md:col-span-1 text-stone-600">
+                          {ucretsiz
+                            ? "Ücretsiz (0 $)"
+                            : `${paraGoster(gercekIndirimBul(u))} indirimli`}
+                        </p>
+                        {[
+                          { ad: "Satış", deger: paraGoster(satis), renk: "font-semibold text-stone-800" },
+                          { ad: "Maliyet", deger: paraGoster(maliyet), renk: "font-semibold text-stone-800" },
+                          {
+                            ad: "Net kâr / yük",
+                            deger: paraGoster(kar, true),
+                            renk: `font-bold ${kar >= 0 ? "text-emerald-700" : "text-red-600"}`,
+                          },
+                        ].map((r) => (
+                          <div key={r.ad} className="md:text-right">
+                            <p className="md:hidden text-stone-500">{r.ad}</p>
+                            <p className={`text-sm whitespace-nowrap ${r.renk}`}>{r.deger}</p>
+                          </div>
+                        ))}
+                      </div>
+                    );
+                  })}
+                  <p className="pt-3 border-t border-stone-100 text-xs leading-relaxed text-stone-500">
+                    {indirimliler.length > 0 &&
+                      "İndirimli yolcuların maliyetine ücretsiz yolcu payı ve prim payı dahildir. "}
+                    {ucretsizler.length > 0 &&
+                      "Ücretsiz yolcuların maliyeti ödeyenlere paylaştırıldı."}
+                  </p>
                 </div>
               </div>
             )}
 
             {/* 4. OPERASYON, OTELLER & EKSTRA GİDER KALEMLERİ */}
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-              <div className="bg-white p-5 rounded-2xl border border-stone-200 shadow-xs space-y-3 text-xs">
-                <h3 className="font-bold text-stone-800 text-sm flex items-center gap-2 border-b border-stone-100 pb-2.5">
-                  <Building2 className="w-4 h-4 text-[var(--ns-accent-text,#9E7538)]" />
-                  Konaklama, Birim Maliyet &amp; Evrak Özeti
-                </h3>
-                <div className="grid grid-cols-2 gap-2.5">
-                  <div className="p-2.5 rounded-xl bg-stone-50 border border-stone-200/70">
-                    <span className="text-[10px] text-stone-400 block">Mekke Oteli ({tur.mekkeGece}G)</span>
-                    <span className="font-bold text-stone-800">{tur.mekkeOtel || "Belirtilmedi"}</span>
-                    <span className="block text-[10px] text-stone-500 mt-0.5">
-                      {tur.mekkeOdaGecelikSar} SAR / gece
-                    </span>
-                  </div>
-                  <div className="p-2.5 rounded-xl bg-stone-50 border border-stone-200/70">
-                    <span className="text-[10px] text-stone-400 block">Medine Oteli ({tur.medineGece}G)</span>
-                    <span className="font-bold text-stone-800">{tur.medineOtel || "Belirtilmedi"}</span>
-                    <span className="block text-[10px] text-stone-500 mt-0.5">
-                      {tur.medineOdaGecelikSar} SAR / gece
-                    </span>
-                  </div>
-                  <div className="p-2.5 rounded-xl bg-stone-50 border border-stone-200/70">
-                    <span className="text-[10px] text-stone-400 block">Uçak &amp; Yaş Dağılımı</span>
-                    <span className="font-bold text-stone-800">Uçak: {tur.ucakBiletiUsd} $</span>
-                    <span className="block text-[10px] text-stone-500 mt-0.5">
-                      {cocuklar.length} Çocuk • {bebekler.length} Bebek
-                    </span>
-                  </div>
-                  <div className="p-2.5 rounded-xl bg-stone-50 border border-stone-200/70">
-                    <span className="text-[10px] text-stone-400 block">Evrak &amp; Vize Durumu</span>
-                    <span className="font-bold text-stone-800">
-                      Pasaport: {pasaportTeslimSayi}/{turYolculari.length}
-                    </span>
-                    <span className="block text-[10px] text-stone-500 mt-0.5">
-                      Vize Onaylı: {vizeOnayliSayi}/{turYolculari.length}
-                    </span>
-                  </div>
+            <div className="ns-tur-ozeti grid grid-cols-1 lg:grid-cols-2 gap-4">
+              <div className="bg-white p-5 rounded-2xl border border-stone-200 shadow-xs">
+                <h3 className="font-bold text-stone-800 text-sm">Konaklama, Uçak ve Evrak</h3>
+
+                <div className="mt-4 grid grid-cols-2">
+                  {[
+                    {
+                      sehir: "Mekke",
+                      gece: tur.mekkeGece,
+                      otel: tur.mekkeOtel,
+                      sar: tur.mekkeOdaGecelikSar,
+                    },
+                    {
+                      sehir: "Medine",
+                      gece: tur.medineGece,
+                      otel: tur.medineOtel,
+                      sar: tur.medineOdaGecelikSar,
+                    },
+                  ].map((o, i) => (
+                    <div
+                      key={o.sehir}
+                      className={`min-w-0 ${i === 0 ? "pr-5" : "pl-5 border-l border-stone-200"}`}
+                    >
+                      <p className="text-xs text-stone-500">
+                        {o.sehir}, {o.gece || 0} gece
+                      </p>
+                      <p
+                        className={`mt-1 text-base font-bold leading-snug break-words ${
+                          o.otel ? "ns-kopyalanir text-stone-900" : "text-stone-400"
+                        }`}
+                      >
+                        {o.otel || "Otel seçilmemiş"}
+                      </p>
+                      <p className="mt-1 text-xs text-stone-500 tabular-nums">
+                        {o.sar > 0 ? `Oda geceliği ${o.sar} SAR` : "Gecelik fiyat girilmemiş"}
+                      </p>
+                    </div>
+                  ))}
                 </div>
+
+                <dl className="mt-4 pt-4 border-t border-stone-200 space-y-1.5 text-xs text-stone-500 tabular-nums">
+                  {[
+                    {
+                      ad: "Uçak bileti",
+                      deger: tur.ucakBiletiUsd > 0 ? paraGoster(tur.ucakBiletiUsd) : "—",
+                    },
+                    {
+                      ad: "Teslim alınan pasaport",
+                      deger: `${pasaportTeslimSayi} / ${turYolculari.length}`,
+                    },
+                    { ad: "Onaylanan vize", deger: `${vizeOnayliSayi} / ${turYolculari.length}` },
+                    {
+                      ad: "Çocuk ve bebek",
+                      deger: `${cocuklar.length} çocuk, ${bebekler.length} bebek`,
+                    },
+                  ].map((r) => (
+                    <div key={r.ad} className="flex justify-between gap-3">
+                      <dt>{r.ad}</dt>
+                      <dd className="font-semibold text-stone-800">{r.deger}</dd>
+                    </div>
+                  ))}
+                </dl>
               </div>
 
-              <div className="bg-white p-5 rounded-2xl border border-stone-200 shadow-xs space-y-3 text-xs">
-                <div className="flex items-center justify-between border-b border-stone-100 pb-2.5">
-                  <h3 className="font-bold text-stone-800 text-sm flex items-center gap-2">
-                    <Receipt className="w-4 h-4 text-[var(--ns-accent-text,#9E7538)]" />
-                    Ekstra Gider Kalemleri
-                  </h3>
-                  <span className="font-bold text-[var(--ns-accent-text,#9E7538)]">
-                    +{kisiBasiEkstraUsd.toFixed(1)} $ / kişi
-                  </span>
+              <div className="bg-white p-5 rounded-2xl border border-stone-200 shadow-xs">
+                <div className="flex items-baseline justify-between gap-3">
+                  <h3 className="font-bold text-stone-800 text-sm">Ekstra Giderler</h3>
+                  <span className="text-xs text-stone-400">Kişi başı</span>
                 </div>
-
                 {ekstraKalemler.length === 0 ? (
-                  <p className="text-stone-400 text-center py-4">Kayıtlı ekstra gider kalemi yok.</p>
+                  <p className="mt-4 text-xs text-stone-500">Bu tura ekstra gider eklenmemiş.</p>
                 ) : (
-                  <div className="space-y-1.5 max-h-44 overflow-y-auto">
-                    {ekstraKalemler.map((k) => (
-                      <div
-                        key={k.id}
-                        className="flex items-center justify-between px-3 py-2 rounded-xl bg-stone-50 border border-stone-200/70"
-                      >
-                        <span className="font-semibold text-stone-700">{k.ad}</span>
-                        <span className="font-bold text-stone-900">
-                          +{Number(k.tutarUsd || 0).toFixed(1)} $
-                        </span>
-                      </div>
-                    ))}
-                  </div>
+                  <>
+                    <p className="mt-3 text-2xl font-bold tracking-tight text-stone-900 tabular-nums">
+                      {ekstraGoster(kisiBasiEkstraUsd)}
+                    </p>
+                    <dl className="mt-3 space-y-1.5 text-xs text-stone-500 tabular-nums">
+                      {ekstraKalemler.map((k) => (
+                        <div key={k.id} className="flex justify-between gap-3">
+                          <dt className="min-w-0 break-words">{k.ad}</dt>
+                          <dd className="font-semibold text-stone-800 whitespace-nowrap">
+                            {ekstraGoster(Number(k.tutarUsd || 0))}
+                          </dd>
+                        </div>
+                      ))}
+                    </dl>
+                  </>
                 )}
               </div>
             </div>
@@ -4012,61 +4147,99 @@ return (
         );
       })()}
 
-      {altSekme === "ucus" && (
-        <div className="bg-white p-6 rounded-2xl border border-stone-200 shadow-xs space-y-5">
-          <div className="flex flex-wrap justify-between items-center gap-3 border-b border-stone-100 pb-4">
-            <div>
-              <h3 className="font-bold text-stone-800 text-base">
-                Uçuş &amp; Grup PNR Yönetimi
-              </h3>
-              <p className="text-xs text-stone-500 mt-0.5">
-                Tüm kafileye tek seferde grup PNR kodu atayabilir veya bireysel PNR
-                durumlarını görebilirsiniz.
-              </p>
-            </div>
-            <div className="flex items-center gap-2">
-              <input
-                type="text"
-                placeholder="Grup PNR (Örn: TK892A)"
-                value={topluPnr}
-                onChange={(e) => setTopluPnr(e.target.value.toUpperCase())}
-                className="border border-stone-300 rounded-xl px-3 py-2 text-xs font-mono uppercase bg-white"
-              />
-              <button
-                type="button"
-                onClick={() => {
-                  if (topluPnr.trim()) {
-                    onTopluPnrAta(tur.id, topluPnr);
-                    setTopluPnr("");
-                  }
-                }}
-                className="touch-manipulation bg-[#141416] text-[var(--ns-accent,#DFB468)] px-4 py-2 rounded-xl text-xs font-bold"
-              >
-                Tümüne Ata
-              </button>
-            </div>
-          </div>
+      {altSekme === "ucus" && (() => {
+        // Aynı PNR'daki yolcular tek başlıkta toplanır; PNR'sı olmayanlar en sonda
+        const pnrGruplari = new Map<string, Umreci[]>();
+        turYolculari.forEach((u) => {
+          const kod = (u.pnrKodu || "").trim();
+          pnrGruplari.set(kod, [...(pnrGruplari.get(kod) || []), u]);
+        });
+        const gruplar = [...pnrGruplari.entries()].sort(
+          (a, b) => Number(!a[0]) - Number(!b[0]) || b[1].length - a[1].length
+        );
+        const pnrsiz = pnrGruplari.get("")?.length || 0;
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3">
-            {turYolculari.map((u) => (
-              <div
-                key={u.id}
-                className="p-3.5 rounded-xl bg-stone-50 border border-stone-200/80 flex justify-between items-center text-xs"
-              >
-                <div>
-                  <p className="font-bold text-stone-800">{u.adSoyad}</p>
-                  <p className="text-stone-500 font-mono mt-0.5">
-                    Pasaport: {u.pasaportNo || "Yok"}
-                  </p>
-                </div>
-                <span className="px-2.5 py-1 rounded-lg bg-[#141416] text-[var(--ns-accent,#DFB468)] font-mono font-bold">
-                  {u.pnrKodu || "PNR YOK"}
-                </span>
+        return (
+          <div className="ns-ucus-sayfasi bg-white p-5 rounded-2xl border border-stone-200 shadow-xs">
+            <div className="flex flex-wrap items-start justify-between gap-x-8 gap-y-4">
+              <div>
+                <h3 className="font-bold text-stone-800 text-sm">Uçuş ve PNR</h3>
+                <p className="mt-1.5 text-2xl font-bold tracking-tight text-stone-900 tabular-nums">
+                  {turYolculari.length - pnrsiz} / {turYolculari.length}
+                </p>
+                <p className="mt-1 text-xs text-stone-500">PNR&apos;ı girilen yolcu</p>
               </div>
+              <div className="text-xs text-stone-500">
+                <label htmlFor="ns-grup-pnr" className="block font-semibold text-stone-800">
+                  Grup PNR
+                </label>
+                <div className="my-1.5 flex items-center gap-2">
+                  <input
+                    id="ns-grup-pnr"
+                    type="text"
+                    placeholder="TK892A"
+                    value={topluPnr}
+                    onChange={(e) => setTopluPnr(e.target.value.toUpperCase())}
+                    className="w-32 h-9 border border-stone-300 rounded-xl px-3 text-sm font-mono uppercase text-stone-900 bg-white"
+                  />
+                  <button
+                    type="button"
+                    disabled={!topluPnr.trim()}
+                    onClick={() => {
+                      if (topluPnr.trim()) {
+                        onTopluPnrAta(tur.id, topluPnr);
+                        setTopluPnr("");
+                      }
+                    }}
+                    className="touch-manipulation h-9 bg-[#141416] hover:bg-zinc-800 disabled:opacity-40 text-[var(--ns-accent,#DFB468)] px-4 rounded-xl text-xs font-bold transition"
+                  >
+                    Herkese Yaz
+                  </button>
+                </div>
+                Turdaki bütün yolcuların PNR&apos;ı bu olur
+              </div>
+            </div>
+
+            {turYolculari.length === 0 && (
+              <p className="mt-5 pt-5 border-t border-stone-200 text-xs text-stone-500">
+                Bu turda henüz yolcu yok.
+              </p>
+            )}
+            {gruplar.map(([kod, yolcular]) => (
+              <section key={kod || "yok"} className="mt-5 pt-5 border-t border-stone-200">
+                <div className="flex items-baseline justify-between gap-3">
+                  <h4
+                    className={
+                      kod
+                        ? "ns-kopyalanir text-base font-bold font-mono text-stone-900"
+                        : "text-base font-bold text-stone-500"
+                    }
+                  >
+                    {kod || "PNR girilmemiş"}
+                  </h4>
+                  <span className="text-xs text-stone-400 whitespace-nowrap">
+                    {yolcular.length} yolcu
+                  </span>
+                </div>
+                <div className="mt-3 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-x-10 gap-y-1.5 text-xs">
+                  {yolcular.map((u) => (
+                    <div key={u.id} className="flex items-baseline justify-between gap-3">
+                      <span className="min-w-0 break-words text-stone-600">{u.adSoyad}</span>
+                      {u.pasaportNo ? (
+                        <span className="ns-kopyalanir shrink-0 font-mono font-semibold text-stone-800">
+                          {u.pasaportNo}
+                        </span>
+                      ) : (
+                        <span className="shrink-0 text-stone-400">Pasaport yok</span>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              </section>
             ))}
           </div>
-        </div>
-      )}
+        );
+      })()}
     </div>
   );
 }

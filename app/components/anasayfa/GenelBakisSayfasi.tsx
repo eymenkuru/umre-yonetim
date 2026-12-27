@@ -540,7 +540,7 @@ export default function GenelBakisSayfasi({
                               Nurusiyah Turizm • Yönetici Özeti
                             </span>
                             <h3 className="text-2xl font-bold text-stone-900 mt-1">
-                              Operasyon Durumu Genel Bakış
+                              Genel Durum
                             </h3>
                             <p className="text-xs text-stone-500 mt-1">
                               Sistemde kayıtlı toplam {aktifUmreciler.length} aktif yolcu ve {aktifTurlar.length} aktif kafile bulunmaktadır.
@@ -639,11 +639,8 @@ export default function GenelBakisSayfasi({
                       <div className="space-y-6 animate-ns-enter">
                         <div className="bg-white p-6 rounded-2xl border border-stone-200 shadow-xs flex items-center justify-between gap-4">
                           <div>
-                            <span className="text-xs font-bold text-[var(--ns-accent-text,#9E7538)] uppercase tracking-wider">
-                              Öncelikli Operasyon Görevleri
-                            </span>
                             <h3 className="text-lg font-bold text-stone-800 mt-0.5">
-                              Bugün İlgilenilmesi Gereken İşlemler
+                              Bugün Yapılacaklar
                             </h3>
                           </div>
                           <span
@@ -716,7 +713,7 @@ export default function GenelBakisSayfasi({
                             className="bg-white p-6 rounded-2xl border border-stone-200 hover:border-[var(--ns-accent,#DFB468)] hover:-translate-y-0.5 hover:shadow-md cursor-pointer transition-all duration-200 shadow-xs"
                           >
                             <span className="text-xs text-stone-500 font-medium">
-                              Toplam Sözleşme Cirosu
+                              Fiyatı Girilen Toplam
                             </span>
                             <p className="text-2xl font-bold text-stone-900 mt-1">
                               {formatSeciliDoviz(beklenenToplamCiro)}
@@ -762,7 +759,7 @@ export default function GenelBakisSayfasi({
                         <div className="bg-white p-6 rounded-2xl border border-stone-200 shadow-xs space-y-4">
                           <div className="flex justify-between items-center border-b border-stone-100 pb-3">
                             <h4 className="font-bold text-stone-800 text-sm">
-                              Tur Bazlı Finansal Dağılım
+                              Turların Ödeme Durumu
                             </h4>
                             <button
                               type="button"
@@ -812,7 +809,7 @@ export default function GenelBakisSayfasi({
                                     return (
                                       <div className="space-y-1.5 text-xs text-stone-600">
                                         <div className="flex justify-between">
-                                          <span>Ciro: {formatSeciliDoviz(ciro)}</span>
+                                          <span>Fiyatı girilen: {formatSeciliDoviz(ciro)}</span>
                                           <span className="font-bold text-emerald-700">
                                             Tahsil: {formatSeciliDoviz(odenen)}
                                           </span>
@@ -903,7 +900,7 @@ export default function GenelBakisSayfasi({
                             <p className="text-lg font-bold text-stone-800">
                               {trSayi2(kasaOzetTutari)} {kasaOzetSembol}
                             </p>
-                            <p className="text-xs text-stone-500">Fiili net kasa (gelir − gider) →</p>
+                            <p className="text-xs text-stone-500">Kasadaki para (gelir − gider) →</p>
                           </button>
 
                           <button

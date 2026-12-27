@@ -51,10 +51,10 @@ export default function YanPanelOtelRehberi({
                 Gidiş: {t.baslangicTarihi} • {kisi}/{t.kontenjan} Kişi
               </p>
               <p className="text-[10px] text-stone-400 truncate">
-                Mekke: {t.mekkeOtel || "Belirtilmedi"}
+                Mekke: <span className="ns-kopyalanir">{t.mekkeOtel || "Belirtilmedi"}</span>
               </p>
               <p className="text-[10px] text-stone-400 truncate">
-                Medine: {t.medineOtel || "Belirtilmedi"}
+                Medine: <span className="ns-kopyalanir">{t.medineOtel || "Belirtilmedi"}</span>
               </p>
             </div>
           );

@@ -277,7 +277,7 @@ export default function AyarlarVeriBulut({
                 Aktif Kullanıma Geçiş Aracı
               </span>
               <h3 className="font-bold text-stone-800 text-sm md:text-base">
-                Sistem İlk Kurulum / Devir Sihirbazı
+                İlk Kurulum ve Devir
               </h3>
               <p className="text-xs text-stone-500 mt-0.5">
                 Geliştirme süreci bitip şirketi aktif olarak bu panele geçirdiğiniz gün{" "}
@@ -414,7 +414,7 @@ export default function AyarlarVeriBulut({
             }}
             className="text-[11px] text-stone-400 hover:text-stone-600 underline"
           >
-            İlk Kurulum / Devir Sihirbazını Tekrar Göster
+            İlk Kurulum ve Devri Tekrar Göster
           </button>
         </div>
       ))}

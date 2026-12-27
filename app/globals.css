@@ -214,71 +214,110 @@ aside button[class*="bg-[var(--ns-accent"] {
   .ns-altbar .ns-altbar-arti { transition: none !important; translate: none !important; scale: none !important; }
 }
 
-/* ÖN KAYIT PANELİ: üst çubuktaki düğmenin kendisinden büyür, kapanırken ona geri toplanır.
-   Panelin içindeki düğme, üst çubuktakiyle birebir aynı yerde durur (ölçüler aşağıda);
+/* ÖN KAYIT: üst çubuktaki düğmenin kendi çerçevesi büyüyüp sayfanın çerçevesine dönüşür,
+   kapanırken yine düğmeye toplanır. .ns-ok-cerceve kapalıyken düğmenin tam üstünde durur;
    üst çubuktaki düğmenin boyu ya da yeri değişirse bu ölçüler de değişmeli. */
 .ns-ok-panel {
-  --ok-ust: 25px; /* düğmenin panelin üstüne uzaklığı */
+  --ok-ust: 25px; /* düğmenin panelin üstüne ve sağına uzaklığı */
+  --ok-sag: 101px;
+  --ok-serit: 54px; /* açıkken başlık şeridinin boyu */
+  --ok-en: 40px;
   --ok-boy: 32px;
-  --ok-en: 40px; /* kapalıyken düğme genişliği */
-  --ok-alan: 124px; /* düğme + aralık + Ara: açıkken düğmenin genişliği */
-  --ok-sag: 17px;
+  --ok-yazi-sol: 11px; /* düğmenin içinde simgenin soluna kalan boşluk */
+  --ok-olcek: 1.45; /* düğme yazısından sayfa başlığına büyüme */
+  --ok-sure: 0.4s;
+  --ok-egri: cubic-bezier(0.36, 0.3, 0.06, 1);
+  container-type: size;
   visibility: hidden;
-  clip-path: inset(
-    calc(var(--ok-ust) - 8px) calc(var(--ok-sag) + var(--ok-alan) - var(--ok-en) - 8px)
-    calc(100% - var(--ok-ust) - var(--ok-boy) - 8px) calc(100% - var(--ok-sag) - var(--ok-alan) - 8px)
-    round 16px
-  );
-  transition: clip-path 0.3s cubic-bezier(0.4, 0, 0.2, 1), visibility 0s 0.3s;
+  transition: visibility 0s var(--ok-sure);
 }
 @media (min-width: 768px) {
   .ns-ok-panel {
     --ok-ust: 31px;
-    --ok-boy: 36px;
+    --ok-sag: 111px;
+    --ok-serit: 58px;
     --ok-en: 102px;
-    --ok-alan: 192px;
-    --ok-sag: 21px;
+    --ok-boy: 36px;
+    --ok-yazi-sol: 15px;
+    --ok-olcek: 1.55;
   }
 }
 .ns-ok-panel.ns-acik {
+  --ok-sure: 0.54s;
   visibility: visible;
-  clip-path: inset(-40px -60px -80px -60px round 16px);
-  transition: clip-path 0.5s cubic-bezier(0.22, 0.9, 0.24, 1), visibility 0s;
+  transition: visibility 0s;
 }
-.ns-ok-dugme {
+.ns-ok-cerceve {
+  position: absolute;
+  top: var(--ok-ust);
+  right: var(--ok-sag);
   width: var(--ok-en);
   height: var(--ok-boy);
-  transition: width 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+  border-radius: 12px;
+  overflow: hidden;
+  transition: top var(--ok-sure) var(--ok-egri), right var(--ok-sure) var(--ok-egri),
+    width var(--ok-sure) var(--ok-egri), height var(--ok-sure) var(--ok-egri),
+    border-radius var(--ok-sure) var(--ok-egri), background-color 0.22s ease,
+    border-color 0.22s ease, box-shadow 0.32s ease;
 }
-.ns-acik .ns-ok-dugme {
-  width: var(--ok-alan);
-  transition: width 0.42s cubic-bezier(0.22, 0.9, 0.24, 1);
+.ns-acik .ns-ok-cerceve {
+  top: 0;
+  right: 0;
+  width: 100%;
+  height: 100%;
+  border-radius: 16px;
 }
-/* Telefonda kapalı düğme yalnızca simgedir; yazı düğme genişledikçe açılır */
+/* Açıkken çerçeve altın rengi (Ara kutusu da); koyu temanın genel çerçeve rengini de geçer */
+.ns-ok-panel.ns-acik .ns-ok-cerceve.border,
+.ns-arama-kutu.ns-acik.border { border-color: var(--ns-accent, #dfb468) !important; }
+/* İçerik baştan son boyundadır; çerçeve büyüdükçe görünür, yazılar sıkışıp açılmaz */
+.ns-ok-ic {
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: calc(100cqw - 2px);
+  height: calc(100cqh - 2px);
+}
+.ns-ok-serit { height: var(--ok-serit); }
+.ns-ok-baslik {
+  position: absolute;
+  z-index: 1;
+  pointer-events: none;
+  top: 0;
+  left: var(--ok-yazi-sol);
+  height: calc(var(--ok-boy) - 2px);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  white-space: nowrap;
+  transform-origin: left center;
+  transition: top var(--ok-sure) var(--ok-egri), left var(--ok-sure) var(--ok-egri),
+    scale var(--ok-sure) var(--ok-egri), color 0.22s ease;
+}
+.ns-acik .ns-ok-baslik {
+  top: calc((var(--ok-serit) - var(--ok-boy) + 2px) / 2); /* şeridin tam ortası */
+  left: 19px;
+  scale: var(--ok-olcek);
+}
+/* Telefonda düğme yalnızca simgedir; yazı çerçeve büyürken belirir */
 @media (max-width: 767px) {
-  .ns-ok-yazi {
-    max-width: 0;
-    margin-left: -8px;
-    opacity: 0;
-    overflow: hidden;
-    transition: max-width 0.3s ease, margin 0.3s ease, opacity 0.12s ease;
-  }
-  .ns-acik .ns-ok-yazi {
-    max-width: 64px;
-    margin-left: 0;
-    opacity: 1;
-    transition: max-width 0.4s ease, margin 0.4s ease, opacity 0.24s ease 0.12s;
-  }
+  .ns-ok-yazi { opacity: 0; transition: opacity 0.12s ease; }
+  .ns-acik .ns-ok-yazi { opacity: 1; transition: opacity 0.24s ease 0.1s; }
 }
+.ns-ok-rozet {
+  top: calc(var(--ok-ust) - 5px);
+  right: calc(var(--ok-sag) - 5px);
+  pointer-events: none;
+  transition: opacity 0.12s ease calc(var(--ok-sure) - 0.12s);
+}
+.ns-acik .ns-ok-rozet { opacity: 0; transition: opacity 0.07s linear; }
 .ns-ok-icerik {
   opacity: 0;
-  transform: translate3d(0, -10px, 0);
-  transition: opacity 0.14s ease, transform 0.2s ease;
+  transition: opacity 0.16s ease;
 }
 .ns-acik .ns-ok-icerik {
   opacity: 1;
-  transform: none;
-  transition: opacity 0.28s ease 0.1s, transform 0.42s cubic-bezier(0.22, 0.9, 0.24, 1) 0.08s;
+  transition: opacity 0.3s ease 0.1s;
 }
 .ns-ok-perde {
   opacity: 0;
@@ -290,14 +329,94 @@ aside button[class*="bg-[var(--ns-accent"] {
   visibility: visible;
   transition: opacity 0.34s ease, visibility 0s;
 }
-.ns-no-anim :is(.ns-ok-perde, .ns-ok-panel, .ns-ok-dugme, .ns-ok-yazi, .ns-ok-icerik) { transition: none !important; }
+.ns-no-anim :is(.ns-ok-perde, .ns-ok-panel, .ns-ok-cerceve, .ns-ok-baslik, .ns-ok-yazi, .ns-ok-rozet, .ns-ok-icerik) { transition: none !important; }
 @media (prefers-reduced-motion: reduce) {
   .ns-ok-perde,
   .ns-ok-panel,
-  .ns-ok-dugme,
+  .ns-ok-cerceve,
+  .ns-ok-baslik,
+  .ns-ok-rozet,
   .ns-ok-yazi,
   .ns-ok-icerik { transition: none !important; }
 }
+
+/* ÜST KUTU: her genişlikte alttaki kartlardan iki yandan 2rem içeride durur; geri oku o boşluktadır */
+@media (min-width: 768px) {
+  .ns-ust-kap {
+    --ust-pay: 1.5rem; /* sayfaların kenar boşluğu: md:px-6, lg:px-8 */
+    padding-inline: calc(max(var(--ust-pay), (100vw - 80rem) / 2) + 2rem);
+  }
+}
+@media (min-width: 1024px) { .ns-ust-kap { --ust-pay: 2rem; } }
+/* Dar ekranda açılan Ön Kayıt sıkışmasın: alttaki kartların genişliğini kullanır */
+@media (min-width: 768px) and (max-width: 1343px) {
+  .ns-ok-panel { left: -2rem; right: -2rem; --ok-sag: calc(111px + 2rem); }
+}
+
+/* YAN OKLAR (YanOklar.tsx): kartlarla ekran kenarı arasındaki boşluğun ortasında */
+.ns-yan-ok { display: none; }
+@media (min-width: 768px) {
+  .ns-yan-ok {
+    --bosluk: calc((100vw - 80rem) / 2);
+    --ok-kenar: max(var(--ok-en-az, 0px), calc(var(--bosluk) / 2 - 12px)); /* boşluğun tam ortası */
+    position: absolute;
+    top: calc(50% - 60px);
+    z-index: 30;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 24px;
+    height: 44px;
+    color: #a8a29e;
+    cursor: pointer;
+    transition: color 0.2s ease;
+  }
+  .ns-sayfalar[data-kayiyor] { position: relative; z-index: 31; }
+  .ns-yan-ok-sol { left: var(--ok-kenar); }
+  .ns-yan-ok-sag { right: var(--ok-kenar); }
+  .ns-yan-ok:is(:hover, :focus-visible) {
+    color: var(--ns-accent-text, #9e7538);
+  }
+  .ns-dark .ns-yan-ok { color: #71717a; }
+  .ns-dark .ns-yan-ok:is(:hover, :focus-visible) {
+    color: var(--ns-accent, #dfb468);
+  }
+}
+
+@media (min-width: 1024px) { .ns-yan-ok { --ok-en-az: 4px; } }
+
+/* YAZI SEÇME: fareyle çift/üç tıklamada ekrandaki yazılar mavi seçilmesin. Yazı kutuları ve
+   kopyalanabilecek bilgiler (telefon, T.C., pasaport, PNR...: .ns-kopyalanir) seçilebilir kalır. */
+@media (hover: hover) and (pointer: fine) {
+  body { -webkit-user-select: none; user-select: none; }
+  input, textarea, [contenteditable="true"], .ns-kopyalanir {
+    -webkit-user-select: text;
+    user-select: text;
+  }
+  .ns-kopyalanir { cursor: text; }
+}
+
+/* FARE İPUCU (IpucuKutusu.tsx) */
+.ns-ipucu {
+  position: fixed;
+  left: 0;
+  top: 0;
+  z-index: 10002;
+  max-width: 260px;
+  padding: 5px 9px;
+  border-radius: 9px;
+  border: 1px solid #e7e5e4;
+  background-color: #fff;
+  color: #44403c;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.4;
+  box-shadow: 0 6px 16px -8px rgba(20, 20, 22, 0.25);
+  pointer-events: none;
+  animation: nsIpucu 0.16s ease-out;
+}
+.ns-dark .ns-ipucu { background-color: #1e1e24; border-color: #33333d; color: #e7e5e4; }
+@keyframes nsIpucu { from { opacity: 0; } }
 
 /* ORTAK BİLDİRİM KUTUSU (BildirimKutusu.tsx) */
 @keyframes nsBildirimGir {
@@ -347,6 +466,36 @@ body:has(.ns-onay-yuva) .ns-bildirim-yuva { visibility: hidden; }
 .ns-bildirim-parilti {
   animation: nsBildirimParilti 1.1s 0.25s ease-out both;
 }
+/* Koyu temada yarı saydam bildirimlerin yazısı ve düğmesi okunur kalsın */
+.ns-dark [role="status"].ns-bildirim-gir, .ns-dark [role="status"].ns-bildirim-cik { color: #d1fae5; }
+.ns-dark [role="alert"].ns-bildirim-gir, .ns-dark [role="alert"].ns-bildirim-cik { color: #ffe4e6; }
+.ns-dark :is([role="status"], [role="alert"]):is(.ns-bildirim-gir, .ns-bildirim-cik):not(.ns-bs) button {
+  color: inherit !important;
+  background-color: rgba(255, 255, 255, 0.12) !important;
+}
+/* SADE GÖRÜNÜM (Ayarlar > Tema > Bildirim Görünümü): uygulamanın kartları gibi düz zemin, ince
+   çerçeve, hafif gölge. Animasyon: kutu kısa bir yol yükselir, tik çizilir; sekme ve parıltı yok. */
+.ns-bs-yesil { --bs-zemin: #ecfdf5; --bs-cerceve: #a7e3c8; --bs-yazi: #053b2c; --bs-ince: rgba(5, 95, 70, 0.1); }
+.ns-bs-kirmizi { --bs-zemin: #fff1f2; --bs-cerceve: #f8c4cb; --bs-yazi: #4c0519; --bs-ince: rgba(136, 19, 55, 0.09); }
+.ns-dark .ns-bs-yesil { --bs-zemin: #13231c; --bs-cerceve: #27503f; --bs-yazi: #d1fae5; --bs-ince: rgba(255, 255, 255, 0.1); }
+.ns-dark .ns-bs-kirmizi { --bs-zemin: #28161a; --bs-cerceve: #5e2d37; --bs-yazi: #ffe4e6; --bs-ince: rgba(255, 255, 255, 0.1); }
+.ns-bs { box-shadow: 0 10px 24px -12px rgba(20, 20, 22, 0.28); }
+.ns-bs:is(.ns-bs-yesil, .ns-bs-kirmizi) {
+  background-color: var(--bs-zemin);
+  border-color: var(--bs-cerceve);
+  color: var(--bs-yazi);
+}
+.ns-bs :is(.ns-bs-dugme, .ns-bs-kapat) { color: inherit; box-shadow: none; }
+.ns-bs .ns-bs-dugme { background-color: var(--bs-ince); }
+.ns-bs .ns-bs-kapat { opacity: 0.55; }
+.ns-bs .ns-bs-dugme:hover { filter: brightness(0.94); }
+.ns-bs .ns-bs-kapat:hover { opacity: 1; background-color: var(--bs-ince); }
+@keyframes nsBsGir { from { opacity: 0; transform: translate3d(0, 10px, 0); } }
+@keyframes nsBsCik { to { opacity: 0; transform: translate3d(0, 6px, 0); } }
+.ns-bs.ns-bildirim-gir { animation: nsBsGir 0.26s cubic-bezier(0.22, 1, 0.36, 1) both; }
+.ns-bs.ns-bildirim-cik { animation: nsBsCik 0.2s ease-in both; }
+.ns-bs .ns-bildirim-ikon { animation: none; }
+.ns-bs .ns-bildirim-ikon.ns-tik svg path:last-of-type { animation-delay: 0.14s; }
 .ns-no-anim .ns-bildirim-gir,
 .ns-no-anim .ns-bildirim-cik,
 .ns-no-anim .ns-bildirim-ikon,
@@ -908,21 +1057,6 @@ select:focus {
   transform-origin: right center;
 }
 
-@keyframes nsSearchDrop {
-  0% {
-    opacity: 0;
-    transform: translateY(-6px);
-  }
-  100% {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
-
-.animate-ns-search-drop {
-  animation: nsSearchDrop 180ms cubic-bezier(0.16, 1, 0.3, 1) 80ms both;
-}
-
 @keyframes nsTextPopHighlight {
   0% {
     transform: scale(1);
@@ -1150,11 +1284,29 @@ select:focus {
 .ns-arama-icerik {
   animation: nsAramaIcerik 280ms cubic-bezier(0.22, 1, 0.36, 1) 120ms both;
 }
-.ns-no-anim .ns-arama-kutu { transition: none !important; }
+/* Sonuçlar: kutu sola büyürken aynı hızda aşağı da açılır, kapanırken geri toplanır */
+.ns-arama-govde {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  transition: grid-template-rows 380ms cubic-bezier(0.32, 0.72, 0, 1), opacity 200ms ease;
+}
+.ns-arama-govde.ns-acik {
+  grid-template-rows: 1fr;
+  opacity: 1;
+  animation: nsAramaAsagi 380ms cubic-bezier(0.32, 0.72, 0, 1);
+}
+@keyframes nsAramaAsagi {
+  from { grid-template-rows: 0fr; opacity: 0; }
+}
+.ns-no-anim :is(.ns-arama-kutu, .ns-arama-govde) { transition: none !important; }
+.ns-no-anim .ns-arama-govde,
 .ns-no-anim .ns-arama-ikon-yuvarlan,
 .ns-no-anim .ns-arama-icerik { animation: none !important; }
 @media (prefers-reduced-motion: reduce) {
-  .ns-arama-kutu { transition: none !important; }
+  .ns-arama-kutu,
+  .ns-arama-govde { transition: none !important; }
+  .ns-arama-govde,
   .ns-arama-ikon-yuvarlan,
   .ns-arama-icerik { animation: none !important; }
 }

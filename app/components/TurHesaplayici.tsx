@@ -1093,7 +1093,7 @@ export default function TurHesaplayici({
               <div>
                 <h4 className="text-xs font-bold uppercase tracking-wider text-stone-800 flex items-center gap-1.5">
                   <Receipt className="w-4 h-4 text-[var(--ns-accent-text,#9E7538)]" />
-                  3. Ekstra &amp; Sabit Operasyon Giderleri
+                  3. Ekstra Giderler
                 </h4>
                 <p className="text-[11px] text-stone-500 mt-1">
                   Kişi Başı Toplam Yansıma:{" "}

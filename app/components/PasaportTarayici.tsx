@@ -26,7 +26,9 @@ import { TurPaketi, Umreci, turGecmisMi } from "./TurHesaplayici";
 import OzelSecici from "./OzelSecici";
 import OzelTarihSecici from "./OzelTarihSecici";
 import { yeniId } from "../lib/kimlik";
+import { isimNotunuAyikla } from "../lib/isimNotu";
 import { hataKaydet } from "../lib/hataKaydi";
+import PasaportBitisEtiketi from "./PasaportBitisEtiketi";
 
 import BildirimKutusu from "./BildirimKutusu";
 import SilDugmesi from "./SilDugmesi";
@@ -2122,14 +2124,18 @@ export default function PasaportTarayici({
 
     for (const u of mevcutTurYolculari) {
       if (u.pasaportNo) continue;
-      const uParcalar = trNorm(u.adSoyad).split(" ").filter(Boolean);
+      const uParcalar = trNorm(isimNotunuAyikla(u.adSoyad)).split(" ").filter(Boolean);
       if (uParcalar.length < 2) continue;
 
       const uSoyad = uParcalar[uParcalar.length - 1];
       const uAd = uParcalar[0];
 
-      const soyadSkor = kelimeBenzerligi(okunanSoyad, uSoyad);
       const adSkor = kelimeBenzerligi(okunanAd, uAd);
+      let soyadSkor = kelimeBenzerligi(okunanSoyad, uSoyad);
+      // Soyaddan sonra not yazılmış olabilir ("AYBÜKE YAZICI YEĞENİ"): yalnızca birebir tutarsa
+      if (soyadSkor < 0.8 && adSkor === 1 && uParcalar.slice(1).includes(okunanSoyad)) {
+        soyadSkor = 0.8;
+      }
 
       if (soyadSkor >= 0.8 && adSkor >= 0.72) {
         const toplamSkor = soyadSkor + adSkor;
@@ -2143,13 +2149,34 @@ export default function PasaportTarayici({
     return enIyiAday;
   };
 
+  /** Kayıttaki addan notları çıkarır; eksik ya da fazla kelimede pasaporttan okunan ada bakar */
+  const kayitAdiniDuzelt = (mevcut: Umreci, okunan: string): string => {
+    // Hoca ve referansların adı başka yolcularda ve kasada geçer, kendiliğinden değişmez
+    if (mevcut.hocaMi || mevcut.referansKisiMi) return mevcut.adSoyad;
+    const kelimeler = isimNotunuAyikla(mevcut.adSoyad).split(" ");
+    const okunanlar = trNorm(okunan).split(" ").filter(Boolean);
+    let sonuc = kelimeler;
+    if (
+      okunanlar.length >= 2 &&
+      kelimeBenzerligi(okunanlar[0], trNorm(kelimeler[0])) >= 0.72
+    ) {
+      if (kelimeler.length === 1) {
+        sonuc = okunan.trim().split(/\s+/);
+      } else {
+        const soyadSirasi = kelimeler.map(trNorm).lastIndexOf(okunanlar[okunanlar.length - 1]);
+        if (soyadSirasi >= 1) sonuc = kelimeler.slice(0, soyadSirasi + 1);
+      }
+    }
+    return sonuc.join(" ").toLocaleUpperCase("tr-TR");
+  };
+
   const mevcutKayitlaHarmanla = (
     kisi: TarananKisi,
     mevcut: Umreci
   ): TarananKisi => ({
     ...kisi,
     eslesenUmreciId: mevcut.id,
-    adSoyad: mevcut.adSoyad,
+    adSoyad: kayitAdiniDuzelt(mevcut, kisi.hamTarama?.adSoyad || kisi.adSoyad),
     pasaportNo: kisi.pasaportNo || mevcut.pasaportNo || "",
     tcNo: kisi.tcNo || mevcut.tcNo || "",
     dogumTarihi: kisi.dogumTarihi || mevcut.dogumTarihi || "",
@@ -3586,7 +3613,10 @@ const cokluDosyaSecildi = async (e: React.ChangeEvent<HTMLInputElement>) => {
 
                   <div>
                     <label className="block text-[10px] font-semibold text-stone-500 mb-1 leading-none">
-                      Pas. Bitiş
+                      <PasaportBitisEtiketi
+                        bitis={buyukKisi.pasaportGecerlilikTarihi}
+                        tur={turlar.find((t) => t.id === aktifHedefTurId)}
+                      />
                     </label>
                     <OzelTarihSecici
                       value={buyukKisi.pasaportGecerlilikTarihi}
@@ -4556,7 +4586,10 @@ const cokluDosyaSecildi = async (e: React.ChangeEvent<HTMLInputElement>) => {
 
                       <div className="min-w-0">
                         <label className="block text-[9.5px] sm:text-[10px] font-semibold text-stone-500 mb-1 leading-none truncate">
-                          Pas. Bitiş
+                          <PasaportBitisEtiketi
+                            bitis={kisi.pasaportGecerlilikTarihi}
+                            tur={turlar.find((t) => t.id === aktifHedefTurId)}
+                          />
                         </label>
                         <OzelTarihSecici
                           value={kisi.pasaportGecerlilikTarihi}

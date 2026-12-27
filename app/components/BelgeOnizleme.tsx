@@ -218,6 +218,9 @@ const tablolariSayfalaraBol = (belge: Document, sayfa: number) => {
       const i = satirlar.findIndex((r) => sutunu(r) !== ilkSutun);
       if (i <= 0) continue;
       const yeniTablo = tablo.cloneNode(false) as HTMLTableElement;
+      // Sütun genişlikleri sonraki sayfada da aynı kalsın
+      const sutunlar = tablo.querySelector("colgroup");
+      if (sutunlar) yeniTablo.appendChild(sutunlar.cloneNode(true));
       yeniTablo.appendChild(tablo.tHead.cloneNode(true));
       const yeniGovde = govde.cloneNode(false) as HTMLTableSectionElement;
       // Zebra çizgileri (tek/çift satır rengi) yazdırmadaki gibi kaldığı yerden devam etsin

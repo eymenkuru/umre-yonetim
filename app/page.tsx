@@ -37,7 +37,15 @@ import { dosyaIndir } from "./lib/dosyaIndir";
 import { trSayi } from "./lib/bicim";
 import { kasaMetinNorm, tahsilatEsitle } from "./lib/kasaTahsilat";
 import { yeniId } from "./lib/kimlik";
-import { AktarilanOnKayit, ON_KAYIT_ANAHTARI, OnKayit, siradakiAd } from "./lib/onKayit";
+import {
+  AktarilanOnKayit,
+  ON_KAYIT_ANAHTARI,
+  OnKayit,
+  donemAdi,
+  onKayitAcikMi,
+  siradakiAd,
+  turuBekleyenler,
+} from "./lib/onKayit";
 import { depoJsonOku, yerelOdalariOku, yerelOdalariYaz } from "./lib/depo";
 import { hataKaydet } from "./lib/hataKaydi";
 import { bulutVerisiniBirlestir } from "./lib/bulutBirlestir";
@@ -70,7 +78,9 @@ import YanPanelNotlar from "./components/anasayfa/YanPanelNotlar";
 import YanPanelOtelRehberi from "./components/anasayfa/YanPanelOtelRehberi";
 import YanPanelHesapMakinesi from "./components/anasayfa/YanPanelHesapMakinesi";
 import YeniDuzenTanitimPenceresi from "./components/anasayfa/YeniDuzenTanitimPenceresi";
-import AltNavigasyon from "./components/anasayfa/AltNavigasyon";
+import AltNavigasyon, { type AltGostergeYerlestir } from "./components/anasayfa/AltNavigasyon";
+import IpucuKutusu from "./components/IpucuKutusu";
+import YanOklar from "./components/anasayfa/YanOklar";
 import YanPanelDoviz from "./components/anasayfa/YanPanelDoviz";
 import GenelBakisSayfasi from "./components/anasayfa/GenelBakisSayfasi";
 import AyarlarMenu, { AyarSayfaBasligi } from "./components/anasayfa/AyarlarMenu";
@@ -79,8 +89,8 @@ import AyarlarOperasyon from "./components/anasayfa/AyarlarOperasyon";
 import AyarlarVeriBulut from "./components/anasayfa/AyarlarVeriBulut";
 import AyarlarKilavuz from "./components/anasayfa/AyarlarKilavuz";
 
-import BildirimKutusu, { GenelBildirim, SilmeOnayi, bildir } from "./components/BildirimKutusu";
-const MEVCUT_SURUM = "1.6.5";
+import BildirimKutusu, { GenelBildirim, SilmeOnayi, bildir, silmeSor } from "./components/BildirimKutusu";
+const MEVCUT_SURUM = "1.6.6";
 const BEKLEYEN_KAYIT_ANAHTARI = "nurusiyah_bulut_bekleyen_v1";
 const SURUM_KONTROL_URL =
   "https://raw.githubusercontent.com/eymenkuru/umre-yonetim/main/public/version.json";
@@ -174,6 +184,9 @@ export default function UmreYonetimApp() {
   };
 
   const pagerTrackRef = useRef<HTMLDivElement>(null);
+  // Alt menüdeki sarı gösterge sayfayla birlikte kayar (AltNavigasyon doldurur)
+  const altGostergeRef = useRef<AltGostergeYerlestir | null>(null);
+  const kaymaBittiRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const mobilAramaRef = useRef<HTMLDivElement>(null);
   // Klavye yön tuşları (masaüstü) her zaman en güncel sekmeyeGec fonksiyonunu
   // çağırsın diye burada tutulur. Aşağıda sekmeyeGec tanımlandıktan sonra
@@ -421,12 +434,22 @@ export default function UmreYonetimApp() {
   const [yeniPinInput, setYeniPinInput] = useState<string>("");
 
   const [hizliAramaAcik, setHizliAramaAcik] = useState<boolean>(false);
+  // Arama kapanınca sonuçlar, kutu toplanana kadar (ns-arama-kutu süresi) çizili kalır
+  const [aramaGovdesi, setAramaGovdesi] = useState<boolean>(false);
+  if (hizliAramaAcik && !aramaGovdesi) setAramaGovdesi(true);
+  useEffect(() => {
+    if (hizliAramaAcik || !aramaGovdesi) return;
+    const id = setTimeout(() => setAramaGovdesi(false), 420);
+    return () => clearTimeout(id);
+  }, [hizliAramaAcik, aramaGovdesi]);
   const [hizliAramaSorgu, setHizliAramaSorgu] = useState<string>("");
   const [seciliAramaIndeks, setSeciliAramaIndeks] = useState<number>(-1);
   const [kasaAramaListesi, setKasaAramaListesi] = useState<Islem[]>([]);
 
   const [yedekMesaji, setYedekMesaji] = useState<string>("");
   const [electronMu, setElectronMu] = useState<boolean>(false);
+  // Bilgisayar: kurulu uygulama ya da fareli tarayıcı (tablet ve telefon değil)
+  const [bilgisayarMi, setBilgisayarMi] = useState<boolean>(false);
 
   const [usdKur, setUsdKur] = useState<number>(34.5);
   const [sarKur, setSarKur] = useState<number>(9.2);
@@ -555,6 +578,7 @@ export default function UmreYonetimApp() {
       const kapSag = kap.getBoundingClientRect().right;
       kutu.style.width = `${genislik}px`;
       kutu.style.right = `${kapSag - (solKenar + genislik)}px`;
+      kutu.style.setProperty("--arama-en", `${genislik - 2}px`);
     };
     yerlestir();
     window.addEventListener("resize", yerlestir);
@@ -569,8 +593,19 @@ export default function UmreYonetimApp() {
       el.style.transition = efektKullan
         ? "transform 280ms cubic-bezier(0.22, 1, 0.36, 1)"
         : "none";
+      // Sayfa kayarken yan oklar kartların altında kalır (globals.css > data-kayiyor)
+      if (kaymaBittiRef.current) clearTimeout(kaymaBittiRef.current);
+      if (efektKullan || deltaX !== 0) {
+        el.dataset.kayiyor = "";
+        if (deltaX === 0) {
+          kaymaBittiRef.current = setTimeout(() => delete el.dataset.kayiyor, 340);
+        }
+      } else {
+        delete el.dataset.kayiyor;
+      }
       const hedefX = -suAnkiSekmeIndex * ekranGenisligi + deltaX;
       el.style.transform = `translate3d(${hedefX}px, 0, 0)`;
+      altGostergeRef.current?.(suAnkiSekmeIndex - deltaX / ekranGenisligi, efektKullan);
     },
     [suAnkiSekmeIndex, ekranGenisligi, animasyonAktif]
   );
@@ -669,13 +704,14 @@ export default function UmreYonetimApp() {
     setYeniAltSekme(hedef.yeniAlt || "tur");
     setAyarlarAltSekme(hedef.ayarlarAlt);
     setUmreciEksikFiltresi(hedef.eksikFiltre);
-    setOnKayitAcik(Boolean(hedef.onKayit));
+    setOnKayitAcik(false); // Başka bir yere gidilince Ön Kayıt kapanır
     setZiyaretEdilenSekmeler((prev) =>
       prev.includes(hedef.sekme) ? prev : [...prev, hedef.sekme]
     );
   };
 
   const navigasyonKaydet = useCallback((kismi: Partial<NavigasyonDurumu>) => {
+    setOnKayitAcik(false);
     setNavGecmis((prev) => {
       const mevcut = prev.yigin[prev.indeks] || {
         sekme: "genel-bakis",
@@ -690,8 +726,6 @@ export default function UmreYonetimApp() {
       const yeniDurum: NavigasyonDurumu = {
         ...mevcut,
         ...kismi,
-        // Başka bir yere gidilince Ön Kayıt kapanır
-        onKayit: Boolean(kismi.onKayit),
       };
 
       if (
@@ -702,8 +736,7 @@ export default function UmreYonetimApp() {
         mevcut.umreciMod === yeniDurum.umreciMod &&
         mevcut.yeniAlt === yeniDurum.yeniAlt &&
         mevcut.ayarlarAlt === yeniDurum.ayarlarAlt &&
-        mevcut.eksikFiltre === yeniDurum.eksikFiltre &&
-        Boolean(mevcut.onKayit) === yeniDurum.onKayit
+        mevcut.eksikFiltre === yeniDurum.eksikFiltre
       ) {
         return prev;
       }
@@ -753,8 +786,14 @@ export default function UmreYonetimApp() {
         return true;
       }
     }
+    // Ön Kayıt da Ara gibi yalnızca kapanır; geri geçmişinde yeri yoktur
+    if (onKayitAcik) {
+      setOnKayitAcik(false);
+      titresimVer(10);
+      return true;
+    }
     return false;
-  }, [hizliAramaAcik, menuAcik, devirSihirbaziAcik, titresimVer]);
+  }, [hizliAramaAcik, menuAcik, devirSihirbaziAcik, onKayitAcik, titresimVer]);
 
   const geriGit = useCallback(() => {
     if (acikArayuzKapatildiMi()) return;
@@ -935,6 +974,11 @@ export default function UmreYonetimApp() {
       const ua = navigator.userAgent.toLowerCase();
       // eslint-disable-next-line react-hooks/set-state-in-effect -- Browser-only hydration state.
       setElectronMu(ua.includes("electron"));
+      setBilgisayarMi(
+        !/android|iphone|ipad/.test(ua) &&
+          (ua.includes("electron") ||
+            window.matchMedia("(hover: hover) and (pointer: fine)").matches)
+      );
 
       const kayitliBoyut = localStorage.getItem("nurusiyah_yazi_boyutu") as YaziBoyutuSecenegi;
       if (
@@ -1298,7 +1342,7 @@ export default function UmreYonetimApp() {
       if (e.key === "Escape") {
         setHizliAramaAcik(false);
         if (menuAcik) setMenuAcik(false);
-        else if (onKayitAcik && !hizliAramaAcik) geriGit();
+        else if (onKayitAcik && !hizliAramaAcik) setOnKayitAcik(false);
         return;
       }
 
@@ -2785,9 +2829,33 @@ export default function UmreYonetimApp() {
     }
   };
 
+  // Tur açılınca (ya da tarihi değişince) o ayı bekleyen ön kayıtları bağlamayı sorar
+  const bekleyenOnKayitlariSor = (paket: TurPaketi) => {
+    if (turGecmisMi(paket)) return;
+    const bekleyen = turuBekleyenler(
+      onKayitlar,
+      paket,
+      turlar.map((t) => t.id)
+    );
+    if (!bekleyen) return;
+    const sayi = bekleyen.idler.length;
+    silmeSor({
+      sakin: true,
+      soru: `${donemAdi(bekleyen.donem)} için bekleyen ${sayi} ön kayıt bu tura bağlansın mı?`,
+      aciklama: paket.ad,
+      vazgecEtiketi: "Şimdi değil",
+      onayEtiketi: "Bağla",
+      onOnayla: () => onKayitlariTuraBaglaRef.current(paket.id, bekleyen.idler),
+    });
+  };
+
+  // Soru ekrandayken başka cihazdan veri gelebilir: onaylanınca güncel listelerle çalışır
+  const onKayitlariTuraBaglaRef = useRef<(turId: number, idler: number[]) => void>(() => {});
+
   const handleTurKaydet = (paket: TurPaketi, duzenlemeMi: boolean) => {
     if (duzenlemeMi) {
       const eskiTur = turlar.find((t) => t.id === paket.id);
+      if (eskiTur && eskiTur.baslangicTarihi !== paket.baslangicTarihi) bekleyenOnKayitlariSor(paket);
       setTurlar(turlar.map((t) => (t.id === paket.id ? paket : t)));
       if (!eskiTur) return;
 
@@ -2850,6 +2918,7 @@ export default function UmreYonetimApp() {
       setUmreciler(guncelUmreciler);
     } else {
       setTurlar([paket, ...turlar]);
+      bekleyenOnKayitlariSor(paket);
     }
   };
 
@@ -2928,14 +2997,21 @@ export default function UmreYonetimApp() {
     bulutaYaz(turlar, silinenTurlar, umreciler);
   };
 
+  useEffect(() => {
+    onKayitlariTuraBaglaRef.current = (turId, idler) => {
+      const tur = turlar.find((t) => t.id === turId);
+      if (!tur) return;
+      handleOnKayitDegistir(
+        onKayitlar.map((k) => (idler.includes(k.id) ? { ...k, turId } : k))
+      );
+      bildir(`${idler.length} ön kayıt bağlandı: ${tur.ad}`);
+    };
+  });
+
   // Aynı düğme açar ve kapatır
   const onKayitAcKapat = () => {
-    if (onKayitAcik && gecmisIndeks > 0) {
-      geriGit();
-      return;
-    }
     titresimVer(12);
-    navigasyonKaydet({ onKayit: !onKayitAcik });
+    setOnKayitAcik(!onKayitAcik);
   };
 
   const handleOnKaydiCevir = (kayit: OnKayit) => {
@@ -3752,10 +3828,10 @@ const handleYedekIndir = async () => {
       id: "cmd-on-kayit",
       grup: "Özellikler & Sayfalar",
       baslik: "Ön Kayıt",
-      altBilgi: "Arayanları kaydet, tekrar aranacakları gör",
+      altBilgi: "Arayanları kaydet, bekleyenleri gör",
       etiket: "Ön Kayıt",
       anahtarKelimeler: "on kayit arayan arayanlar telefon aday gorusme not",
-      aksiyon: () => navigasyonKaydet({ onKayit: true }),
+      aksiyon: () => setOnKayitAcik(true),
     },
     {
       id: "cmd-gider",
@@ -4018,8 +4094,8 @@ const handleYedekIndir = async () => {
     {
       id: "cmd-fiili-kasa",
       grup: "Özellikler & Sayfalar",
-      baslik: "Gerçekleşen Fiili Kasa & Net Bakiye",
-      altBilgi: "Kasa & Ödemeler → Fiili kasa özeti ve gelir/gider toplamları",
+      baslik: "Kasadaki Para",
+      altBilgi: "Kasa & Ödemeler → Kasadaki tutar, gelir/gider toplamları",
       etiket: "Kasa",
       anahtarKelimeler: "gerceklesen fiili kasa net bakiye nakit kasa ozeti",
       aksiyon: () => {
@@ -4042,7 +4118,7 @@ const handleYedekIndir = async () => {
     {
       id: "cmd-devir",
       grup: "Özellikler & Sayfalar",
-      baslik: "Sistem İlk Kurulum / Devir Sihirbazı",
+      baslik: "İlk Kurulum ve Devir",
       altBilgi: "Ayarlar → Gelişmiş & Kurulum → Kasa devir ve geçmiş ödemeler",
       etiket: "Kurulum",
       anahtarKelimeler: "devir sihirbazi ilk kurulum acilis bakiyesi kapora",
@@ -4120,7 +4196,7 @@ const handleYedekIndir = async () => {
   ];
 
   const evrenselSonuclar = ((): EvrenselAramaOgesi[] => {
-    if (!hizliAramaAcik) return [];
+    if (!hizliAramaAcik && !aramaGovdesi) return [];
     const q = trNormal(hizliAramaSorgu);
 
     if (!q) {
@@ -4322,7 +4398,7 @@ const handleYedekIndir = async () => {
     );
   }
 
-  const aranacakOnKayitSayisi = onKayitlar.filter((k) => k.durum === "aranacak").length;
+  const bekleyenOnKayitSayisi = onKayitlar.filter(onKayitAcikMi).length;
 
   const vurguSinifi =
     vurguRengi === "emerald"
@@ -4367,6 +4443,7 @@ const handleYedekIndir = async () => {
       <BildirimKutusu mesaj={yedekMesaji} />
       <GenelBildirim />
       <SilmeOnayi />
+      <IpucuKutusu />
       <BildirimKutusu mesaj={cikisUyarisiGoster ? "Çıkmak için geri tuşuna tekrar basın" : ""} tur="bilgi" />
 
       {/* YAN PANEL & SÜRGÜLÜ TUTAMAK */}
@@ -4533,7 +4610,7 @@ const handleYedekIndir = async () => {
       {menuAcik && yanPanelModu !== "kapali" && (
         <div
           onClick={() => setMenuAcik(false)}
-          className="fixed inset-0 z-40 bg-black/30"
+          className="fixed inset-0 z-[45] bg-black/30"
         />
       )}
 
@@ -4547,7 +4624,7 @@ const handleYedekIndir = async () => {
       )}
 
       {/* ÜST PANEL (HEADER) + TEK EVRENSEL MİNİMAL GERİ OK UCU */}
-      <div className="px-3 pt-1 md:px-6 md:pt-5 lg:px-8 max-w-7xl mx-auto w-full shrink-0">
+      <div className="ns-ust-kap px-3 pt-1 md:pt-5 w-full shrink-0">
 
         <div className="relative mb-3">
           {/* ÖN KAYIT PANELİ: üst çubuğu örterek onunla aynı hizada açılır. Kapanınca
@@ -4567,7 +4644,8 @@ const handleYedekIndir = async () => {
                 turlar={turlar}
                 onDegistir={handleOnKayitDegistir}
                 onKaydaCevir={handleOnKaydiCevir}
-                aranacakSayisi={aranacakOnKayitSayisi}
+                bekleyenSayisi={bekleyenOnKayitSayisi}
+                acik={onKayitAcik}
                 onKapat={onKayitAcKapat}
               />
             </div>
@@ -4612,7 +4690,7 @@ const handleYedekIndir = async () => {
               </div>
 
               <div className="flex items-center justify-center gap-1">
-                <span className="w-px h-12 bg-stone-300/80 shadow-[2px_0_6px_rgba(0,0,0,0.06)] shrink-0" />
+                <span className="hidden lg:block w-px h-12 bg-stone-300/80 shadow-[2px_0_6px_rgba(0,0,0,0.06)] shrink-0" />
                 <div
                   onClick={anaSayfayaSifirla}
                   style={{ color: uyumluLogoRengi }}
@@ -4620,7 +4698,7 @@ const handleYedekIndir = async () => {
                 >
                   <Logo className="h-18 scale-80 w-auto" />
                 </div>
-                <span className="w-px h-12 bg-stone-300/80 shadow-[-2px_0_6px_rgba(0,0,0,0.06)] shrink-0" />
+                <span className="hidden lg:block w-px h-12 bg-stone-300/80 shadow-[-2px_0_6px_rgba(0,0,0,0.06)] shrink-0" />
               </div>
 
               <div className="flex items-center justify-end gap-3">
@@ -4629,16 +4707,16 @@ const handleYedekIndir = async () => {
                   onClick={onKayitAcKapat}
                   aria-expanded={onKayitAcik}
                   title="Ön Kayıt: arayanları kaydet"
-                  className={`touch-manipulation relative h-9 w-[102px] gap-2 text-xs shrink-0 rounded-xl font-bold inline-flex items-center justify-center whitespace-nowrap transition active:scale-95 ns-grad-btn shadow-xs hover:shadow-md`}
+                  className={`touch-manipulation relative h-9 w-[102px] gap-2 text-xs shrink-0 rounded-xl font-semibold inline-flex items-center justify-center whitespace-nowrap transition active:scale-95 border bg-stone-50 border-stone-200 text-stone-600 hover:bg-stone-100 hover:border-[var(--ns-accent,#DFB468)] hover:shadow-xs`}
                 >
-                  <PhoneCall className="w-4 h-4" />
+                  <PhoneCall className="w-4 h-4 text-[var(--ns-accent-text,#B88B4A)] shrink-0" />
                   Ön Kayıt
-                  {aranacakOnKayitSayisi > 0 && (
+                  {bekleyenOnKayitSayisi > 0 && (
                     <span
-                      aria-label={`${aranacakOnKayitSayisi} kişi aranacak`}
-                      className="absolute -top-1.5 -right-1.5 min-w-[18px] h-[18px] px-1 rounded-full bg-red-600 text-white text-[10px] font-bold leading-none flex items-center justify-center ring-2 ring-white"
+                      aria-label={`${bekleyenOnKayitSayisi} kişi bekliyor`}
+                      className={`absolute transition-opacity duration-150 ${hizliAramaAcik ? "opacity-0" : ""} -top-1.5 -right-1.5 min-w-[18px] h-[18px] px-1 rounded-full bg-[var(--ns-accent,#DFB468)] text-[var(--ns-accent-fg,#111113)] text-[10px] font-bold leading-none flex items-center justify-center`}
                     >
-                      {aranacakOnKayitSayisi > 99 ? "99+" : aranacakOnKayitSayisi}
+                      {bekleyenOnKayitSayisi > 99 ? "99+" : bekleyenOnKayitSayisi}
                     </span>
                   )}
                 </button>
@@ -4647,15 +4725,15 @@ const handleYedekIndir = async () => {
                   <div
                     className={`ns-arama-kutu absolute right-0 top-0 rounded-xl border overflow-hidden transform-gpu ${
                       hizliAramaAcik
-                        ? "z-50 w-[360px] bg-white border-[var(--ns-accent,#DFB468)] shadow-2xl"
-                        : "z-10 w-[74px] bg-stone-50 border-stone-200 hover:bg-stone-100 hover:border-[var(--ns-accent,#DFB468)] hover:shadow-xs cursor-pointer select-none"
+                        ? "ns-acik z-50 w-[360px] bg-white border-stone-200 shadow-2xl"
+                        : `${aramaGovdesi ? "z-50" : "z-10"} w-[74px] bg-stone-50 border-stone-200 hover:bg-stone-100 hover:border-[var(--ns-accent,#DFB468)] hover:shadow-xs cursor-pointer select-none`
                     }`}
                     onClick={() => {
                       if (!hizliAramaAcik) aramaPenceresiniAc();
                     }}
                   >
                     <div
-                      className={`h-9 flex items-center ${
+                      className={`h-[34px] flex items-center ${
                         hizliAramaAcik ? "px-2 gap-1.5" : "px-3 gap-1.5"
                       }`}
                     >
@@ -4753,13 +4831,15 @@ const handleYedekIndir = async () => {
                       )}
                     </div>
 
-                    {hizliAramaAcik && (
+                    {aramaGovdesi && (
+                      <div inert={!hizliAramaAcik} className={`ns-arama-govde overflow-hidden ${hizliAramaAcik ? "ns-acik" : ""}`}>
+                      <div className="min-h-0">
                       <div
                         onClick={(e) => e.stopPropagation()}
                         onMouseMove={() => {
                           if (seciliAramaIndeks !== -1) setSeciliAramaIndeks(-1);
                         }}
-                        className="max-h-[340px] overflow-y-auto border-t border-stone-200 p-2 space-y-2.5 text-xs animate-ns-search-drop select-none"
+                        className="w-[var(--arama-en,358px)] max-h-[340px] overflow-y-auto border-t border-stone-200 p-2 space-y-2.5 text-xs select-none"
                       >
                         {evrenselSonuclar.length === 0 ? (
                           <p className="text-center text-stone-400 py-8">
@@ -4825,6 +4905,8 @@ const handleYedekIndir = async () => {
                           })
                         )}
                       </div>
+                      </div>
+                      </div>
                     )}
                   </div>
                 </div>
@@ -4847,16 +4929,16 @@ const handleYedekIndir = async () => {
                     onClick={onKayitAcKapat}
                     aria-expanded={onKayitAcik}
                     title="Ön Kayıt: arayanları kaydet"
-                    className={`touch-manipulation relative h-8 w-10 shrink-0 rounded-xl inline-flex items-center justify-center transition active:scale-95 ns-grad-btn shadow-xs hover:shadow-md`}
+                    className={`touch-manipulation relative h-8 w-10 shrink-0 rounded-xl inline-flex items-center justify-center transition active:scale-95 border bg-stone-50 border-stone-200 text-stone-600 hover:bg-stone-100 hover:border-[var(--ns-accent,#DFB468)] hover:shadow-xs`}
                   >
-                    <PhoneCall className="w-4 h-4" />
+                    <PhoneCall className="w-4 h-4 text-[var(--ns-accent-text,#B88B4A)] shrink-0" />
                     <span className="sr-only">Ön Kayıt</span>
-                    {aranacakOnKayitSayisi > 0 && (
+                    {bekleyenOnKayitSayisi > 0 && (
                       <span
-                        aria-label={`${aranacakOnKayitSayisi} kişi aranacak`}
-                        className="absolute -top-1.5 -right-1.5 min-w-[18px] h-[18px] px-1 rounded-full bg-red-600 text-white text-[10px] font-bold leading-none flex items-center justify-center ring-2 ring-white"
+                        aria-label={`${bekleyenOnKayitSayisi} kişi bekliyor`}
+                        className={`absolute transition-opacity duration-150 ${hizliAramaAcik ? "opacity-0" : ""} -top-1.5 -right-1.5 min-w-[18px] h-[18px] px-1 rounded-full bg-[var(--ns-accent,#DFB468)] text-[var(--ns-accent-fg,#111113)] text-[10px] font-bold leading-none flex items-center justify-center`}
                       >
-                        {aranacakOnKayitSayisi > 99 ? "99+" : aranacakOnKayitSayisi}
+                        {bekleyenOnKayitSayisi > 99 ? "99+" : bekleyenOnKayitSayisi}
                       </span>
                     )}
                   </button>
@@ -4866,15 +4948,15 @@ const handleYedekIndir = async () => {
                       ref={mobilAramaRef}
                       className={`ns-arama-kutu absolute right-0 top-0 rounded-xl border overflow-hidden ${
                         hizliAramaAcik
-                          ? "z-50 w-[64px] bg-white border-[var(--ns-accent,#DFB468)] shadow-2xl"
-                          : "z-10 w-[64px] bg-stone-50 border-stone-200 hover:border-[var(--ns-accent,#DFB468)] active:scale-95 cursor-pointer select-none"
+                          ? "ns-acik z-50 w-[64px] bg-white border-stone-200 shadow-2xl"
+                          : `${aramaGovdesi ? "z-50" : "z-10"} w-[64px] bg-stone-50 border-stone-200 hover:border-[var(--ns-accent,#DFB468)] active:scale-95 cursor-pointer select-none`
                       }`}
                       onClick={() => {
                         if (!hizliAramaAcik) aramaPenceresiniAc();
                       }}
                     >
                       <div
-                        className={`h-8 flex items-center ${
+                        className={`h-[30px] flex items-center ${
                           hizliAramaAcik ? "px-2 gap-1.5" : "px-2.5 gap-1"
                         }`}
                       >
@@ -4943,10 +5025,12 @@ const handleYedekIndir = async () => {
                         )}
                       </div>
 
-                      {hizliAramaAcik && (
+                      {aramaGovdesi && (
+                        <div inert={!hizliAramaAcik} className={`ns-arama-govde overflow-hidden ${hizliAramaAcik ? "ns-acik" : ""}`}>
+                        <div className="min-h-0">
                         <div
                           onClick={(e) => e.stopPropagation()}
-                          className="max-h-[320px] overflow-y-auto border-t border-stone-200 p-2 space-y-2.5 text-xs animate-ns-search-drop select-none"
+                          className="w-[var(--arama-en,358px)] max-h-[320px] overflow-y-auto border-t border-stone-200 p-2 space-y-2.5 text-xs select-none"
                         >
                           {evrenselSonuclar.length === 0 ? (
                             <p className="text-center text-stone-400 py-8">
@@ -5003,6 +5087,8 @@ const handleYedekIndir = async () => {
                             })
                           )}
                         </div>
+                        </div>
+                        </div>
                       )}
                     </div>
                   </div>
@@ -5058,13 +5144,20 @@ const handleYedekIndir = async () => {
 
       {/* 6 SAYFA YAN YANA 144 HZ GPU PAGER */}
       <div className="relative flex-1 w-full overflow-hidden">
+        {bilgisayarMi && !onKayitAcik && !menuAcik && !(aktifSekme === "turlar" && seciliTurDetayId !== null) && (
+          <YanOklar
+            onceki={menuElemanlari[suAnkiSekmeIndex - 1]}
+            sonraki={menuElemanlari[suAnkiSekmeIndex + 1]}
+            onGit={sekmeyeGec}
+          />
+        )}
         <div
           ref={pagerTrackRef}
           inert={onKayitAcik}
           style={{
             transform: `translate3d(${-suAnkiSekmeIndex * ekranGenisligi}px, 0, 0)`,
           }}
-          className="flex h-full will-change-transform"
+          className="ns-sayfalar flex h-full will-change-transform"
         >
           {/* SAYFA 1: GENEL BAKIŞ */}
           <div
@@ -5148,6 +5241,8 @@ const handleYedekIndir = async () => {
                           varsayilanDoviz={varsayilanDoviz}
                           usdKur={usdKur}
                           sarKur={sarKur}
+                          usdSarKur={usdSarKur}
+                          sarTrySabit={kurModlari.sarTrySabit}
                           turlar={turlar}
                           umreciler={umreciler}
                           kayitliOdalar={
@@ -5172,6 +5267,7 @@ const handleYedekIndir = async () => {
                           onUmreciEkle={handleUmreciEkle}
                           onUmreciGuncelle={handleUmreciGuncelle}
                           onTopluPnrAta={handleTopluPnrAta}
+                          onKasaGuncelle={handleKasaGuncelle}
                           onOdemeEkle={handleOdemeEkle}
                           onUmreciSil={handleUmreciSil}
                           onPasaportToggle={handlePasaportToggle}
@@ -5619,6 +5715,7 @@ const handleYedekIndir = async () => {
 
       {/* YÜKSELTİLMİŞ ALT NAVİGASYON PANELİ */}
       <AltNavigasyon
+        gostergeRef={altGostergeRef}
         merkezEkleModu={merkezEkleModu}
         sekmeyeGec={sekmeyeGec}
         animasyonAktif={animasyonAktif}

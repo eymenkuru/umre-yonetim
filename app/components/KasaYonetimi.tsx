@@ -11,7 +11,6 @@ import {
   Calendar,
   FileText,
   BarChart3,
-  PieChart,
   Archive,
   RotateCcw,
   Building2,
@@ -30,8 +29,18 @@ import {
 } from "lucide-react";
 import { TurPaketi, Umreci, turGecmisMi } from "./TurHesaplayici";
 import OzelSecici from "./OzelSecici";
-import { trSayi } from "../lib/bicim";
+import {
+  dovizCeviriciUret,
+  kalemHedefAdetBul as hedefAdetBul,
+  kalemToplamHesapla,
+  metinNorm,
+  turFinansHesapla as turFinansOrtak,
+  turMaliyetKalemleriniGetir,
+} from "../lib/turFinansi";
+import type { TurMaliyetKalemi } from "../lib/turFinansi";
+import { dovizSembolu, trSayi } from "../lib/bicim";
 import { yeniId } from "../lib/kimlik";
+import { KASA_DEGISTI } from "../lib/kasaKayitlari";
 import { kasadaEksikTahsilatlar, tahsilatKaydiUret } from "../lib/kasaTahsilat";
 import { hataKaydet } from "../lib/hataKaydi";
 
@@ -68,116 +77,6 @@ interface Props {
   onKalemAdetGuncelle?: (guncel: Record<string, number>) => void;
 }
 
-interface TurMaliyetKalemi {
-  id: string;
-  baslik: string;
-  kisaBaslik: string;
-  doviz: "USD" | "SAR" | "TL";
-  hesapTipi: "oda" | "kisi" | "sabit";
-  gece?: number;
-  birimFiyat: number;
-  varsayilanAdet: number;
-  muafSayisi: number;
-  adetKaynakNotu?: string;
-  adetEtiketi: string;
-  ikonTipi: "otel" | "ucak" | "ekstra" | "prim";
-  eslestir: (islem: Islem) => boolean;
-}
-
-const metinNorm = (s: string) =>
-  (s || "")
-    .replace(/[İIı]/g, "i")
-    .replace(/[Ğğ]/g, "g")
-    .replace(/[Üü]/g, "u")
-    .replace(/[Şş]/g, "s")
-    .replace(/[Öö]/g, "o")
-    .replace(/[Çç]/g, "c")
-    .toLowerCase()
-    .trim();
-
-const yasTipiVarsayilanMuafiyet = (
-  tip?: "Yetişkin" | "Çocuk" | "Bebek" | ""
-): string[] => {
-  if (tip === "Bebek") return ["otel", "canta", "yemek"];
-  if (tip === "Çocuk") return ["otel", "canta"];
-  return [];
-};
-
-const yolcuMuafSet = (u: Umreci): Set<string> =>
-  new Set(
-    u.muafGiderler && u.muafGiderler.length > 0
-      ? u.muafGiderler
-      : yasTipiVarsayilanMuafiyet(u.yolcuTipi)
-  );
-
-const ekstraMuafAnahtari = (ad: string): string | null => {
-  const n = metinNorm(ad);
-  if (n.includes("vize") || n.includes("sigorta")) return "vize";
-  if (n.includes("canta") || n.includes("valiz") || n.includes("bagaj"))
-    return "canta";
-  if (n.includes("yemek")) return "yemek";
-  if (n.includes("ucak") || n.includes("bilet")) return "ucak";
-  if (n.includes("otel")) return "otel";
-  return null;
-};
-
-const ekstraEslesirMi = (ekstraAd: string, islem: Islem): boolean => {
-  const ekNorm = metinNorm(ekstraAd);
-  const hedef = metinNorm(islem.aciklama + " " + islem.kategori);
-  if (!ekNorm.includes("prim") && hedef.includes("prim")) return false;
-  if (hedef.includes(ekNorm)) return true;
-  if (ekNorm.includes("otobus")) return hedef.includes("otobus");
-  if (ekNorm.includes("vize")) return hedef.includes("vize");
-  if (ekNorm.includes("canta") || ekNorm.includes("bagaj")) {
-    return (
-      hedef.includes("canta") ||
-      hedef.includes("bagaj") ||
-      hedef.includes("valiz")
-    );
-  }
-  if (ekNorm.includes("zemzem")) return hedef.includes("zemzem");
-  if (ekNorm.includes("piknik")) return hedef.includes("piknik");
-  if (ekNorm.includes("nur dag") || ekNorm.includes("nurdag")) {
-    return hedef.includes("nur dag") || hedef.includes("nurdag");
-  }
-  if (ekNorm.includes("mekke") && ekNorm.includes("yemek")) {
-    return hedef.includes("mekke") && hedef.includes("yemek");
-  }
-  if (ekNorm.includes("medine") && ekNorm.includes("yemek")) {
-    return hedef.includes("medine") && hedef.includes("yemek");
-  }
-  if (
-    ekNorm.includes("arabistan") ||
-    ekNorm.includes("ulasim") ||
-    ekNorm.includes("harem")
-  ) {
-    return (
-      hedef.includes("arabistan") ||
-      hedef.includes("ulasim") ||
-      hedef.includes("harem")
-    );
-  }
-
-  const kokler = ekNorm
-    .replace(/[^a-z0-9\s]/g, " ")
-    .split(/\s+/)
-    .filter(
-      (w) =>
-        w.length >= 4 &&
-        ![
-          "gider",
-          "gideri",
-          "odeme",
-          "odemesi",
-          "ucret",
-          "ucreti",
-          "toplam",
-          "kisi",
-          "seti",
-        ].includes(w)
-    );
-  return kokler.length > 0 && kokler.some((k) => hedef.includes(k));
-};
 
 export default function KasaYonetimi({
   turlar,
@@ -304,8 +203,7 @@ export default function KasaYonetimi({
     bildirimGoster(
       yolcuAdi +
         " kasa tahsilatı yolcu kartıyla (" +
-        trSayi(hedefKartUsd) +
-        " $) eşitlendi ✓"
+        paraGoster(hedefKartUsd) + ") eşitlendi ✓"
     );
   };
 
@@ -434,317 +332,22 @@ export default function KasaYonetimi({
   const kasaKaydetVeBildir = (yeniListe: Islem[]) => {
     setIslemler(yeniListe);
     localStorage.setItem("nurusiyah_kasa_v2", JSON.stringify(yeniListe));
+    window.dispatchEvent(new Event(KASA_DEGISTI));
     if (onKasaGuncelle) onKasaGuncelle(yeniListe);
   };
 
-  const tutariCevir = (
-    miktar: number,
-    kaynak: "USD" | "SAR" | "TL",
-    hedef: "USD" | "SAR" | "TL"
-  ): number => {
-    if (kaynak === hedef) return miktar;
-    if (!sarTrySabit && usdSarKur > 0) {
-      if (kaynak === "SAR" && hedef === "USD") return miktar / usdSarKur;
-      if (kaynak === "USD" && hedef === "SAR") return miktar * usdSarKur;
-    }
-    const tlDeger =
-      kaynak === "USD"
-        ? miktar * usdKur
-        : kaynak === "SAR"
-        ? miktar * sarKur
-        : miktar;
-    if (hedef === "TL") return tlDeger;
-    if (hedef === "SAR") return sarKur > 0 ? tlDeger / sarKur : tlDeger;
-    return usdKur > 0 ? tlDeger / usdKur : tlDeger;
-  };
+  const tutariCevir = dovizCeviriciUret({ usdKur, sarKur, usdSarKur, sarTrySabit });
 
-  const referansPrimiBul = (yolcu: Umreci, turObj: TurPaketi): number => {
-    if (yolcu.hocaMi || yolcu.referansKisiMi) return 0;
-    const temizAd = metinNorm(yolcu.referansHoca || "");
-    if (!temizAd) return 0;
-    if (yolcu.referansOzelPrimUsd !== undefined) {
-      return Number(yolcu.referansOzelPrimUsd) || 0;
-    }
-    const hocaKaydi = umreciler.find(
-      (u) =>
-        (u.hocaMi || u.referansKisiMi) &&
-        metinNorm(u.adSoyad) === temizAd
-    );
-    if (hocaKaydi && hocaKaydi.hocaOzelPrimUsd !== undefined) {
-      return Number(hocaKaydi.hocaOzelPrimUsd) || 0;
-    }
-    const ayniReferansliKayit = umreciler.find(
-      (u) =>
-        metinNorm(u.referansHoca || "") === temizAd &&
-        u.referansOzelPrimUsd !== undefined
-    );
-    if (ayniReferansliKayit) {
-      return Number(ayniReferansliKayit.referansOzelPrimUsd) || 0;
-    }
-    return turObj.hocaPrimUsd !== undefined ? Number(turObj.hocaPrimUsd) : 50;
-  };
-
-  const odaSayisiniTahminEt = (
-    t: TurPaketi,
-    yolcular: Umreci[],
-    sehir: "mekke" | "medine"
-  ): { adet: number; muafSayisi: number; kaynak: string } => {
-    const yolcuMap = new Map(yolcular.map((u) => [String(u.id), u]));
-    const otelMuafKisiler = yolcular.filter((u) => yolcuMuafSet(u).has("otel"));
-
-    if (typeof window !== "undefined") {
-      try {
-        const key =
-          sehir === "medine"
-            ? "nurusiyah_odalar_v2_" + t.id + "_medine"
-            : "nurusiyah_odalar_v2_" + t.id;
-        const kayitli = localStorage.getItem(key);
-        if (kayitli) {
-          const parsed = JSON.parse(kayitli);
-          if (Array.isArray(parsed)) {
-            const doluOdalar = parsed.filter(
-              (o: { uyeler?: { id?: number | string }[] }) =>
-                Array.isArray(o?.uyeler) && o.uyeler.length > 0
-            );
-            if (doluOdalar.length > 0) {
-              const ucretliOdalar = doluOdalar.filter(
-                (o: { uyeler?: { id?: number | string }[] }) =>
-                  (o.uyeler || []).some((uye) => {
-                    const gercek = yolcuMap.get(String(uye?.id));
-                    return !gercek || !yolcuMuafSet(gercek).has("otel");
-                  })
-              );
-              const muafOda = doluOdalar.length - ucretliOdalar.length;
-              return {
-                adet: Math.max(1, ucretliOdalar.length),
-                muafSayisi: muafOda,
-                kaynak:
-                  muafOda > 0
-                    ? doluOdalar.length + " odadan " + muafOda + " oda muaf"
-                    : "Oda yerleşiminden",
-              };
-            }
-          }
-        }
-      } catch (hata) {
-        hataKaydet("Tur oda kaydı okunamadı (kasa hesabı)", hata);
-      }
-    }
-
-    const ucretliYolcular = yolcular.filter(
-      (u) => !yolcuMuafSet(u).has("otel")
-    );
-    if (ucretliYolcular.length > 0) {
-      const tahmini = ucretliYolcular.reduce((acc, u) => {
-        const bolen =
-          u.odaTipi === "2 Kişilik" ? 2 : u.odaTipi === "4 Kişilik" ? 4 : 3;
-        return acc + 1 / bolen;
-      }, 0);
-      return {
-        adet: Math.max(1, Math.ceil(tahmini)),
-        muafSayisi: otelMuafKisiler.length,
-        kaynak:
-          otelMuafKisiler.length > 0
-            ? otelMuafKisiler.length + " kişi otelden muaf"
-            : "Yolcu dağılımından",
-      };
-    }
-
-    return {
-      adet: Math.max(1, Math.ceil((t.kontenjan || 3) / 3)),
-      muafSayisi: 0,
-      kaynak: "Kontenjandan tahmin",
-    };
-  };
+  // Dolar tutarı, üst menüde seçili dövizle yazar
+  const paraGoster = (usd: number): string =>
+    `${trSayi(Math.round(tutariCevir(usd, "USD", varsayilanDoviz)))} ${dovizSembolu(varsayilanDoviz)}`;
 
   const seciliTurObj = turlar.find((t) => metinNorm(t.ad) === metinNorm(tur));
 
-  const turMaliyetKalemleriniGetir = (
-    t: TurPaketi | undefined
-  ): TurMaliyetKalemi[] => {
-    if (!t) return [];
-    const yolcular = umreciler.filter((u) => u.turId === t.id);
-    const toplamYolcu = yolcular.length;
+  const seciliTurKalemleri = turMaliyetKalemleriniGetir(seciliTurObj, umreciler);
 
-    const ucretliKisiBul = (muafKey: string | null) => {
-      if (toplamYolcu === 0) {
-        return {
-          adet: t.kontenjan || 0,
-          muafSayisi: 0,
-          kaynak: "Tur kontenjanı",
-        };
-      }
-      if (!muafKey) {
-        return {
-          adet: toplamYolcu,
-          muafSayisi: 0,
-          kaynak: "Kayıtlı yolcu",
-        };
-      }
-      const muafSayi = yolcular.filter((u) =>
-        yolcuMuafSet(u).has(muafKey)
-      ).length;
-      const kalan = Math.max(0, toplamYolcu - muafSayi);
-      return {
-        adet: kalan,
-        muafSayisi: muafSayi,
-        kaynak:
-          muafSayi > 0
-            ? toplamYolcu + " yolcudan " + muafSayi + " muaf"
-            : "Kayıtlı yolcu",
-      };
-    };
-
-    const kalemler: TurMaliyetKalemi[] = [];
-
-    if (t.mekkeGece > 0 && t.mekkeOdaGecelikSar > 0) {
-      const mekkeOda = odaSayisiniTahminEt(t, yolcular, "mekke");
-      kalemler.push({
-        id: "mekke-otel",
-        baslik: t.mekkeOtel
-          ? "Mekke Otel (" + t.mekkeOtel + ")"
-          : "Mekke Otel Ödemesi",
-        kisaBaslik: "Mekke Otel",
-        doviz: "SAR",
-        hesapTipi: "oda",
-        gece: t.mekkeGece,
-        birimFiyat: t.mekkeOdaGecelikSar,
-        varsayilanAdet: mekkeOda.adet,
-        muafSayisi: mekkeOda.muafSayisi,
-        adetKaynakNotu: mekkeOda.kaynak,
-        adetEtiketi: "Oda",
-        ikonTipi: "otel",
-        eslestir: (i) => {
-          const metin = metinNorm(i.aciklama + " " + i.kategori);
-          return (
-            metin.includes("mekke") &&
-            (metin.includes("otel") || metin.includes("gece"))
-          );
-        },
-      });
-    }
-
-    if (t.medineGece > 0 && t.medineOdaGecelikSar > 0) {
-      const medineOda = odaSayisiniTahminEt(t, yolcular, "medine");
-      kalemler.push({
-        id: "medine-otel",
-        baslik: t.medineOtel
-          ? "Medine Otel (" + t.medineOtel + ")"
-          : "Medine Otel Ödemesi",
-        kisaBaslik: "Medine Otel",
-        doviz: "SAR",
-        hesapTipi: "oda",
-        gece: t.medineGece,
-        birimFiyat: t.medineOdaGecelikSar,
-        varsayilanAdet: medineOda.adet,
-        muafSayisi: medineOda.muafSayisi,
-        adetKaynakNotu: medineOda.kaynak,
-        adetEtiketi: "Oda",
-        ikonTipi: "otel",
-        eslestir: (i) => {
-          const metin = metinNorm(i.aciklama + " " + i.kategori);
-          return (
-            metin.includes("medine") &&
-            (metin.includes("otel") || metin.includes("gece"))
-          );
-        },
-      });
-    }
-
-    if (t.ucakBiletiUsd > 0) {
-      const ucakKisi = ucretliKisiBul("ucak");
-      kalemler.push({
-        id: "ucak-bileti",
-        baslik: "Uçak Bileti",
-        kisaBaslik: "Uçak Bileti",
-        doviz: "USD",
-        hesapTipi: "kisi",
-        birimFiyat: t.ucakBiletiUsd,
-        varsayilanAdet: ucakKisi.adet,
-        muafSayisi: ucakKisi.muafSayisi,
-        adetKaynakNotu: ucakKisi.kaynak,
-        adetEtiketi: "Kişi",
-        ikonTipi: "ucak",
-        eslestir: (i) => {
-          const metin = metinNorm(i.aciklama + " " + i.kategori);
-          return metin.includes("ucak") || metin.includes("bilet");
-        },
-      });
-    }
-
-    (t.kilitliEkstraGiderler || []).forEach((ek) => {
-      const ekDoviz = ek.doviz || "USD";
-      const ekTutar = Number(ek.orijinalTutar ?? ek.tutarUsd) || 0;
-      if (ekTutar <= 0) return;
-      const kafileToplamMi = ek.hesapTipi === "kafile-toplam";
-      const muafKey = kafileToplamMi ? null : ekstraMuafAnahtari(ek.ad);
-      const kisiBilgi = kafileToplamMi
-        ? { adet: 1, muafSayisi: 0, kaynak: "Sabit toplam" }
-        : ucretliKisiBul(muafKey);
-
-      kalemler.push({
-        id: "ekstra-" + ek.id,
-        baslik: ek.ad,
-        kisaBaslik: ek.ad,
-        doviz: ekDoviz,
-        hesapTipi: kafileToplamMi ? "sabit" : "kisi",
-        birimFiyat: ekTutar,
-        varsayilanAdet: kisiBilgi.adet,
-        muafSayisi: kisiBilgi.muafSayisi,
-        adetKaynakNotu: kisiBilgi.kaynak,
-        adetEtiketi: kafileToplamMi ? "Toplam" : "Kişi",
-        ikonTipi: "ekstra",
-        eslestir: (i) => ekstraEslesirMi(ek.ad, i),
-      });
-    });
-
-    const toplamPrim = yolcular.reduce(
-      (acc, u) => acc + referansPrimiBul(u, t),
-      0
-    );
-    if (toplamPrim > 0) {
-      kalemler.push({
-        id: "hoca-prim",
-        baslik: "Hoca & Referans Primleri",
-        kisaBaslik: "Hoca & Referans Primleri",
-        doviz: "USD",
-        hesapTipi: "sabit",
-        birimFiyat: toplamPrim,
-        varsayilanAdet: 1,
-        muafSayisi: 0,
-        adetKaynakNotu: "Toplam hakediş",
-        adetEtiketi: "Toplam",
-        ikonTipi: "prim",
-        eslestir: (i) => metinNorm(i.aciklama + " " + i.kategori).includes("prim"),
-      });
-    }
-
-    return kalemler;
-  };
-
-  const seciliTurKalemleri = turMaliyetKalemleriniGetir(seciliTurObj);
-
-  const kalemHedefAdetBul = (
-    turObj: TurPaketi,
-    kalem: TurMaliyetKalemi
-  ): number => {
-    const anahtar = turObj.id + "_" + kalem.id;
-    if (kalemAdetOverride[anahtar] !== undefined) {
-      return kalemAdetOverride[anahtar];
-    }
-    const hedefNorm = metinNorm(turObj.ad);
-    const kayitliIslem = islemler.find(
-      (i) =>
-        i.tip === "Gider" &&
-        metinNorm(i.tur) === hedefNorm &&
-        i.hedefAdet !== undefined &&
-        (i.kalemId ? i.kalemId === kalem.id : kalem.eslestir(i))
-    );
-    if (kayitliIslem && kayitliIslem.hedefAdet !== undefined) {
-      return kayitliIslem.hedefAdet;
-    }
-    return kalem.varsayilanAdet;
-  };
+  const kalemHedefAdetBul = (turObj: TurPaketi, kalem: TurMaliyetKalemi): number =>
+    hedefAdetBul(turObj, kalem, islemler, kalemAdetOverride);
 
   const kalemOdenenBul = (
     kalem: TurMaliyetKalemi,
@@ -775,16 +378,6 @@ export default function KasaYonetimi({
         (i.kasadanDusmedenKapandi || (i.tutar === 0 && Boolean(i.kalemId))) &&
         (i.kalemId ? i.kalemId === kalem.id : kalem.eslestir(i))
     );
-  };
-
-  const kalemToplamHesapla = (kalem: TurMaliyetKalemi, adet: number): number => {
-    if (kalem.hesapTipi === "oda") {
-      return Number(((kalem.gece || 1) * kalem.birimFiyat * adet).toFixed(2));
-    }
-    if (kalem.hesapTipi === "kisi") {
-      return Number((kalem.birimFiyat * adet).toFixed(2));
-    }
-    return Number(kalem.birimFiyat.toFixed(2));
   };
 
   const kalemAciklamaUret = (kalem: TurMaliyetKalemi, adet: number): string => {
@@ -826,6 +419,7 @@ export default function KasaYonetimi({
       } catch (hata) {
         hataKaydet("Kalem adetleri kaydedilemedi", hata);
       }
+      window.dispatchEvent(new Event(KASA_DEGISTI));
       onKalemAdetGuncelle?.(guncel);
     }
     kalemUygula(kalem, temizAdet);
@@ -953,18 +547,6 @@ export default function KasaYonetimi({
   );
   const arsivliSayisi = islemler.filter((i) => i.arsivlendi).length;
 
-  const kategoriOzeti = Object.entries(
-    islemler
-      .filter((i) => i.tip === "Gider" && !odemeIadesiMi(i))
-      .reduce<Record<string, number>>((acc, item) => {
-        const kat = item.kategori || item.aciklama || "Diğer Gider";
-        acc[kat] =
-          (acc[kat] || 0) +
-          Math.round(tutariCevir(item.tutar, item.doviz, varsayilanDoviz));
-        return acc;
-      }, {})
-  ).sort((a, b) => b[1] - a[1]);
-
   // 1. Tur Bağımsız (Genel İşletme) ve Tur İçi Manuel Ekstra Gelirler
   const bilinenTurAdlari = new Set(turlar.map((t) => metinNorm(t.ad)));
   const ekstraKasaHareketleri = islemler.filter((i) => {
@@ -1086,10 +668,8 @@ export default function KasaYonetimi({
           umreciId: eslesenYolcular[0]?.id,
           sebep:
             "Kasada " +
-            trSayi(kasaNet) +
-            " $ kayıtlı, yolcu kartında " +
-            trSayi(kartOdenen) +
-            " $ görünüyor",
+            paraGoster(kasaNet) + " kayıtlı, yolcu kartında " +
+            paraGoster(kartOdenen) + " görünüyor",
           kartOdenenUsd: kartOdenen,
           farkUsd: fark,
           silinmisYolcuMu: false,
@@ -1101,162 +681,9 @@ export default function KasaYonetimi({
   const hesapHatasiVarMi =
     hesapHataKayitlari.length > 0 || hesapHatasiFazlaUsd > 1;
 
-  // Bir turun gerçekleşen ve planlanan finans özeti (aktif kart + geçmiş tur satırı)
-  const turFinansHesapla = (t: TurPaketi) => {
-    const turYolculari = umreciler.filter((u) => u.turId === t.id);
-    const sozlesmeCiro = turYolculari.reduce(
-      (a, b) => a + Number(b.toplamTutar || 0),
-      0
-    );
-    const tahsilEdilen = turYolculari.reduce(
-      (a, b) => a + Number(b.odenenTutar || 0),
-      0
-    );
-    const kalanAlacak = Math.max(0, sozlesmeCiro - tahsilEdilen);
-
-    const hedefTurAdiNorm = metinNorm(t.ad);
-    const turGiderIslemleri = islemler.filter(
-      (i) =>
-        i.tip === "Gider" &&
-        metinNorm(i.tur) === hedefTurAdiNorm &&
-        i.kategori !== "Ödeme İadesi"
-    );
-    const gercekKasaGideriUsd = Math.round(
-      turGiderIslemleri.reduce(
-        (a, b) => a + tutariCevir(b.tutar, b.doviz, "USD"),
-        0
-      )
-    );
-
-    const turKalemleri = turMaliyetKalemleriniGetir(t);
-    const eslesenIslemIds = new Set<number>();
-
-    const kalemKarsilastirma: {
-      id: string;
-      ad: string;
-      planlananUsd: number;
-      odenenUsd: number;
-      farkUsd: number;
-      oncedenKapali?: boolean;
-      planDisi?: boolean;
-    }[] = [];
-
-    if (turYolculari.length > 0) {
-      turKalemleri.forEach((kalem) => {
-        const eslesenler = turGiderIslemleri.filter(
-          (i) =>
-            !eslesenIslemIds.has(i.id) &&
-            (i.kalemId ? i.kalemId === kalem.id : kalem.eslestir(i))
-        );
-        eslesenler.forEach((i) => eslesenIslemIds.add(i.id));
-
-        const adet = kalemHedefAdetBul(t, kalem);
-        const beklenen = kalemToplamHesapla(kalem, adet);
-        const planlananUsd = Math.round(
-          tutariCevir(beklenen, kalem.doviz, "USD")
-        );
-        const oncedenKapali = eslesenler.some(
-          (i) =>
-            i.kasadanDusmedenKapandi ||
-            (i.tutar === 0 && Boolean(i.kalemId))
-        );
-        const nakitOdenenUsd = Math.round(
-          eslesenler.reduce(
-            (acc, i) => acc + tutariCevir(i.tutar, i.doviz, "USD"),
-            0
-          )
-        );
-        const karsilananUsd = oncedenKapali
-          ? Math.max(nakitOdenenUsd, planlananUsd)
-          : nakitOdenenUsd;
-        const hamFark = karsilananUsd - planlananUsd;
-        const farkUsd = Math.abs(hamFark) <= 1 ? 0 : hamFark;
-
-        kalemKarsilastirma.push({
-          id: kalem.id,
-          ad: kalem.kisaBaslik,
-          planlananUsd,
-          odenenUsd: karsilananUsd,
-          farkUsd,
-          oncedenKapali,
-        });
-      });
-    }
-
-    turGiderIslemleri.forEach((i) => {
-      if (eslesenIslemIds.has(i.id)) return;
-      const tutarUsd = Math.round(
-        tutariCevir(i.tutar, i.doviz, "USD")
-      );
-      if (tutarUsd <= 0) return;
-      kalemKarsilastirma.push({
-        id: "ek-" + i.id,
-        ad: i.aciklama || i.kategori || "Plan Dışı Gider",
-        planlananUsd: 0,
-        odenenUsd: tutarUsd,
-        farkUsd: tutarUsd,
-        planDisi: true,
-      });
-    });
-
-    const siraliKarsilastirma = [...kalemKarsilastirma].sort(
-      (a, b) => {
-        const sira = (x: typeof a) =>
-          x.farkUsd > 0 ? 0 : x.farkUsd < 0 ? 1 : 2;
-        if (sira(a) !== sira(b)) return sira(a) - sira(b);
-        return Math.abs(b.farkUsd) - Math.abs(a.farkUsd);
-      }
-    );
-
-    const anlikNakitDurumu = tahsilEdilen - gercekKasaGideriUsd;
-    const planlananButceMaliyeti = kalemKarsilastirma.reduce(
-      (acc, k) => acc + k.planlananUsd,
-      0
-    );
-    const toplamKarsilananGiderUsd = kalemKarsilastirma.reduce(
-      (acc, k) => acc + k.odenenUsd,
-      0
-    );
-    const oncedenKapananUsd = kalemKarsilastirma
-      .filter((k) => k.oncedenKapali)
-      .reduce((acc, k) => acc + k.odenenUsd, 0);
-    const guncelToplamMaliyet = kalemKarsilastirma.reduce(
-      (acc, k) => acc + Math.max(k.planlananUsd, k.odenenUsd),
-      0
-    );
-    const toplamAsimUsd = kalemKarsilastirma
-      .filter((k) => k.farkUsd > 0)
-      .reduce((acc, k) => acc + k.farkUsd, 0);
-    const toplamKalanUsd = kalemKarsilastirma
-      .filter((k) => k.farkUsd < 0)
-      .reduce((acc, k) => acc + Math.abs(k.farkUsd), 0);
-    const hedeflenenButceKari = sozlesmeCiro - guncelToplamMaliyet;
-
-    const tahsilatYuzde =
-      sozlesmeCiro > 0
-        ? Math.min(
-            100,
-            Math.round((tahsilEdilen / sozlesmeCiro) * 100)
-          )
-        : 0;
-
-    return {
-      turYolculari,
-      sozlesmeCiro,
-      tahsilEdilen,
-      kalanAlacak,
-      gercekKasaGideriUsd,
-      siraliKarsilastirma,
-      anlikNakitDurumu,
-      planlananButceMaliyeti,
-      toplamKarsilananGiderUsd,
-      oncedenKapananUsd,
-      toplamAsimUsd,
-      toplamKalanUsd,
-      hedeflenenButceKari,
-      tahsilatYuzde,
-    };
-  };
+  // Hesap ortak dosyada: tur Detaylar sayfası da aynısını kullanır
+  const turFinansHesapla = (t: TurPaketi) =>
+    turFinansOrtak(t, { umreciler, islemler, kalemAdetleri: kalemAdetOverride, tutariCevir });
 
   const aktifTurlar = turlar.filter((t) => !turGecmisMi(t));
   const gecmisTurlar = turlar
@@ -1273,7 +700,7 @@ export default function KasaYonetimi({
     );
     kasaKaydetVeBildir([...kayitlar, ...islemler]);
     bildirimGoster(
-      kayitlar.length + " ödeme (" + trSayi(grup.toplamUsd) + " $) kasaya işlendi ✓"
+      kayitlar.length + " ödeme (" + paraGoster(grup.toplamUsd) + ") kasaya işlendi ✓"
     );
   };
 
@@ -1526,7 +953,7 @@ export default function KasaYonetimi({
         <div className="bg-[#141416] text-white p-3 md:p-4 rounded-2xl border border-zinc-800 shadow-xs flex items-center justify-between gap-2">
           <div className="min-w-0">
             <p className="text-[10px] md:text-xs text-[var(--ns-accent,#DFB468)] font-semibold truncate">
-              Fiili Net Kasa
+              Kasadaki Para
             </p>
             <p className="text-sm md:text-xl font-bold text-white mt-0.5 truncate">
               {trSayi(netUsd)} {dovizSembol}
@@ -1627,11 +1054,8 @@ export default function KasaYonetimi({
             <div className="border-b border-stone-100 pb-3">
               <div className="flex flex-wrap items-end justify-between gap-x-4 gap-y-2.5">
                 <div className="min-w-0">
-                  <span className="text-[11px] font-bold uppercase tracking-widest text-[var(--ns-accent-text,#9E7538)]">
-                    Kafile Mali Durum Özeti
-                  </span>
-                  <h3 className="font-bold text-stone-900 text-base md:text-lg mt-0.5">
-                    Tur Bazlı Gerçekleşen &amp; Planlanan Finans
+                  <h3 className="font-bold text-stone-900 text-base md:text-lg">
+                    Turların Gelir, Gider ve Kârı
                   </h3>
                 </div>
                 {eksikTahsilatlar.length > 0 && (
@@ -1670,7 +1094,7 @@ export default function KasaYonetimi({
                         <p className="text-xs font-bold text-stone-900 truncate">
                           {g.tur.ad}
                           <span className="ml-2 font-semibold text-stone-500 tabular-nums">
-                            {trSayi(g.toplamUsd)} $
+                            {paraGoster(g.toplamUsd)}
                           </span>
                         </p>
                         <p className="text-[11px] text-stone-500 truncate mt-0.5">
@@ -1699,7 +1123,8 @@ export default function KasaYonetimi({
               {aktifTurlar.map((t) => {
                 const {
                   turYolculari,
-                  sozlesmeCiro,
+                  ciro,
+                  beklenenSozlesme,
                   tahsilEdilen,
                   kalanAlacak,
                   gercekKasaGideriUsd,
@@ -1718,16 +1143,16 @@ export default function KasaYonetimi({
                 return (
                   <div
                     key={t.id}
-                    className="p-4 md:p-5 rounded-2xl bg-stone-50 border border-stone-200 shadow-2xs space-y-4 hover:border-[var(--ns-accent,#DFB468)] transition-all"
+                    className="ns-kasa-tur p-4 md:p-5 rounded-2xl bg-white border border-stone-200 shadow-2xs hover:border-[var(--ns-accent,#DFB468)] transition-colors"
                   >
-                    <div className="border-b border-stone-200/70 pb-2.5 flex items-start justify-between gap-2">
+                    <div className="pb-4 flex items-start justify-between gap-3">
                       <div className="min-w-0">
                         <h4 className="font-bold text-stone-900 text-sm md:text-base truncate uppercase">
                           {t.ad.toLocaleUpperCase("tr-TR")}
                         </h4>
-                        <p className="text-[11px] text-stone-500 mt-0.5">
-                          {turYolculari.length} / {t.kontenjan} Kayıtlı Yolcu •
-                          Gidiş: {t.baslangicTarihi}
+                        <p className="text-xs text-stone-500 mt-0.5">
+                          {turYolculari.length} / {t.kontenjan} Kayıtlı Yolcu • Gidiş:{" "}
+                          {(t.baslangicTarihi || "").split("-").reverse().join("/")}
                         </p>
                       </div>
                       <button
@@ -1744,112 +1169,129 @@ export default function KasaYonetimi({
                     </div>
 
                     {/* GRUP 1: GERÇEKLEŞEN (FİİLİ KASA) */}
-                    <div className="space-y-1.5">
-                      <div className="flex items-center justify-between gap-2">
-                        <div className="flex items-center gap-1.5 min-w-0">
-                          <span className="w-2 h-2 rounded-full bg-emerald-500 shrink-0" />
-                          <span className="text-[10px] font-extrabold uppercase tracking-wider text-emerald-700 truncate">
-                            Gerçekleşen (Fiili Kasa)
-                          </span>
-                        </div>
+                    <div className="py-4 border-t border-stone-200">
+                      <div className="flex items-baseline justify-between gap-3 text-xs">
+                        <span className="font-semibold text-stone-800">
+                          Şu Ana Kadar
+                        </span>
                         {oncedenKapananUsd > 0 && (
-                          <span className="text-[10px] font-semibold text-stone-400 whitespace-nowrap shrink-0">
-                            +{trSayi(oncedenKapananUsd)} $ önceden
+                          <span className="text-stone-500 tabular-nums whitespace-nowrap">
+                            +{paraGoster(oncedenKapananUsd)} önceden
                           </span>
                         )}
                       </div>
-                      <div className="grid grid-cols-3 gap-2 text-xs">
-                        <div className="bg-white p-2.5 rounded-xl border border-stone-200/80">
-                          <span className="text-[10px] text-stone-500 block">
-                            Tahsil Edilen
-                          </span>
-                          <span className="font-bold text-emerald-700 text-xs sm:text-sm block mt-0.5">
-                            +{trSayi(tahsilEdilen)} $
-                          </span>
-                        </div>
-
-                        <div className="bg-white p-2.5 rounded-xl border border-stone-200/80">
-                          <span className="text-[10px] text-stone-500 block">
-                            Ödenen Gider
-                          </span>
-                          <span className="font-bold text-red-600 text-xs sm:text-sm block mt-0.5">
-                            -{trSayi(gercekKasaGideriUsd)} $
-                          </span>
-                        </div>
-
-                        <div className="bg-white p-2.5 rounded-xl border border-stone-200/80">
-                          <span className="text-[10px] text-stone-500 block">
-                            Anlık Nakit
-                          </span>
-                          <span
-                            className={
-                              "font-bold text-xs sm:text-sm block mt-0.5 " +
-                              (anlikNakitDurumu >= 0
+                      <div className="mt-3 grid grid-cols-3">
+                        {[
+                          {
+                            ad: "Tahsil Edilen",
+                            deger: `${tahsilEdilen > 0 ? "+" : ""}${paraGoster(tahsilEdilen)}`,
+                            renk: tahsilEdilen > 0 ? "text-emerald-700" : "text-stone-900",
+                          },
+                          {
+                            ad: "Ödenen Gider",
+                            deger: `${gercekKasaGideriUsd > 0 ? "-" : ""}${paraGoster(gercekKasaGideriUsd)}`,
+                            renk: gercekKasaGideriUsd > 0 ? "text-red-600" : "text-stone-900",
+                          },
+                          {
+                            ad: "Anlık Nakit",
+                            deger: `${anlikNakitDurumu > 0 ? "+" : ""}${paraGoster(anlikNakitDurumu)}`,
+                            renk:
+                              anlikNakitDurumu > 0
                                 ? "text-emerald-700"
-                                : "text-red-600")
+                                : anlikNakitDurumu < 0
+                                ? "text-red-600"
+                                : "text-stone-900",
+                          },
+                        ].map((k, i) => (
+                          <div
+                            key={k.ad}
+                            className={
+                              "min-w-0 " +
+                              (i === 0 ? "pr-2" : "pl-3 sm:pl-4 pr-1 border-l border-stone-200")
                             }
                           >
-                            {anlikNakitDurumu >= 0 ? "+" : ""}
-                            {trSayi(anlikNakitDurumu)} $
-                          </span>
-                        </div>
+                            <p className="text-xs text-stone-500">{k.ad}</p>
+                            <p
+                              className={
+                                "mt-1 text-sm sm:text-base font-bold tracking-tight tabular-nums whitespace-nowrap " +
+                                k.renk
+                              }
+                            >
+                              {k.deger}
+                            </p>
+                          </div>
+                        ))}
                       </div>
                     </div>
 
                     {/* GRUP 2: PLANLANAN & BEKLENEN */}
-                    <div className="space-y-1.5">
-                      <div className="flex items-center gap-1.5">
-                        <span className="w-2 h-2 rounded-full bg-[var(--ns-accent,#DFB468)]" />
-                        <span className="text-[10px] font-extrabold uppercase tracking-wider text-[var(--ns-accent-text,#9E7538)]">
-                          Planlanan &amp; Beklenen (Sözleşme / Bütçe)
-                        </span>
-                      </div>
-                      <div className="grid grid-cols-2 gap-2 text-xs">
-                        <div className="bg-white p-2.5 rounded-xl border border-stone-200/80 flex items-center justify-between gap-2">
-                          <span className="text-[11px] text-stone-500">
-                            Toplam Sözleşme
-                          </span>
-                          <span className="font-bold text-stone-900 text-xs sm:text-sm">
-                            {trSayi(sozlesmeCiro)} $
-                          </span>
-                        </div>
-
-                        <div className="bg-white p-2.5 rounded-xl border border-stone-200/80 flex items-center justify-between gap-2">
-                          <span className="text-[11px] text-stone-500">
-                            Kalan Alacak
-                          </span>
-                          <span className="font-bold text-amber-700 text-xs sm:text-sm">
-                            {trSayi(kalanAlacak)} $
-                          </span>
-                        </div>
-
-                        <div className="bg-white p-2.5 rounded-xl border border-stone-200/80 flex items-center justify-between gap-2">
-                          <span className="text-[11px] text-stone-500">
-                            Planlanan Maliyet
-                          </span>
-                          <span className="font-bold text-stone-800 text-xs sm:text-sm">
-                            {trSayi(planlananButceMaliyeti)} $
-                          </span>
-                        </div>
-
-                        <div className="bg-white p-2.5 rounded-xl border border-stone-200/80 flex items-center justify-between gap-2">
-                          <span className="text-[11px] text-stone-500">
-                            Öngörülen Net Kâr
-                          </span>
-                          <span
+                    <div className="py-4 border-t border-stone-200">
+                      <p className="text-xs font-semibold text-stone-800">
+                        Tur Sonunda Beklenen
+                      </p>
+                      <div className="mt-3 flex flex-col sm:flex-row gap-4 sm:gap-6">
+                        <div className="sm:w-[42%] shrink-0">
+                          <p className="text-xs text-stone-500">Öngörülen Net Kâr</p>
+                          <p
                             className={
-                              "font-bold text-xs sm:text-sm " +
-                              (hedeflenenButceKari >= 0
-                                ? "text-[var(--ns-accent-text,#9E7538)]"
+                              "mt-1 text-2xl font-bold tracking-tight tabular-nums whitespace-nowrap " +
+                              (hedeflenenButceKari === null
+                                ? "text-stone-400"
+                                : hedeflenenButceKari >= 0
+                                ? "text-emerald-700"
                                 : "text-red-600")
                             }
                           >
-                            {hedeflenenButceKari >= 0 ? "+" : ""}
-                            {trSayi(hedeflenenButceKari)} $
-                          </span>
+                            {hedeflenenButceKari === null
+                              ? "—"
+                              : `${hedeflenenButceKari > 0 ? "+" : ""}${paraGoster(hedeflenenButceKari)}`}
+                          </p>
                         </div>
+                        <dl className="flex-1 min-w-0 space-y-1.5 text-xs text-stone-500 tabular-nums">
+                          {[
+                            {
+                              ad: ciro.tahminiYolcu > 0 ? "Beklenen Sözleşme" : "Toplam Sözleşme",
+                              deger: beklenenSozlesme > 0 ? beklenenSozlesme : null,
+                            },
+                            { ad: "Planlanan Maliyet", deger: planlananButceMaliyeti },
+                            ...(toplamAsimUsd > 0
+                              ? [{ ad: "Plan üstü gider", deger: toplamAsimUsd }]
+                              : []),
+                            { ad: "Kalan Alacak", deger: kalanAlacak },
+                          ].map((r) => (
+                            <div key={r.ad} className="flex justify-between gap-3">
+                              <dt>{r.ad}</dt>
+                              <dd className="font-semibold text-stone-800 whitespace-nowrap">
+                                {r.deger === null ? "—" : `${paraGoster(r.deger)}`}
+                              </dd>
+                            </div>
+                          ))}
+                        </dl>
+                      </div>
+                        {(ciro.tahminiYolcu > 0 || ciro.tahminsizYolcu > 0) && (
+                          <p className="ns-kasa-tahmin mt-3 text-xs leading-relaxed text-stone-500">
+                            {ciro.tahminiYolcu > 0 && (
+                              <>
+                                <span className="font-semibold text-stone-700">
+                                  {ciro.tahminiYolcu} yolcunun fiyatı eksik
+                                </span>
+                                , tahmin edildi. Fiyatı girilen: {paraGoster(ciro.girilen)}.{" "}
+                              </>
+                            )}
+                            {ciro.tahminsizYolcu > 0 && (
+                              <>
+                                <span className="font-semibold text-stone-700">
+                                  {ciro.tahminsizYolcu} yolcunun fiyatı bilinmiyor
+                                </span>
+                                , tura oda fiyatlarını girince kâr hesaplanır.
+                              </>
+                            )}
+                          </p>
+                        )}
+                    </div>
 
-                        <div className="col-span-2 rounded-xl border border-stone-200/80 bg-white overflow-hidden">
+                    {/* PLANLANAN VE GİRİLEN GİDERLER */}
+                    <div className="border-t border-stone-200">
                           <button
                             type="button"
                             onClick={() =>
@@ -1858,41 +1300,31 @@ export default function KasaYonetimi({
                                 [t.id]: !prev[t.id],
                               }))
                             }
-                            className="touch-manipulation w-full p-2.5 flex items-center justify-between gap-2 text-left hover:bg-stone-50/80 transition cursor-pointer"
+                            aria-expanded={detayAcik}
+                            className="touch-manipulation w-full py-3.5 flex items-center justify-between gap-3 text-left cursor-pointer"
                           >
                             <div className="min-w-0">
-                              <span className="text-[11px] font-bold text-stone-800 block">
+                              <span className="text-xs font-semibold text-stone-800 block">
                                 {toplamAsimUsd > 0 && toplamKalanUsd > 0
-                                  ? "Gider Kıyaslaması (Aşım & Kalan)"
+                                  ? "Aşan ve Kalan Giderler"
                                   : toplamAsimUsd > 0
                                   ? "Planlanan Bütçe Aşıldı"
                                   : toplamKalanUsd > 0
-                                  ? "Henüz Girilmemiş Tahmini Gider"
+                                  ? "Kalan Ödemeler"
                                   : "Planlanan Tüm Maliyetler Ödendi"}
                               </span>
-                              <span className="text-[10px] text-stone-500 block mt-0.5">
+                              <span className="text-xs text-stone-500 block mt-0.5">
                                 {toplamAsimUsd > 0 && toplamKalanUsd > 0
                                   ? "+" +
-                                    trSayi(toplamAsimUsd) +
-                                    " $ aşım • " +
-                                    trSayi(toplamKalanUsd) +
-                                    " $ ödenmedi (kalem detayı)"
+                                    paraGoster(toplamAsimUsd) + " aşım • " +
+                                    paraGoster(toplamKalanUsd) + " ödenmedi (kalem detayı)"
                                   : toplamAsimUsd > 0
                                   ? "Planlanan " +
-                                    planlananButceMaliyeti.toLocaleString(
-                                      "tr-TR"
-                                    ) +
-                                    " $ yerine " +
-                                    toplamKarsilananGiderUsd.toLocaleString(
-                                      "tr-TR"
-                                    ) +
-                                    " $ işlendi (detayı gör)"
+                                    paraGoster(planlananButceMaliyeti) + " yerine " +
+                                    paraGoster(toplamKarsilananGiderUsd) + " işlendi (detayı gör)"
                                   : toplamKalanUsd > 0
                                   ? "Bütçeden " +
-                                    toplamKarsilananGiderUsd.toLocaleString(
-                                      "tr-TR"
-                                    ) +
-                                    " $ karşılandı (detayı gör)"
+                                    paraGoster(toplamKarsilananGiderUsd) + " karşılandı (detayı gör)"
                                   : "Tüm kalemler planlanan tutarla eşleşti"}
                               </span>
                             </div>
@@ -1900,7 +1332,7 @@ export default function KasaYonetimi({
                             <div className="flex items-center gap-1.5 shrink-0">
                               <span
                                 className={
-                                  "font-bold text-xs sm:text-sm whitespace-nowrap " +
+                                  "font-bold text-sm tabular-nums whitespace-nowrap " +
                                   (toplamAsimUsd > 0
                                     ? "text-red-600"
                                     : toplamKalanUsd > 0
@@ -1910,11 +1342,9 @@ export default function KasaYonetimi({
                               >
                                 {toplamAsimUsd > 0
                                   ? "+" +
-                                    trSayi(toplamAsimUsd) +
-                                    " $ aşım"
+                                    paraGoster(toplamAsimUsd) + " aşım"
                                   : toplamKalanUsd > 0
-                                  ? trSayi(toplamKalanUsd) +
-                                    " $ kaldı"
+                                  ? paraGoster(toplamKalanUsd) + " kaldı"
                                   : "Tamam ✓"}
                               </span>
                               {detayAcik ? (
@@ -1926,16 +1356,16 @@ export default function KasaYonetimi({
                           </button>
 
                           {detayAcik && (
-                            <div className="border-t border-stone-100 px-3 py-2 bg-stone-50/60 space-y-1.5">
+                            <div className="pb-3 divide-y divide-stone-100">
                               {siraliKarsilastirma.length === 0 ? (
-                                <p className="text-[11px] text-stone-400 text-center py-2">
+                                <p className="text-xs text-stone-500 py-2">
                                   Henüz kıyaslanacak maliyet kalemi yok.
                                 </p>
                               ) : (
                                 siraliKarsilastirma.map((k) => (
                                   <div
                                     key={k.id}
-                                    className="flex items-center justify-between gap-2 text-[11px] py-1 border-b border-stone-200/50 last:border-b-0"
+                                    className="flex items-center justify-between gap-3 text-xs py-2"
                                   >
                                     <div className="min-w-0">
                                       <span className="font-semibold text-stone-800 block truncate">
@@ -1946,15 +1376,15 @@ export default function KasaYonetimi({
                                           </span>
                                         )}
                                       </span>
-                                      <span className="text-[10px] text-stone-400 font-mono">
-                                        Plan: {trSayi(k.planlananUsd)} $ • Girilen:{" "}
-                                        {trSayi(k.odenenUsd)} $
+                                      <span className="mt-0.5 block text-xs text-stone-500 tabular-nums">
+                                        Plan: {paraGoster(k.planlananUsd)} • Girilen:{" "}
+                                        {paraGoster(k.odenenUsd)}
                                       </span>
                                     </div>
 
                                     <span
                                       className={
-                                        "font-mono font-bold whitespace-nowrap shrink-0 " +
+                                        "font-bold tabular-nums whitespace-nowrap shrink-0 " +
                                         (k.farkUsd > 0
                                           ? "text-red-600"
                                           : k.farkUsd < 0
@@ -1964,12 +1394,9 @@ export default function KasaYonetimi({
                                     >
                                       {k.farkUsd > 0
                                         ? "+" +
-                                          trSayi(k.farkUsd) +
-                                          " $ aşım"
+                                          paraGoster(k.farkUsd) + " aşım"
                                         : k.farkUsd < 0
-                                        ? Math.abs(k.farkUsd).toLocaleString(
-                                            "tr-TR"
-                                          ) + " $ kaldı"
+                                        ? paraGoster(Math.abs(k.farkUsd)) + " kaldı"
                                         : k.oncedenKapali
                                         ? "Önceden ✓"
                                         : "Tamam ✓"}
@@ -1979,18 +1406,16 @@ export default function KasaYonetimi({
                               )}
                             </div>
                           )}
-                        </div>
-                      </div>
                     </div>
 
-                    <div className="space-y-1.5 pt-0.5">
-                      <div className="flex justify-between text-[11px] font-semibold text-stone-600">
-                        <span>Tahsilat İlerlemesi</span>
-                        <span className="text-[var(--ns-accent-text,#9E7538)]">
+                    <div className="pt-4 pb-1 border-t border-stone-200">
+                      <div className="flex justify-between gap-3 text-xs">
+                        <span className="text-stone-500">Tahsilat İlerlemesi</span>
+                        <span className="font-semibold text-stone-800 tabular-nums">
                           %{tahsilatYuzde}
                         </span>
                       </div>
-                      <div className="w-full h-2 bg-stone-200 rounded-full overflow-hidden">
+                      <div className="mt-2 w-full h-1.5 bg-stone-200 rounded-full overflow-hidden">
                         <div
                           className="h-full bg-[var(--ns-accent,#DFB468)] rounded-full transition-all duration-300"
                           style={{ width: tahsilatYuzde + "%" }}
@@ -2028,7 +1453,7 @@ export default function KasaYonetimi({
                       return (
                         <div
                           key={t.id}
-                          className="p-3 bg-stone-50 flex flex-wrap items-center justify-between gap-x-4 gap-y-1.5 text-xs"
+                          className="p-3.5 bg-white flex flex-wrap items-center justify-between gap-x-4 gap-y-1.5 text-xs"
                         >
                           <div className="min-w-0">
                             <p className="font-bold text-stone-800 truncate">{t.ad}</p>
@@ -2041,20 +1466,20 @@ export default function KasaYonetimi({
                             <span>
                               Tahsilat{" "}
                               <strong className="text-emerald-700">
-                                {trSayi(f.tahsilEdilen)} $
+                                {paraGoster(f.tahsilEdilen)}
                               </strong>
                             </span>
                             <span>
                               Gider{" "}
                               <strong className="text-red-600">
-                                {trSayi(f.toplamKarsilananGiderUsd)} $
+                                {paraGoster(f.toplamKarsilananGiderUsd)}
                               </strong>
                             </span>
                             {f.kalanAlacak > 0 && (
                               <span>
                                 Alacak{" "}
                                 <strong className="text-amber-700">
-                                  {trSayi(f.kalanAlacak)} $
+                                  {paraGoster(f.kalanAlacak)}
                                 </strong>
                               </span>
                             )}
@@ -2063,7 +1488,7 @@ export default function KasaYonetimi({
                               <strong
                                 className={netKar >= 0 ? "text-stone-900" : "text-red-600"}
                               >
-                                {trSayi(netKar)} $
+                                {paraGoster(netKar)}
                               </strong>
                             </span>
                           </div>
@@ -2099,7 +1524,7 @@ export default function KasaYonetimi({
                 </div>
                 {hesapHatasiFazlaUsd > 1 && (
                   <span className="px-2.5 py-1 rounded-xl bg-red-600 text-white font-mono text-xs font-bold shrink-0">
-                    +{trSayi(hesapHatasiFazlaUsd)} $ Fazla
+                    +{paraGoster(hesapHatasiFazlaUsd)} Fazla
                   </span>
                 )}
               </div>
@@ -2110,7 +1535,7 @@ export default function KasaYonetimi({
                     Kasadaki toplam tahsilat, aktif turlardaki yolcu
                     tahsilatlarından{" "}
                     <strong>
-                      {trSayi(hesapHatasiFazlaUsd)} $
+                      {paraGoster(hesapHatasiFazlaUsd)}
                     </strong>{" "}
                     daha fazla görünüyor. Silinmiş bir tur veya arşivli tahsilat
                     kaydını kontrol edin.
@@ -2139,7 +1564,7 @@ export default function KasaYonetimi({
                           {h.yolcuAdi}{" "}
                           <span className="text-[11px] font-mono text-red-600 ml-1">
                             ({h.farkUsd > 0 ? "+" : ""}
-                            {trSayi(h.farkUsd)} $ fark)
+                            {paraGoster(h.farkUsd)} fark)
                           </span>
                         </p>
                         <p className="text-[11px] text-stone-600 mt-0.5">
@@ -2162,7 +1587,7 @@ export default function KasaYonetimi({
                             }
                             className="touch-manipulation px-2.5 py-1.5 rounded-lg bg-[#141416] hover:bg-zinc-800 text-[var(--ns-accent,#DFB468)] text-[11px] font-bold transition"
                           >
-                            Kartla Eşitle ({trSayi(h.kartOdenenUsd)} $)
+                            Kartla Eşitle ({paraGoster(h.kartOdenenUsd)})
                           </button>
                         )}
                         <button
@@ -2200,27 +1625,24 @@ export default function KasaYonetimi({
             <div className="bg-white p-5 md:p-6 rounded-2xl border border-stone-200 shadow-sm space-y-3.5">
               <div className="flex flex-wrap items-center justify-between gap-2 border-b border-stone-100 pb-3">
                 <div>
-                  <span className="text-[11px] font-bold uppercase tracking-widest text-[var(--ns-accent-text,#9E7538)]">
-                    Tur Dışı &amp; Ekstra Hareketler
-                  </span>
                   <h3 className="font-bold text-stone-900 text-sm md:text-base mt-0.5">
-                    Genel İşletme &amp; Ekstra Gelir / Giderler
+                    Tur Dışı Gelir ve Giderler
                   </h3>
                 </div>
                 <div className="flex items-center gap-2 text-xs font-mono font-bold">
                   {ekstraGelirUsd > 0 && (
                     <span className="text-emerald-700">
-                      +{trSayi(ekstraGelirUsd)} $
+                      +{paraGoster(ekstraGelirUsd)}
                     </span>
                   )}
                   {ekstraGiderUsd > 0 && (
                     <span className="text-red-600">
-                      -{trSayi(ekstraGiderUsd)} $
+                      -{paraGoster(ekstraGiderUsd)}
                     </span>
                   )}
                   <span className="px-2 py-0.5 rounded-lg bg-stone-100 text-stone-800">
                     Net: {ekstraNetUsd >= 0 ? "+" : ""}
-                    {trSayi(ekstraNetUsd)} $
+                    {paraGoster(ekstraNetUsd)}
                   </span>
                 </div>
               </div>
@@ -2285,29 +1707,6 @@ export default function KasaYonetimi({
             </div>
           )}
 
-          {kategoriOzeti.length > 0 && (
-            <div className="bg-white p-5 md:p-6 rounded-2xl border border-stone-200 shadow-sm space-y-3">
-              <h3 className="font-bold text-stone-800 text-sm flex items-center gap-2">
-                <PieChart className="w-4 h-4 text-[var(--ns-accent-text,#B88B4A)]" />{" "}
-                Kasa Gider Dağılımı ({varsayilanDoviz})
-              </h3>
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
-                {kategoriOzeti.map(([katAdi, toplam]) => (
-                  <div
-                    key={katAdi}
-                    className="p-3.5 rounded-xl bg-stone-50 border border-stone-200/80 flex items-center justify-between gap-2 text-xs"
-                  >
-                    <span className="font-semibold text-stone-700 truncate">
-                      {katAdi}
-                    </span>
-                    <span className="font-bold text-red-600 shrink-0">
-                      -{trSayi(toplam)} {dovizSembol}
-                    </span>
-                  </div>
-                ))}
-              </div>
-            </div>
-          )}
         </div>
       )}
 

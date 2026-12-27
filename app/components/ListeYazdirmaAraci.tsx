@@ -28,6 +28,7 @@ import { hataKaydet } from "../lib/hataKaydi";
 import YakaKartiAraci from "./YakaKartiAraci";
 import { BuyutulebilirAlan, HtmlBelgeOnizleme, OnizlemeModali } from "./BelgeOnizleme";
 import { jpegSayfalarindanPdf, type JpegSayfa } from "../lib/pdfOlustur";
+import { ikiSatiraBol, listeOlcusuHesapla, type ListeSutunu } from "../lib/listeOlcusu";
 
 import BildirimKutusu from "./BildirimKutusu";
 import { buyukYaz } from "../lib/buyukHarf";
@@ -801,70 +802,120 @@ export default function ListeYazdirmaAraci({
     `;
   };
 
+  // Yolcu listesinin sütunları: yazdırılan sayfa ve kaydedilen PDF aynı listeyi kullanır
+  const listeSutunlariniGetir = (): ListeSutunu<Umreci>[] => {
+    const liste: ListeSutunu<Umreci>[] = [];
+
+    if (sutunlar.siraNo)
+      liste.push({
+        baslik: "#",
+        sabit: true,
+        ortala: true,
+        kalin: true,
+        deger: (_, i) => String(i + 1),
+      });
+    if (sutunlar.adSoyad)
+      liste.push({
+        baslik: "AD SOYAD",
+        ikiSatir: true,
+        kalin: true,
+        deger: (u) => u.adSoyad,
+      });
+    if (tumTurlarMi)
+      liste.push({
+        baslik: "KAFİLE / TUR",
+        ikiSatir: true,
+        deger: (u) => turlar.find((t) => t.id === u.turId)?.ad || "-",
+      });
+    if (sutunlar.tcNo)
+      liste.push({
+        baslik: "T.C. KİMLİK NO",
+        mono: true,
+        deger: (u) => u.tcNo || "-",
+      });
+    if (sutunlar.pasaportNo)
+      liste.push({
+        baslik: "PASAPORT NO",
+        mono: true,
+        deger: (u) => u.pasaportNo || "-",
+      });
+    if (sutunlar.dogumTarihi)
+      liste.push({
+        baslik: "DOĞUM TARİHİ",
+        mono: true,
+        deger: (u) => isoToDdMmYyyy(u.dogumTarihi) || "-",
+      });
+    if (sutunlar.cinsiyet)
+      liste.push({
+        baslik: "CİNSİYET",
+        deger: (u) => cinsiyetEtiketi(u.cinsiyet),
+      });
+    if (sutunlar.pasaportVerilisTarihi)
+      liste.push({
+        baslik: "PAS. VERİLİŞ",
+        mono: true,
+        deger: (u) => isoToDdMmYyyy(u.pasaportVerilisTarihi) || "-",
+      });
+    if (sutunlar.pasaportGecerlilikTarihi)
+      liste.push({
+        baslik: "PAS. BİTİŞ",
+        mono: true,
+        deger: (u) => isoToDdMmYyyy(u.pasaportGecerlilikTarihi) || "-",
+      });
+    if (sutunlar.telefon)
+      liste.push({
+        baslik: "TELEFON",
+        deger: (u) => u.telefon || "-",
+      });
+    if (sutunlar.odaTipi)
+      liste.push({
+        baslik: "ODA TİPİ",
+        deger: (u) => u.odaTipi || "-",
+      });
+    if (sutunlar.pnrKodu)
+      liste.push({
+        baslik: "PNR / BİLET",
+        mono: true,
+        deger: (u) => u.pnrKodu || "-",
+      });
+    if (sutunlar.imzaKutusu)
+      liste.push({
+        baslik: "İMZA / ONAY",
+        enAz: 6.5,
+        ortala: true,
+        deger: () => "",
+      });
+
+    return liste;
+  };
+
   const pdfHtmlOlustur = (logoSrc: string) => {
     if (ciktiModu === "oda-dagilimi") {
       return odaDagilimiHtmlOlustur(logoSrc);
     }
 
-    const baslikSatirlari: string[] = [];
-    if (sutunlar.siraNo)
-      baslikSatirlari.push(`<th style="width:36px; text-align:center;">#</th>`);
-    if (sutunlar.adSoyad) baslikSatirlari.push(`<th>AD SOYAD</th>`);
-    if (tumTurlarMi) baslikSatirlari.push(`<th>KAFİLE / TUR</th>`);
-    if (sutunlar.tcNo) baslikSatirlari.push(`<th>T.C. KİMLİK NO</th>`);
-    if (sutunlar.pasaportNo) baslikSatirlari.push(`<th>PASAPORT NO</th>`);
-    if (sutunlar.dogumTarihi) baslikSatirlari.push(`<th>DOĞUM TARİHİ</th>`);
-    if (sutunlar.cinsiyet) baslikSatirlari.push(`<th>CİNSİYET</th>`);
-    if (sutunlar.pasaportVerilisTarihi)
-      baslikSatirlari.push(`<th>PAS. VERİLİŞ</th>`);
-    if (sutunlar.pasaportGecerlilikTarihi)
-      baslikSatirlari.push(`<th>PAS. BİTİŞ</th>`);
-    if (sutunlar.telefon) baslikSatirlari.push(`<th>TELEFON</th>`);
-    if (sutunlar.odaTipi) baslikSatirlari.push(`<th>ODA TİPİ</th>`);
-    if (sutunlar.pnrKodu) baslikSatirlari.push(`<th>PNR / BİLET</th>`);
-    if (sutunlar.imzaKutusu)
-      baslikSatirlari.push(
-        `<th style="width:90px; text-align:center;">İMZA / ONAY</th>`
-      );
-
+    const listeSutunlari = listeSutunlariniGetir();
+    // A4 iç genişliği (186 mm) kenar payı düşülmüş hâliyle
+    const olcu = listeOlcusuHesapla(listeSutunlari, kafileYolculari, 694, 11.5, 10);
+    const sutunGenislikleri = olcu.genislikler
+      .map((g) => `<col style="width:${((g / 694) * 100).toFixed(3)}%" />`)
+      .join("");
+    const baslikHucreleri = listeSutunlari
+      .map((s) => `<th${s.ortala ? ' style="text-align:center;"' : ""}>${s.baslik}</th>`)
+      .join("");
     const govdeSatirlari = kafileYolculari
       .map((u, idx) => {
-        const hucreler: string[] = [];
-        const turAdi = turlar.find((t) => t.id === u.turId)?.ad || "-";
-        if (sutunlar.siraNo)
-          hucreler.push(
-            `<td style="text-align:center; font-weight:bold;">${idx + 1}</td>`
-          );
-        if (sutunlar.adSoyad)
-          hucreler.push(`<td style="font-weight:bold;">${u.adSoyad}</td>`);
-        if (tumTurlarMi) hucreler.push(`<td>${turAdi}</td>`);
-        if (sutunlar.tcNo)
-          hucreler.push(`<td style="font-family:monospace;">${u.tcNo || "-"}</td>`);
-        if (sutunlar.pasaportNo)
-          hucreler.push(
-            `<td style="font-family:monospace;">${u.pasaportNo || "-"}</td>`
-          );
-        if (sutunlar.dogumTarihi)
-          hucreler.push(
-            `<td style="font-family:monospace;">${isoToDdMmYyyy(u.dogumTarihi) || "-"}</td>`
-          );
-        if (sutunlar.cinsiyet)
-          hucreler.push(`<td>${cinsiyetEtiketi(u.cinsiyet)}</td>`);
-        if (sutunlar.pasaportVerilisTarihi)
-          hucreler.push(
-            `<td style="font-family:monospace;">${isoToDdMmYyyy(u.pasaportVerilisTarihi) || "-"}</td>`
-          );
-        if (sutunlar.pasaportGecerlilikTarihi)
-          hucreler.push(
-            `<td style="font-family:monospace;">${isoToDdMmYyyy(u.pasaportGecerlilikTarihi) || "-"}</td>`
-          );
-        if (sutunlar.telefon) hucreler.push(`<td>${u.telefon || "-"}</td>`);
-        if (sutunlar.odaTipi) hucreler.push(`<td>${u.odaTipi}</td>`);
-        if (sutunlar.pnrKodu)
-          hucreler.push(
-            `<td style="font-family:monospace;">${u.pnrKodu || "-"}</td>`
-          );
-        if (sutunlar.imzaKutusu) hucreler.push(`<td></td>`);
+        const hucreler = listeSutunlari.map((s) => {
+          const stil = [
+            s.ortala ? "text-align:center" : "",
+            s.kalin ? "font-weight:bold" : "",
+            s.mono ? "font-family:monospace" : "",
+            s.ikiSatir ? "white-space:normal" : "",
+          ]
+            .filter(Boolean)
+            .join(";");
+          return `<td${stil ? ` style="${stil}"` : ""}>${s.deger(u, idx)}</td>`;
+        });
         return `<tr>${hucreler.join("")}</tr>`;
       })
       .join("");
@@ -896,19 +947,20 @@ export default function ListeYazdirmaAraci({
           .table-wrap {
             width: 100%; border: none; border-radius: 0; overflow: visible;
           }
-          table { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 11.5px; }
+          table { width: 100%; table-layout: fixed; border-collapse: separate; border-spacing: 0; font-size: ${olcu.punto.toFixed(2)}px; }
           thead { display: table-header-group; }
           tr { break-inside: avoid; page-break-inside: avoid; }
           th {
-            background-color: #141416; color: #DFB468; text-align: left;
-            padding: 8px 10px; font-size: 11px; font-weight: 800;
+            background-color: #141416; color: #DFB468; text-align: left; overflow-wrap: break-word;
+            padding: 8px ${olcu.bosluk.toFixed(2)}px; font-size: ${(olcu.punto * 0.955).toFixed(2)}px; font-weight: 800;
             letter-spacing: 0.4px; border-right: 1px solid #3A3A40;
             border-top: 1px solid #141416;
           }
           th:first-child { border-left: 1px solid #141416; border-top-left-radius: 10px; }
           th:last-child { border-right: 1px solid #141416; border-top-right-radius: 10px; }
           td {
-            padding: 7px 10px; border-bottom: 1px solid #BDB7B0; border-right: 1px solid #BDB7B0;
+            padding: 7px ${olcu.bosluk.toFixed(2)}px; border-bottom: 1px solid #BDB7B0; border-right: 1px solid #BDB7B0;
+            white-space: nowrap; overflow: hidden;
           }
           td:first-child { border-left: 1px solid #9E9891; }
           td:last-child { border-right: 1px solid #9E9891; }
@@ -937,11 +989,12 @@ export default function ListeYazdirmaAraci({
         <div class="doc-title">${belgeBasligi.toUpperCase()}</div>
         <div class="table-wrap">
           <table>
-            <thead><tr>${baslikSatirlari.join("")}</tr></thead>
+            <colgroup>${sutunGenislikleri}</colgroup>
+            <thead><tr>${baslikHucreleri}</tr></thead>
             <tbody>
               ${
                 govdeSatirlari ||
-                `<tr><td colspan="${baslikSatirlari.length}" style="text-align:center; padding:20px;">Bu seçimde kayıtlı yolcu bulunmuyor.</td></tr>`
+                `<tr><td colspan="${listeSutunlari.length}" style="text-align:center; padding:20px;">Bu seçimde kayıtlı yolcu bulunmuyor.</td></tr>`
               }
             </tbody>
           </table>
@@ -1386,110 +1439,37 @@ export default function ListeYazdirmaAraci({
         }
       }
     } else {
-      const aktifSutunlar: {
-        baslik: string;
-        agirlik: number;
-        deger: (u: Umreci, i: number) => string;
-        ortala?: boolean;
-        kalin?: boolean;
-        mono?: boolean;
-      }[] = [];
-
-      if (sutunlar.siraNo)
-        aktifSutunlar.push({
-          baslik: "#",
-          agirlik: 0.65,
-          ortala: true,
-          kalin: true,
-          deger: (_, i) => String(i + 1),
-        });
-      if (sutunlar.adSoyad)
-        aktifSutunlar.push({
-          baslik: "AD SOYAD",
-          agirlik: 2.7,
-          kalin: true,
-          deger: (u) => u.adSoyad,
-        });
-      if (tumTurlarMi)
-        aktifSutunlar.push({
-          baslik: "KAFİLE / TUR",
-          agirlik: 2.1,
-          deger: (u) => turlar.find((t) => t.id === u.turId)?.ad || "-",
-        });
-      if (sutunlar.tcNo)
-        aktifSutunlar.push({
-          baslik: "T.C. KİMLİK NO",
-          agirlik: 1.8,
-          mono: true,
-          deger: (u) => u.tcNo || "-",
-        });
-      if (sutunlar.pasaportNo)
-        aktifSutunlar.push({
-          baslik: "PASAPORT NO",
-          agirlik: 1.6,
-          mono: true,
-          deger: (u) => u.pasaportNo || "-",
-        });
-      if (sutunlar.dogumTarihi)
-        aktifSutunlar.push({
-          baslik: "DOĞUM TARİHİ",
-          agirlik: 1.5,
-          mono: true,
-          deger: (u) => isoToDdMmYyyy(u.dogumTarihi) || "-",
-        });
-      if (sutunlar.cinsiyet)
-        aktifSutunlar.push({
-          baslik: "CİNSİYET",
-          agirlik: 1.2,
-          deger: (u) => cinsiyetEtiketi(u.cinsiyet),
-        });
-      if (sutunlar.pasaportVerilisTarihi)
-        aktifSutunlar.push({
-          baslik: "PAS. VERİLİŞ",
-          agirlik: 1.5,
-          mono: true,
-          deger: (u) => isoToDdMmYyyy(u.pasaportVerilisTarihi) || "-",
-        });
-      if (sutunlar.pasaportGecerlilikTarihi)
-        aktifSutunlar.push({
-          baslik: "PAS. BİTİŞ",
-          agirlik: 1.5,
-          mono: true,
-          deger: (u) => isoToDdMmYyyy(u.pasaportGecerlilikTarihi) || "-",
-        });
-      if (sutunlar.telefon)
-        aktifSutunlar.push({
-          baslik: "TELEFON",
-          agirlik: 1.8,
-          deger: (u) => u.telefon || "-",
-        });
-      if (sutunlar.odaTipi)
-        aktifSutunlar.push({
-          baslik: "ODA TİPİ",
-          agirlik: 1.3,
-          deger: (u) => u.odaTipi || "-",
-        });
-      if (sutunlar.pnrKodu)
-        aktifSutunlar.push({
-          baslik: "PNR / BİLET",
-          agirlik: 1.4,
-          mono: true,
-          deger: (u) => u.pnrKodu || "-",
-        });
-      if (sutunlar.imzaKutusu)
-        aktifSutunlar.push({
-          baslik: "İMZA / ONAY",
-          agirlik: 1.6,
-          ortala: true,
-          deger: () => "",
-        });
-
-      const toplamAgirlik =
-        aktifSutunlar.reduce((a, b) => a + b.agirlik, 0) || 1;
-      const genislikler = aktifSutunlar.map(
-        (s) => (s.agirlik / toplamAgirlik) * icerikW
-      );
-      const fontBoyut = aktifSutunlar.length >= 8 ? 15 : 18;
+      const aktifSutunlar = listeSutunlariniGetir();
+      const {
+        punto: fontBoyut,
+        bosluk,
+        genislikler,
+      } = listeOlcusuHesapla(aktifSutunlar, kafileYolculari, icerikW, 18, 12);
+      // Sığmayan yazı ikinci satıra iner; tek satır dikeyde ortalanır
+      const hucreYaz = (
+        ctx: CanvasRenderingContext2D,
+        metin: string,
+        x: number,
+        w: number,
+        ustY: number,
+        yukseklik: number,
+        punto: number,
+        ortala?: boolean
+      ) => {
+        const icW = w - 2 * bosluk;
+        const satirlar = ikiSatiraBol(metin, icW + 1, (m) => ctx.measureText(m).width);
+        const aralik = punto * 1.2;
+        const ilkY = ustY + yukseklik / 2 + punto * 0.36 - ((satirlar.length - 1) * aralik) / 2;
+        ctx.textAlign = ortala ? "center" : "left";
+        satirlar.forEach((satir, i) =>
+          ctx.fillText(
+            metinSigdir(ctx, satir, icW + 1),
+            ortala ? x + w / 2 : x + bosluk,
+            ilkY + i * aralik
+          )
+        );
+        ctx.textAlign = "left";
+      };
       const headerH = 50;
       const satirH = 49;
 
@@ -1523,18 +1503,9 @@ export default function ListeYazdirmaAraci({
             ctx.stroke();
           }
           ctx.fillStyle = "#DFB468";
-          ctx.font = `800 ${Math.max(13, fontBoyut - 1)}px ${FONT}`;
-          if (s.ortala) {
-            ctx.textAlign = "center";
-            ctx.fillText(s.baslik, hx + w / 2, tabloY + 31);
-            ctx.textAlign = "left";
-          } else {
-            ctx.fillText(
-              metinSigdir(ctx, s.baslik, w - 20),
-              hx + 12,
-              tabloY + 31
-            );
-          }
+          const baslikPunto = fontBoyut * 0.95;
+          ctx.font = `800 ${baslikPunto}px ${FONT}`;
+          hucreYaz(ctx, s.baslik, hx, w, tabloY, headerH, baslikPunto, s.ortala);
           hx += w;
         });
 
@@ -1582,17 +1553,7 @@ export default function ListeYazdirmaAraci({
               ctx.font = `${s.kalin ? "700" : "400"} ${fontBoyut}px ${
                 s.mono ? "monospace" : FONT
               }`;
-              if (s.ortala) {
-                ctx.textAlign = "center";
-                ctx.fillText(metin, rx + w / 2, ry + 31);
-                ctx.textAlign = "left";
-              } else {
-                ctx.fillText(
-                  metinSigdir(ctx, metin, w - 20),
-                  rx + 12,
-                  ry + 31
-                );
-              }
+              hucreYaz(ctx, metin, rx, w, ry, satirH, fontBoyut, s.ortala);
               rx += w;
             });
           });

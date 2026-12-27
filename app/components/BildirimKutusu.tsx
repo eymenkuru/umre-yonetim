@@ -14,9 +14,11 @@
 
 import React, { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
-import { AlertCircle, CheckCircle2, Info, Trash2, X } from "lucide-react";
+import { AlertCircle, CalendarCheck, CheckCircle2, Info, Trash2, X } from "lucide-react";
 
-export type BildirimTuru = "basari" | "hata" | "bilgi" | "silme" | "onay";
+import { useBildirimStili } from "../lib/bildirimStili";
+
+export type BildirimTuru = "basari" | "hata" | "bilgi" | "silme" | "onay" | "soru";
 
 type Stil = {
   ikon: React.ElementType;
@@ -76,6 +78,16 @@ const TUR_STILI: Record<BildirimTuru, Stil> = {
     kapat: "text-rose-800/60 hover:text-rose-900 hover:bg-rose-500/15",
     halka: "rgba(244,63,94,0.45)",
   },
+  // Silme dışındaki sorular (SilmeOnayi, sakin: true)
+  soru: {
+    ikon: CalendarCheck,
+    kutu: "bg-white border-stone-200 shadow-2xl",
+    daire: "bg-[var(--ns-accent,#DFB468)] text-[var(--ns-accent-fg,#111113)]",
+    yazi: "text-stone-900",
+    eylem: "ns-grad-btn",
+    kapat: "text-stone-400 hover:text-stone-700 hover:bg-stone-100",
+    halka: "rgba(223,180,104,0.45)",
+  },
 };
 
 /** Mesaj bir hata bildiriyorsa (ör. "oluşturulamadı") tür otomatik "hata" olur */
@@ -97,10 +109,23 @@ type Ozellikler = {
   yanEylemler?: { etiket: React.ReactNode; onClick: () => void }[];
 };
 
+// Sade görünümde renk kutunun sınıfından gelir (globals.css > .ns-bs); ikonun rengi iki görünümde aynıdır
+const sadeStil = (t: BildirimTuru): Stil =>
+  t === "soru"
+    ? { ...TUR_STILI.soru, kutu: "ns-bs bg-white border-stone-200" }
+    : {
+        ...TUR_STILI[t],
+        kutu: `ns-bs ${t === "hata" || t === "onay" ? "ns-bs-kirmizi" : "ns-bs-yesil"}`,
+        yazi: "",
+        eylem: t === "onay" ? TUR_STILI.onay.eylem : "ns-bs-dugme",
+        kapat: "ns-bs-kapat",
+      };
+
 const CIKIS_SURESI = 260;
 
 export default function BildirimKutusu(props: Ozellikler) {
   const { mesaj } = props;
+  const sade = useBildirimStili() === "sade";
   // Mesaj boşaldığında son görünümü kısa bir süre daha tutup çıkış animasyonunu oynatırız
   const [son, setSon] = useState<Ozellikler | null>(mesaj ? props : null);
   const anahtar = typeof mesaj === "string" ? mesaj : mesaj ? "dugum" : "";
@@ -126,22 +151,26 @@ export default function BildirimKutusu(props: Ozellikler) {
   if (!p || !p.mesaj) return null;
 
   const t = turuBul(p.mesaj, p.tur);
-  const stil = TUR_STILI[t];
+  const stil = sade ? sadeStil(t) : TUR_STILI[t];
   const Ikon = stil.ikon;
 
   const kutu = (
     <div
       key={kutuAnahtari}
-      role={t === "onay" ? "alertdialog" : t === "hata" ? "alert" : "status"}
-      className={`pointer-events-auto relative overflow-hidden flex items-center gap-3 border backdrop-blur-xl backdrop-saturate-150 rounded-2xl pl-2.5 pr-2.5 py-2.5 text-xs sm:text-sm font-semibold ${stil.kutu} ${stil.yazi} ${
+      role={t === "onay" || t === "soru" ? "alertdialog" : t === "hata" ? "alert" : "status"}
+      className={`pointer-events-auto relative overflow-hidden flex items-center gap-3 border ${
+        sade ? "" : "backdrop-blur-xl backdrop-saturate-150"
+      } rounded-2xl pl-2.5 pr-2.5 py-2.5 text-xs sm:text-sm font-semibold ${stil.kutu} ${stil.yazi} ${
         p.satirIci ? "w-full" : "max-w-md"
       } ${cikiyor ? "ns-bildirim-cik" : "ns-bildirim-gir"}`}
     >
       {/* Girişte kutunun üstünden bir kez geçen hafif parıltı */}
-      <span
-        aria-hidden="true"
-        className="ns-bildirim-parilti pointer-events-none absolute inset-y-0 left-0 w-1/3 bg-gradient-to-r from-transparent via-white/45 to-transparent"
-      />
+      {!sade && (
+        <span
+          aria-hidden="true"
+          className="ns-bildirim-parilti pointer-events-none absolute inset-y-0 left-0 w-1/3 bg-gradient-to-r from-transparent via-white/45 to-transparent"
+        />
+      )}
       <span
         className={`ns-bildirim-ikon ${Ikon === CheckCircle2 ? "ns-tik" : ""} relative shrink-0 h-8 w-8 rounded-full inline-flex items-center justify-center ${stil.daire}`}
         style={{ ["--ns-bildirim-halka" as string]: stil.halka }}
@@ -154,7 +183,13 @@ export default function BildirimKutusu(props: Ozellikler) {
           key={i}
           type="button"
           onClick={y.onClick}
-          className="relative shrink-0 inline-flex items-center rounded-xl px-2.5 py-1.5 text-xs font-bold transition bg-rose-900/10 hover:bg-rose-900/20 text-rose-950"
+          className={`relative shrink-0 inline-flex items-center rounded-xl px-2.5 py-1.5 text-xs font-bold whitespace-nowrap transition ${
+            t === "soru"
+              ? "bg-stone-100 hover:bg-stone-200 text-stone-700"
+              : sade
+              ? "ns-bs-dugme"
+              : "bg-rose-900/10 hover:bg-rose-900/20 text-rose-950"
+          }`}
         >
           {y.etiket}
         </button>
@@ -187,7 +222,7 @@ export default function BildirimKutusu(props: Ozellikler) {
     <div
       style={{ bottom: "calc(env(safe-area-inset-bottom, 0px) + 5.75rem)" }}
       className={`fixed inset-x-0 px-4 pointer-events-none flex justify-center sm:justify-end ${
-        t === "onay" ? `z-[10001] ${cikiyor ? "" : "ns-onay-yuva"}` : "ns-bildirim-yuva z-[999]"
+        t === "onay" || t === "soru" ? `z-[10001] ${cikiyor ? "" : "ns-onay-yuva"}` : "ns-bildirim-yuva z-[999]"
       }`}
     >
       {kutu}
@@ -278,6 +313,9 @@ export type SilmeSorusu = {
   /** Kırmızı butonun yazısı */
   onayEtiketi?: string;
   digerSecenek?: { etiket: string; onClick: () => void };
+  /** Silme olmayan sorularda kırmızı yerine sade görünüm */
+  sakin?: boolean;
+  vazgecEtiketi?: string;
   onOnayla: () => void;
 };
 
@@ -329,7 +367,7 @@ export function SilmeOnayi() {
           document.body
         )}
       <BildirimKutusu
-        tur="onay"
+        tur={soru?.sakin ? "soru" : "onay"}
         mesaj={
           soru ? (
             <>
@@ -349,7 +387,7 @@ export function SilmeOnayi() {
         yanEylemler={
           soru
             ? [
-                { etiket: "Vazgeç", onClick: () => setSoru(null) },
+                { etiket: soru.vazgecEtiketi ?? "Vazgeç", onClick: () => setSoru(null) },
                 ...(soru.digerSecenek
                   ? [
                       {

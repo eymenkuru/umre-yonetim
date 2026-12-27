@@ -7,6 +7,8 @@ import YuzenMenu from "./YuzenMenu";
 export interface SecenekOgesi {
   value: string;
   label: string;
+  /** Verilirse bu seçeneğin üstüne küçük bir grup başlığı yazılır */
+  grup?: string;
 }
 
 interface Props {
@@ -14,6 +16,8 @@ interface Props {
   seciliDeger: string;
   onDegistir: (deger: string) => void;
   placeholder?: string;
+  /** Değer boşken kutuda, boş seçeneğin adı yerine soluk yazılır (ör. "Tur ya da ay seçin") */
+  bosYazi?: string;
   compact?: boolean;
   disabled?: boolean;
   sadeceYazi?: boolean;
@@ -25,6 +29,7 @@ export default function OzelSecici({
   seciliDeger,
   onDegistir,
   placeholder = "Seçiniz...",
+  bosYazi,
   compact = false,
   disabled = false,
   sadeceYazi = false,
@@ -97,8 +102,14 @@ export default function OzelSecici({
               }`
         }
       >
-        <span className={sadeceYazi ? "whitespace-nowrap" : "font-semibold truncate"}>
-          {seciliOge ? seciliOge.label : placeholder}
+        <span
+          className={
+            sadeceYazi
+              ? "whitespace-nowrap"
+              : `font-semibold truncate ${bosYazi && !aktifSecimVar ? "text-stone-400" : ""}`
+          }
+        >
+          {bosYazi && !aktifSecimVar ? bosYazi : seciliOge ? seciliOge.label : placeholder}
         </span>
         <ChevronDown
           className={`shrink-0 transition-transform duration-200 ${
@@ -122,8 +133,13 @@ export default function OzelSecici({
           {secenekler.map((sec) => {
             const secili = sec.value === seciliDeger;
             return (
+              <React.Fragment key={sec.value}>
+              {sec.grup && (
+                <p className="px-3.5 pt-2.5 pb-1 mt-1 border-t border-stone-100 text-[10px] font-bold text-stone-400 select-none">
+                  {sec.grup}
+                </p>
+              )}
               <button
-                key={sec.value}
                 type="button"
                 onClick={() => {
                   onDegistir(sec.value);
@@ -140,6 +156,7 @@ export default function OzelSecici({
                   <Check className="w-3.5 h-3.5 text-[var(--ns-accent-text,#9E7538)] shrink-0" />
                 )}
               </button>
+              </React.Fragment>
             );
           })}
         </YuzenMenu>

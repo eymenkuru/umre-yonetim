@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useRef, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import {
   Check,
   ChevronDown,
@@ -11,6 +11,7 @@ import {
   PhoneCall,
   Plus,
   UserPlus,
+  X,
 } from "lucide-react";
 import { TurPaketi, turGecmisMi } from "./TurHesaplayici";
 import OzelSecici from "./OzelSecici";
@@ -21,6 +22,8 @@ import {
   OnKayit,
   OnKayitDurumu,
   bugunIso,
+  donemAdi,
+  gelecekAylar,
   onKayitAcikMi,
 } from "../lib/onKayit";
 import { buyukYaz } from "../lib/buyukHarf";
@@ -30,15 +33,16 @@ interface Props {
   turlar: TurPaketi[];
   onDegistir: (yeniListe: OnKayit[]) => void;
   onKaydaCevir: (kayit: OnKayit) => void;
-  aranacakSayisi: number;
+  bekleyenSayisi: number;
+  acik: boolean;
   onKapat: () => void;
 }
 
-const DURUMLAR: { id: OnKayitDurumu; ad: string; nokta: string }[] = [
-  { id: "aranacak", ad: "Aranacak", nokta: "bg-[var(--ns-accent,#DFB468)]" },
-  { id: "dusunuyor", ad: "Düşünüyor", nokta: "bg-stone-400" },
-  { id: "kayit", ad: "Kayıt oldu", nokta: "bg-emerald-600" },
-  { id: "vazgecti", ad: "Vazgeçti", nokta: "bg-red-600" },
+const DURUMLAR: { id: OnKayitDurumu; ad: string; renk: string }[] = [
+  { id: "aranacak", ad: "Bilgi aldı", renk: "#5B8FB9" },
+  { id: "dusunuyor", ad: "Düşünüyor", renk: "#A09A92" },
+  { id: "kayit", ad: "Kayıt oldu", renk: "#3E9B76" },
+  { id: "vazgecti", ad: "Vazgeçti", renk: "#C4696C" },
 ];
 
 const BOS_FORM = { adSoyad: "", telefon: "", turId: "", kisi: 1, digerIsimler: [] as string[], not: "" };
@@ -46,6 +50,11 @@ const BOS_FORM = { adSoyad: "", telefon: "", turId: "", kisi: 1, digerIsimler: [
 const ETIKET = "block text-[11px] font-semibold text-stone-500 mb-1";
 const KUTU =
   "w-full h-9 border border-stone-200 rounded-xl px-3 text-xs font-semibold bg-white text-stone-800 focus:outline-none focus:border-[var(--ns-accent,#DFB468)]";
+
+// "Hangi tur" kutusunda aylar, tur numaralarıyla karışmasın diye bu ön ekle durur
+const AY = "ay:";
+
+const BASLIK = "text-sm font-semibold text-stone-800";
 
 const tarihYaz = (iso: string) => iso.split("-").reverse().join(".");
 
@@ -61,7 +70,8 @@ export default function OnKayitSayfasi({
   turlar,
   onDegistir,
   onKaydaCevir,
-  aranacakSayisi,
+  bekleyenSayisi,
+  acik,
   onKapat,
 }: Props) {
   const [form, setForm] = useState(BOS_FORM);
@@ -74,13 +84,18 @@ export default function OnKayitSayfasi({
 
   const kaydedilebilir = Boolean(form.adSoyad.trim() || form.telefon.trim());
 
-  const acikKayitlar = kayitlar
-    .filter(onKayitAcikMi)
-    .sort(
-      (a, b) =>
-        Number(b.durum === "aranacak") - Number(a.durum === "aranacak") || b.id - a.id
-    );
-  const kapananlar = kayitlar.filter((k) => !onKayitAcikMi(k)).sort((a, b) => b.id - a.id);
+  // Durumu değişen satır gözün önünden kaçmasın: pencere yeniden açılana kadar
+  // bulunduğu bölümde kalır (true: bekleyenler, false: sonuçlananlar)
+  const [yerindeKalan, setYerindeKalan] = useState<Record<number, boolean>>({});
+  const [oncekiAcik, setOncekiAcik] = useState(acik);
+  if (acik !== oncekiAcik) {
+    setOncekiAcik(acik);
+    if (acik) setYerindeKalan({});
+  }
+  const bekleyenlerdeMi = (k: OnKayit) => yerindeKalan[k.id] ?? onKayitAcikMi(k);
+
+  const acikKayitlar = kayitlar.filter(bekleyenlerdeMi).sort((a, b) => b.id - a.id);
+  const kapananlar = kayitlar.filter((k) => !bekleyenlerdeMi(k)).sort((a, b) => b.id - a.id);
 
   const formuTemizle = () => {
     setForm(BOS_FORM);
@@ -93,7 +108,8 @@ export default function OnKayitSayfasi({
     const alanlar = {
       adSoyad: form.adSoyad.trim().toLocaleUpperCase("tr-TR"),
       telefon: form.telefon.trim(),
-      turId: form.turId ? Number(form.turId) : null,
+      turId: form.turId && !form.turId.startsWith(AY) ? Number(form.turId) : null,
+      donem: form.turId.startsWith(AY) ? form.turId.slice(AY.length) : null,
       kisi: form.kisi,
       not: form.not.trim(),
       digerIsimler: form.digerIsimler
@@ -121,7 +137,11 @@ export default function OnKayitSayfasi({
     setForm({
       adSoyad: k.adSoyad,
       telefon: k.telefon,
-      turId: k.turId ? String(k.turId) : "",
+      turId: turlar.some((t) => t.id === k.turId)
+        ? String(k.turId)
+        : k.donem
+        ? AY + k.donem
+        : "",
       kisi: k.kisi,
       not: k.not,
       digerIsimler: k.digerIsimler || [],
@@ -133,8 +153,23 @@ export default function OnKayitSayfasi({
 
   const durumDegistir = (k: OnKayit, durum: OnKayitDurumu) => {
     setKayitSoruId(null);
+    if (durum === k.durum) return;
+    const eski = k.durum;
+    setYerindeKalan((p) => ({ ...p, [k.id]: bekleyenlerdeMi(k) }));
     onDegistir(kayitlar.map((x) => (x.id === k.id ? { ...x, durum } : x)));
+    if (durum === "vazgecti") {
+      bildir(`${k.adSoyad || k.telefon} vazgeçti olarak işaretlendi.`, {
+        eylem: { etiket: "Geri Al", onClick: () => durumuGeriAlRef.current(k.id, eski) },
+      });
+    }
   };
+
+  // Bildirim ekrandayken liste değişmiş olabilir: geri alma güncel liste üzerinden yapılır
+  const durumuGeriAlRef = useRef<(id: number, durum: OnKayitDurumu) => void>(() => {});
+  useEffect(() => {
+    durumuGeriAlRef.current = (id, durum) =>
+      onDegistir(kayitlar.map((x) => (x.id === id ? { ...x, durum } : x)));
+  });
 
   const sil = (k: OnKayit) => {
     onDegistir(kayitlar.filter((x) => x.id !== k.id));
@@ -142,11 +177,23 @@ export default function OnKayitSayfasi({
     bildir(`${k.adSoyad || k.telefon} ön kayıttan silindi.`, { tur: "silme" });
   };
 
+  // Turu açılmış aylar listede yazmaz (o tur zaten üstte); düzenlenen kaydın ayı hep durur
+  const seciliAy = form.turId.startsWith(AY) ? form.turId.slice(AY.length) : "";
+  const turuOlanAylar = turlar.filter((t) => !turGecmisMi(t)).map((t) => (t.baslangicTarihi || "").slice(0, 7));
+  const aylar = [...new Set([...gelecekAylar(), seciliAy])]
+    .filter((a) => a && (a === seciliAy || !turuOlanAylar.includes(a)))
+    .sort();
+
   const turSecenekleri = [
-    { value: "", label: "Tur belli değil" },
+    { value: "", label: "Belli değil" },
     ...turlar
       .filter((t) => !turGecmisMi(t) || String(t.id) === form.turId)
       .map((t) => ({ value: String(t.id), label: t.ad })),
+    ...aylar.map((a, i) => ({
+      value: AY + a,
+      label: donemAdi(a),
+      grup: i === 0 ? "Turu henüz açılmadı" : undefined,
+    })),
   ];
 
   const satir = (k: OnKayit) => {
@@ -164,9 +211,10 @@ export default function OnKayitSayfasi({
       <div key={k.id}>
         <button
           type="button"
+          data-soluk={bekleyenlerdeMi(k) && !onKayitAcikMi(k) ? "" : undefined}
           onClick={() => setAcikId(acik ? null : k.id)}
           aria-expanded={acik}
-          className="touch-manipulation w-full px-4 sm:px-5 py-3 flex items-center gap-3 text-left hover:bg-stone-50 transition"
+          className="touch-manipulation w-full px-4 sm:px-5 py-3 flex items-center gap-3 text-left hover:bg-stone-50 transition data-[soluk]:opacity-50"
         >
           <span className="min-w-0 flex-1">
             <span className="block text-sm font-bold text-stone-900 truncate">
@@ -175,13 +223,13 @@ export default function OnKayitSayfasi({
             <span className="block text-[11px] text-stone-500 truncate mt-0.5">
               {k.kisi} kişi
               {kaydedilen > 0 && kaydedilen < k.kisi && ` (${kaydedilen} kaydedildi)`} •{" "}
-              {tur?.ad || "Tur belli değil"}
+              {tur?.ad || (k.donem ? `${donemAdi(k.donem)}, tur açılmadı` : "Tur belli değil")}
               {k.not && !acik && ` • ${k.not}`}
             </span>
           </span>
           {!acik && (
             <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-stone-600 shrink-0">
-              <span className={`w-1.5 h-1.5 rounded-full ${durum.nokta}`} />
+              <span className="w-2 h-2 rounded-full" style={{ backgroundColor: durum.renk }} />
               {durum.ad}
             </span>
           )}
@@ -194,40 +242,14 @@ export default function OnKayitSayfasi({
 
         {acik && (
           <div className="px-4 sm:px-5 pb-4 space-y-3 animate-ns-enter">
-            <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
-              <p className="min-w-0 text-xs text-stone-600 leading-relaxed whitespace-pre-wrap break-words">
-                {k.telefon && <strong className="text-stone-800">{k.telefon}</strong>}
-                {k.telefon && " • "}
-                {tarihYaz(k.tarih)} tarihinde aradı
-                {Boolean(k.digerIsimler?.length) &&
-                  `\nYanındakiler: ${k.digerIsimler?.join(", ")}`}
-                {k.not && `\n${k.not}`}
-              </p>
-              <div className="flex gap-1 shrink-0 sm:-mr-2.5">
-                {DURUMLAR.map((d) => (
-                  <button
-                    key={d.id}
-                    type="button"
-                    onClick={() =>
-                      d.id === "kayit" && k.durum !== "kayit"
-                        ? setKayitSoruId(k.id)
-                        : durumDegistir(k, d.id)
-                    }
-                    aria-pressed={d.id === k.durum}
-                    className={`touch-manipulation h-7 px-2 sm:px-2.5 rounded-lg text-[11px] font-semibold whitespace-nowrap inline-flex items-center gap-1.5 transition ${
-                      d.id === k.durum
-                        ? "ring-1 ring-inset ring-stone-400 text-stone-900"
-                        : "text-stone-500 hover:text-stone-800"
-                    }`}
-                  >
-                    {d.id === k.durum && (
-                      <span className={`w-1.5 h-1.5 rounded-full ${d.nokta}`} />
-                    )}
-                    {d.ad}
-                  </button>
-                ))}
-              </div>
-            </div>
+            <p className="ns-kopyalanir min-w-0 text-xs text-stone-600 leading-relaxed whitespace-pre-wrap break-words">
+              {k.telefon && <strong className="text-stone-800">{k.telefon}</strong>}
+              {k.telefon && " • "}
+              {tarihYaz(k.tarih)} tarihinde aradı
+              {Boolean(k.digerIsimler?.length) &&
+                `\nYanındakiler: ${k.digerIsimler?.join(", ")}`}
+              {k.not && `\n${k.not}`}
+            </p>
 
             {kayitSoruId === k.id && k.durum !== "kayit" && (
               <div className="rounded-xl border border-stone-200 bg-stone-50 px-3.5 py-3 flex flex-wrap items-center justify-between gap-2.5 animate-ns-enter">
@@ -256,7 +278,34 @@ export default function OnKayitSayfasi({
               </div>
             )}
 
-            <div className="flex items-center gap-1.5">
+            <div className="flex flex-col lg:flex-row lg:items-center gap-3">
+            <div className="flex p-0.5 rounded-lg bg-stone-100 lg:shrink-0 self-stretch sm:self-start lg:self-auto">
+              {DURUMLAR.map((d) => {
+                const secili = d.id === k.durum;
+                return (
+                  <button
+                    key={d.id}
+                    type="button"
+                    onClick={() =>
+                      d.id === "kayit" && !secili ? setKayitSoruId(k.id) : durumDegistir(k, d.id)
+                    }
+                    aria-pressed={secili}
+                    style={
+                      secili
+                        ? { backgroundColor: `color-mix(in srgb, ${d.renk} 26%, transparent)` }
+                        : undefined
+                    }
+                    className={`touch-manipulation flex-1 sm:flex-none h-7 px-1.5 sm:px-3 rounded-md text-[11px] font-semibold whitespace-nowrap inline-flex items-center justify-center gap-1.5 transition-colors duration-200 ${
+                      secili ? "text-stone-900" : "text-stone-500 hover:text-stone-800"
+                    }`}
+                  >
+                    <span className="w-1.5 h-1.5 rounded-full" style={{ backgroundColor: d.renk }} />
+                    {d.ad}
+                  </button>
+                );
+              })}
+            </div>
+            <div className="flex flex-1 items-center gap-1.5 lg:justify-end">
               {k.durum !== "kayit" && kayitSoruId !== k.id && (
                 <button
                   type="button"
@@ -286,7 +335,7 @@ export default function OnKayitSayfasi({
                   </a>
                 </>
               )}
-              <div className="ml-auto -mr-1.5 flex items-center gap-1 shrink-0">
+              <div className="ml-auto lg:ml-1 -mr-1.5 flex items-center gap-1 shrink-0">
                 <button
                   type="button"
                   title="Düzenle"
@@ -298,6 +347,7 @@ export default function OnKayitSayfasi({
                 <SilDugmesi ad={k.adSoyad || k.telefon} onOnayla={() => sil(k)} />
               </div>
             </div>
+            </div>
           </div>
         )}
       </div>
@@ -305,38 +355,39 @@ export default function OnKayitSayfasi({
   };
 
   return (
-    <div
-      role="dialog"
-      aria-label="Ön Kayıt"
-      className="h-full bg-white rounded-2xl border border-stone-200 shadow-2xl overflow-hidden flex flex-col"
-    >
-      {/* Düğme, üst çubuktaki Ön Kayıt düğmesinin tam üstünde durur (ölçüler: .ns-ok-panel) */}
-      <div className="shrink-0 flex items-center justify-between gap-3 pl-4 sm:pl-5 pr-4 md:pr-5 pt-[calc(var(--ok-ust)-1px)] pb-3">
-        <h2 className="ns-ok-icerik text-lg md:text-xl font-semibold tracking-wide text-stone-800 truncate">
-          Ön Kayıt
-        </h2>
-        <div className="w-[var(--ok-alan)] shrink-0">
-          <button
-            type="button"
-            onClick={onKapat}
-            title="Ön Kayıt'ı kapat"
-            className="ns-ok-dugme ns-grad-btn touch-manipulation relative gap-2 text-xs rounded-xl font-bold flex items-center justify-center whitespace-nowrap shadow-xs"
-          >
-            <PhoneCall className="w-4 h-4 shrink-0" />
-            <span className="ns-ok-yazi">Ön Kayıt</span>
-            {aranacakSayisi > 0 && (
-              <span className="absolute -top-1.5 -right-1.5 min-w-[18px] h-[18px] px-1 rounded-full bg-red-600 text-white text-[10px] font-bold leading-none flex items-center justify-center ring-2 ring-white">
-                {aranacakSayisi > 99 ? "99+" : aranacakSayisi}
-              </span>
-            )}
-          </button>
-        </div>
+    <>
+      {/* Üst çubuktaki Ön Kayıt düğmesinin çerçevesi: büyüyüp sayfanın çerçevesi olur */}
+      <div
+        role="dialog"
+        aria-label="Ön Kayıt"
+        className={`ns-ok-cerceve border border-stone-200 ${acik ? "bg-white shadow-2xl" : "bg-stone-50"}`}
+      >
+      {/* Düğmenin simgesi ve yazısı: çerçeveyle sola kayıp sayfanın başlığı olur */}
+      <div className={`ns-ok-baslik font-semibold ${acik ? "text-stone-800" : "text-stone-600"}`}>
+        <PhoneCall className="w-4 h-4 text-[var(--ns-accent-text,#B88B4A)] shrink-0" />
+        <span className="ns-ok-yazi text-xs">Ön Kayıt</span>
       </div>
 
-      <div className="ns-ok-icerik flex-1 min-h-0 overflow-y-auto overscroll-contain [scrollbar-gutter:auto] md:overflow-hidden md:flex md:flex-col">
-      <form onSubmit={kaydet} className="px-4 sm:px-5 pt-2 pb-4 border-b border-stone-200 md:shrink-0">
-        <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-          <div className="min-w-0">
+      <div className="ns-ok-ic flex flex-col">
+      {/* Başlık şeridinin tamamı kapatma düğmesidir */}
+      <button
+        type="button"
+        onClick={onKapat}
+        aria-label="Ön Kayıt'ı kapat"
+        className="ns-ok-serit ns-ok-icerik touch-manipulation shrink-0 w-full flex items-center justify-end px-5 text-stone-400 hover:text-stone-700 cursor-pointer"
+      >
+        <span title="Ön Kayıt'ı kapat" className="inline-flex p-2 -m-2"><X className="w-5 h-5" /></span>
+      </button>
+
+      {/* Bilgisayarda solda form, sağda bekleyenler; telefonda alt alta */}
+      <div className="ns-ok-icerik flex-1 min-h-0 overflow-y-auto overscroll-contain [scrollbar-gutter:auto] border-t border-stone-200 md:overflow-hidden md:flex">
+      <form
+        onSubmit={kaydet}
+        className="px-4 sm:px-5 pt-4 pb-3.5 bg-stone-50/60 border-b border-stone-200 md:border-b-0 md:border-r md:w-[320px] lg:w-[360px] md:shrink-0 md:overflow-y-auto [scrollbar-gutter:auto]"
+      >
+        <h3 className={BASLIK}>{duzenlenenId !== null ? "Kaydı düzenle" : "Yeni ön kayıt"}</h3>
+        <div className="mt-3.5 grid grid-cols-2 md:grid-cols-5 gap-x-3 gap-y-3">
+          <div className="min-w-0 md:col-span-5">
             <label htmlFor="ok-ad" className={ETIKET}>Ad soyad</label>
             <input
               id="ok-ad"
@@ -348,7 +399,7 @@ export default function OnKayitSayfasi({
               className={KUTU}
             />
           </div>
-          <div className="min-w-0">
+          <div className="min-w-0 md:col-span-3">
             <label htmlFor="ok-tel" className={ETIKET}>Telefon</label>
             <input
               id="ok-tel"
@@ -360,16 +411,7 @@ export default function OnKayitSayfasi({
               className={KUTU}
             />
           </div>
-          <div className="min-w-0">
-            <span className={ETIKET}>Hangi tur</span>
-            <OzelSecici
-              compact={true}
-              secenekler={turSecenekleri}
-              seciliDeger={form.turId}
-              onDegistir={(v) => setForm({ ...form, turId: v })}
-            />
-          </div>
-          <div className="min-w-0">
+          <div className="min-w-0 md:col-span-2">
             <span className={ETIKET}>Kaç kişi</span>
             <div className="ns-kutu h-9 flex items-center justify-between border rounded-xl px-1">
               <button
@@ -392,11 +434,21 @@ export default function OnKayitSayfasi({
               </button>
             </div>
           </div>
+          <div className="min-w-0 md:col-span-5">
+            <span className={ETIKET}>Hangi tur ya da ay</span>
+            <OzelSecici
+              compact={true}
+              secenekler={turSecenekleri}
+              seciliDeger={form.turId}
+              bosYazi="Tur ya da ay seçin"
+              onDegistir={(v) => setForm({ ...form, turId: v })}
+            />
+          </div>
           {form.kisi > 1 && (
-            <div className="col-span-2 md:col-span-4 animate-ns-enter">
+            <div className="col-span-2 md:col-span-5 animate-ns-enter">
               <span className={ETIKET}>Yanındakiler (isteğe bağlı)</span>
               {/* Kalabalık gruplarda form uzamasın diye kendi içinde kayar */}
-              <div className="grid grid-cols-2 md:grid-cols-4 gap-x-3 gap-y-2 max-h-[124px] overflow-y-auto [scrollbar-gutter:auto]">
+              <div className="grid grid-cols-2 gap-2 max-h-[124px] overflow-y-auto [scrollbar-gutter:auto]">
                 {Array.from({ length: form.kisi - 1 }, (_, i) => (
                   <input
                     key={i}
@@ -418,22 +470,23 @@ export default function OnKayitSayfasi({
               </div>
             </div>
           )}
-          <div className="col-span-2 md:col-span-4 flex items-end gap-2">
-          <div className="flex-1 min-w-0">
+          <div className="col-span-2 md:col-span-5 min-w-0">
             <label htmlFor="ok-not" className={ETIKET}>Not</label>
-            <input
+            <textarea
               id="ok-not"
+              rows={3}
               placeholder="Eşiyle konuşup dönecek"
               value={form.not}
               onChange={(e) => setForm({ ...form, not: e.target.value })}
-              className={KUTU}
+              className={`${KUTU.replace("h-9 ", "")} block py-2.5 leading-relaxed resize-none`}
             />
           </div>
+          <div className="col-span-2 md:col-span-5 flex gap-2">
             {duzenlenenId !== null && (
               <button
                 type="button"
                 onClick={formuTemizle}
-                className="touch-manipulation h-9 px-4 rounded-xl border border-stone-200 bg-white text-stone-600 text-xs font-bold hover:bg-stone-50"
+                className="touch-manipulation h-10 px-4 rounded-xl border border-stone-200 bg-white text-stone-600 text-xs font-bold hover:bg-stone-50"
               >
                 Vazgeç
               </button>
@@ -441,7 +494,7 @@ export default function OnKayitSayfasi({
             <button
               type="submit"
               disabled={!kaydedilebilir}
-              className="ns-grad-btn touch-manipulation h-9 px-5 rounded-xl text-xs font-bold inline-flex items-center justify-center gap-1.5 disabled:opacity-40 disabled:cursor-not-allowed"
+              className="ns-grad-btn touch-manipulation flex-1 h-10 px-5 rounded-xl text-xs font-bold inline-flex items-center justify-center gap-1.5 disabled:opacity-40 disabled:cursor-not-allowed"
             >
               <Check className="w-4 h-4" />
               {duzenlenenId !== null ? "Güncelle" : "Kaydet"}
@@ -450,13 +503,25 @@ export default function OnKayitSayfasi({
         </div>
       </form>
 
-      <div className="md:flex-1 md:min-h-0 md:overflow-y-auto overscroll-contain [scrollbar-gutter:auto]">
+      <div className="md:flex-1 md:min-w-0 md:overflow-y-auto overscroll-contain [scrollbar-gutter:auto] md:flex md:flex-col">
+      <div className="px-4 sm:px-5 pt-4 pb-2 flex items-center gap-2">
+        <h3 className={BASLIK}>Bekleyenler</h3>
+        {acikKayitlar.length > 0 && (
+          <span className="min-w-5 h-5 px-1.5 rounded-full bg-stone-100 text-stone-600 text-[11px] font-bold tabular-nums inline-flex items-center justify-center">
+            {kayitlar.filter(onKayitAcikMi).length}
+          </span>
+        )}
+      </div>
 
       {acikKayitlar.length === 0 ? (
-        <div className="py-12 text-center text-stone-500">
-          <PhoneCall className="w-7 h-7 mx-auto text-stone-300" />
-          <p className="mt-3 text-sm font-semibold">Bekleyen ön kayıt yok</p>
-          <p className="mt-1 text-xs">Arayan kişiyi yukarıdan ekleyin, burada görünsün.</p>
+        <div className="md:flex-1 px-6 py-10 flex flex-col items-center justify-center text-center">
+          <span className="w-16 h-16 rounded-full bg-[var(--ns-accent-soft,rgba(223,180,104,0.16))] text-[var(--ns-accent-text,#B88B4A)] flex items-center justify-center">
+            <PhoneCall className="w-7 h-7" />
+          </span>
+          <p className="mt-4 text-base font-semibold text-stone-800">Bekleyen kimse yok</p>
+          <p className="mt-1 max-w-[260px] text-xs leading-relaxed text-stone-500">
+            Arayıp bilgi alan kişiyi formdan ekleyin. Kaydı kesinleşene kadar burada durur.
+          </p>
         </div>
       ) : (
         <div className="divide-y divide-stone-100">
@@ -486,6 +551,13 @@ export default function OnKayitSayfasi({
       )}
       </div>
       </div>
-    </div>
+      </div>
+      </div>
+      {bekleyenSayisi > 0 && (
+        <span className="ns-ok-rozet absolute min-w-[18px] h-[18px] px-1 rounded-full bg-[var(--ns-accent,#DFB468)] text-[var(--ns-accent-fg,#111113)] text-[10px] font-bold leading-none flex items-center justify-center">
+          {bekleyenSayisi > 99 ? "99+" : bekleyenSayisi}
+        </span>
+      )}
+    </>
   );
 }

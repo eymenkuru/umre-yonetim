@@ -82,14 +82,14 @@ export const AYAR_SAYFALARI: AyarSayfasi[] = [
     id: "gelismis",
     grup: "Veri",
     baslik: "Gelişmiş & Kurulum",
-    aciklama: "İlk kurulum / devir sihirbazı ve test (geliştirici) özellikleri",
+    aciklama: "İlk kurulum ve devir ve test (geliştirici) özellikleri",
     Ikon: Wrench,
   },
   {
     id: "kilavuz",
     grup: "Yardım",
     baslik: "Kullanım Kılavuzu & İpuçları",
-    aciklama: "Sekme sekme kullanım rehberi ve sıkça sorulan sorular",
+    aciklama: "Adım adım kullanım rehberi ve sıkça sorulan sorular",
     Ikon: BookOpen,
   },
 ];

@@ -1013,7 +1013,7 @@ export default function TurDuzenleModali({
                   <div className="flex items-center justify-between gap-2 shrink-0">
                     <p className="text-[10px] font-bold uppercase tracking-wider text-stone-400 flex items-center gap-1.5 truncate">
                       <Receipt className="w-3.5 h-3.5 text-[var(--ns-accent-text,#9E7538)] shrink-0" />
-                      <span className="truncate">Ekstra &amp; Sabit Operasyon Giderleri</span>
+                      <span className="truncate">Ekstra Giderler</span>
                     </p>
                     <span className="text-[10.5px] sm:text-[11px] font-bold text-[var(--ns-accent-text,#9E7538)] shrink-0">
                       +{kisiBasiEkstraUsd.toFixed(1)} $ / kişi

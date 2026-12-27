@@ -26,6 +26,7 @@ import {
 import * as XLSX from "xlsx";
 import { TurPaketi, Umreci, TaksitKalemi, turGecmisMi } from "./TurHesaplayici";
 import { AktarilanOnKayit } from "../lib/onKayit";
+import { isimNotunuAyikla } from "../lib/isimNotu";
 import PasaportTarayici, { TopluIslemModu } from "./PasaportTarayici";
 import TurSecici from "./TurSecici";
 import OzelSecici from "./OzelSecici";
@@ -35,6 +36,8 @@ import HizliOdaSecici from "./HizliOdaSecici";
 import { paraBicimle, kisaCinsiyet, trSayi } from "../lib/bicim";
 import { yeniId } from "../lib/kimlik";
 import { hataKaydet } from "../lib/hataKaydi";
+import { pasaportSureUyarisi } from "../lib/pasaportSuresi";
+import PasaportBitisEtiketi from "./PasaportBitisEtiketi";
 
 import BildirimKutusu from "./BildirimKutusu";
 import { bildir } from "./BildirimKutusu";
@@ -93,6 +96,7 @@ type DurumFiltresi =
   | "pasaport-eksik"
   | "vize-eksik"
   | "canta-eksik"
+  | "sure-yetmiyor"
   | "borclu"
   | "tamam";
 
@@ -557,14 +561,26 @@ export default function UmreciTakip({
       yolcu: Umreci;
     }[] = [];
 
-    excelSatirlar.forEach((satir, idx) => {
-      if (haricTutulanExcelSatirlar.includes(idx)) return;
-
-      const tamAd = excelEsleme.adSoyad
+    const satirAdi = (satir: (typeof excelSatirlar)[number]) =>
+      excelEsleme.adSoyad
         ? (satir[excelEsleme.adSoyad] || "").trim()
         : `${excelEsleme.ad ? satir[excelEsleme.ad] || "" : ""} ${
             excelEsleme.soyad ? satir[excelEsleme.soyad] || "" : ""
           }`.trim();
+
+    // Pasaportla adı düzelen kişi ("AYBÜKE (7 YAŞ) YAZICI" → "AYBÜKE YAZICI") Excel tekrar
+    // yüklenince ikinci kez eklenmesin. Aynı sade ada iki satır düşüyorsa eşleştirilmez.
+    const sadeAnahtar = (ad: string) => isimEslesmeAnahtari(isimNotunuAyikla(ad));
+    const sadeSayac = new Map<string, number>();
+    excelSatirlar.forEach((satir) => {
+      const k = sadeAnahtar(satirAdi(satir));
+      if (k) sadeSayac.set(k, (sadeSayac.get(k) || 0) + 1);
+    });
+
+    excelSatirlar.forEach((satir, idx) => {
+      if (haricTutulanExcelSatirlar.includes(idx)) return;
+
+      const tamAd = satirAdi(satir);
       if (!tamAd) return;
 
       const pasaport = (excelEsleme.pasaportNo ? satir[excelEsleme.pasaportNo] || "" : "")
@@ -588,13 +604,26 @@ export default function UmreciTakip({
         ? sayiParse(satir[excelEsleme.odenenTutar] || "")
         : null;
 
-      const mevcut = umreciler.find(
+      const birebir = umreciler.find(
         (u) =>
           u.turId === hedefTur.id &&
           ((tc && u.tcNo === tc) ||
             (pasaport && excelNorm(u.pasaportNo) === excelNorm(pasaport)) ||
             isimEslesmeAnahtari(u.adSoyad) === isimEslesmeAnahtari(tamAd))
       );
+      const sadeAd = sadeAnahtar(tamAd);
+      const sadeAdaylar =
+        !birebir && sadeSayac.get(sadeAd) === 1
+          ? umreciler.filter(
+              (u) => u.turId === hedefTur.id && sadeAnahtar(u.adSoyad) === sadeAd
+            )
+          : [];
+      const mevcut = birebir ?? (sadeAdaylar.length === 1 ? sadeAdaylar[0] : undefined);
+      // Kayıttaki ad zaten notsuzsa Excel'deki not geri gelmesin
+      const kayitAdiKalsin =
+        mevcut !== undefined &&
+        sadeAnahtar(mevcut.adSoyad) === sadeAd &&
+        isimEslesmeAnahtari(mevcut.adSoyad) === sadeAd;
 
       const odaTipiSec = odaTipiMetindenBul(odaHam, mevcut?.odaTipi);
 
@@ -659,7 +688,10 @@ export default function UmreciTakip({
           durum: "guncelle",
           yolcu: {
             ...mevcut,
-            adSoyad: tamAd.toLocaleUpperCase("tr-TR"),
+            adSoyad:
+              kayitAdiKalsin && isimEslesmeAnahtari(tamAd) !== sadeAd
+                ? mevcut.adSoyad
+                : tamAd.toLocaleUpperCase("tr-TR"),
             pasaportNo: pasaport || mevcut.pasaportNo,
             tcNo: tc || mevcut.tcNo,
             telefon: tel || mevcut.telefon,
@@ -1413,6 +1445,12 @@ export default function UmreciTakip({
   const pasaportEksikSayisi = sayacTabanUmreciler.filter(
     (u) => !u.pasaportTeslim
   ).length;
+  const sureYetmiyorMu = (u: Umreci) =>
+    pasaportSureUyarisi(
+      u.pasaportGecerlilikTarihi,
+      turlar.find((t) => t.id === u.turId)
+    ) !== "";
+  const sureYetmeyenSayisi = sayacTabanUmreciler.filter(sureYetmiyorMu).length;
   const vizeEksikSayisi = sayacTabanUmreciler.filter(
     (u) =>
       !(u.muafGiderler || []).includes("vize") && u.vizeDurumu !== "Onaylandı"
@@ -1464,6 +1502,8 @@ export default function UmreciTakip({
         ? !vizeMuaf && u.vizeDurumu !== "Onaylandı"
         : durumFiltresi === "canta-eksik"
         ? !cantaMuaf && !u.cantaTeslim
+        : durumFiltresi === "sure-yetmiyor"
+        ? sureYetmiyorMu(u)
         : durumFiltresi === "borclu"
         ? !u.ucretsizMi && kalan > 0
         : evrakTamam && (u.ucretsizMi || kalan <= 0);
@@ -1578,10 +1618,11 @@ export default function UmreciTakip({
           <div className="text-[11px] text-stone-500 flex flex-wrap items-center gap-x-2.5 gap-y-0.5 mt-1">
             {u.telefon && (
               <span className="inline-flex items-center gap-1">
-                <Phone className="w-3 h-3 text-stone-400" /> {u.telefon}
+                <Phone className="w-3 h-3 text-stone-400" />{" "}
+                <span className="ns-kopyalanir">{u.telefon}</span>
               </span>
             )}
-            {u.tcNo && <span className="font-mono">T.C.: {u.tcNo}</span>}
+            {u.tcNo && <span className="font-mono">T.C.: <span className="ns-kopyalanir">{u.tcNo}</span></span>}
             {u.referansHoca && (
               <span className="text-[var(--ns-accent-text,#9E7538)] font-semibold">
                 Ref: {u.referansHoca}
@@ -1600,11 +1641,21 @@ export default function UmreciTakip({
                   Veriliş: <strong className="font-mono font-semibold text-stone-700">{kisaTarihGoster(u.pasaportVerilisTarihi)}</strong>
                 </span>
               )}
-              {u.pasaportGecerlilikTarihi && (
-                <span>
-                  Bitiş: <strong className="font-mono font-semibold text-stone-700">{kisaTarihGoster(u.pasaportGecerlilikTarihi)}</strong>
-                </span>
-              )}
+              {u.pasaportGecerlilikTarihi &&
+                (() => {
+                  const uyari = pasaportSureUyarisi(u.pasaportGecerlilikTarihi, turlar.find((t) => t.id === u.turId));
+                  return (
+                    <span className={uyari ? "font-semibold text-red-600" : undefined}>
+                      Bitiş:{" "}
+                      <strong
+                        className={`font-mono font-semibold ${uyari ? "text-red-600" : "text-stone-700"}`}
+                      >
+                        {kisaTarihGoster(u.pasaportGecerlilikTarihi)}
+                      </strong>
+                      {uyari && ` ${uyari}`}
+                    </span>
+                  );
+                })()}
             </div>
           )}
         </td>
@@ -2057,7 +2108,7 @@ export default function UmreciTakip({
 
                     <div className="min-w-0">
                       <label className="h-3 flex items-center text-[9.5px] sm:text-[10px] font-semibold text-stone-500 mb-1 leading-none truncate">
-                        Pas. Bitiş
+                        <PasaportBitisEtiketi bitis={editForm.pasaportGecerlilikTarihi} tur={turlar.find((t) => t.id === Number(editForm.turId))} />
                       </label>
                       <OzelTarihSecici
                         value={editForm.pasaportGecerlilikTarihi || ""}
@@ -2692,6 +2743,11 @@ export default function UmreciTakip({
                     [
                       { id: "tumu", ad: "Tümü", sayi: sayacTabanUmreciler.length },
                       { id: "pasaport-eksik", ad: "Pasaport Eksik", sayi: pasaportEksikSayisi },
+                      ...(sureYetmeyenSayisi > 0 || durumFiltresi === "sure-yetmiyor"
+                        ? ([
+                            { id: "sure-yetmiyor", ad: "Pasaport Süresi", sayi: sureYetmeyenSayisi },
+                          ] as const)
+                        : []),
                       { id: "vize-eksik", ad: "Vize Eksik", sayi: vizeEksikSayisi },
                       { id: "canta-eksik", ad: "Çanta Eksik", sayi: cantaEksikSayisi },
                       { id: "borclu", ad: "Borçlu", sayi: borcluSayisi },
@@ -2773,6 +2829,9 @@ export default function UmreciTakip({
                     acc + (u.ucretsizMi ? 0 : Math.max(0, u.toplamTutar - u.odenenTutar)),
                   0
                 );
+                const grupFiyatsizVar = grup.yolcular.some(
+                  (u) => !u.ucretsizMi && !(u.toplamTutar > 0)
+                );
 
 return (
                   <div
@@ -2828,11 +2887,15 @@ return (
                           className={`px-2.5 py-1 rounded-lg border text-[10.5px] sm:text-[11px] font-bold tabular-nums ${
                             grupKalanAlacak > 0
                               ? "bg-[var(--ns-accent-soft,rgba(223,180,104,0.14))] text-[var(--ns-accent-text,#9E7538)] border-[var(--ns-accent,#DFB468)]/35"
+                              : grupFiyatsizVar
+                              ? "bg-stone-50 text-stone-500 border-stone-200"
                               : "bg-emerald-50 text-emerald-700 border-emerald-200/80"
                           }`}
                         >
                           {grupKalanAlacak > 0
                             ? `Alacak: ${paraGoster(grupKalanAlacak)}`
+                            : grupFiyatsizVar
+                            ? "Fiyat eksik"
                             : "Tahsil Tamam ✓"}
                         </span>
                         <span className="w-7 h-7 rounded-lg bg-white border border-stone-200/90 text-stone-500 group-hover:border-[var(--ns-accent,#DFB468)] group-hover:text-stone-800 flex items-center justify-center transition-colors shrink-0">
@@ -3051,11 +3114,11 @@ return (
                                           {u.telefon && (
                                             <span className="inline-flex items-center gap-1">
                                               <Phone className="w-3 h-3 text-stone-400 shrink-0" />
-                                              <span>{u.telefon}</span>
+                                              <span className="ns-kopyalanir">{u.telefon}</span>
                                             </span>
                                           )}
                                           {u.tcNo && (
-                                            <span className="font-mono">T.C.: {u.tcNo}</span>
+                                            <span className="font-mono">T.C.: <span className="ns-kopyalanir">{u.tcNo}</span></span>
                                           )}
                                           {u.referansHoca && (
                                             <span className="text-[var(--ns-accent-text,#9E7538)] font-semibold">
@@ -3177,9 +3240,9 @@ return (
                                           </strong>
                                         </div>
                                         <div className="truncate">
-                                          <span className="block text-[9px] text-stone-400">
-                                            Pas. Bitiş
-                                          </span>
+                                          <span className="block text-[9px] text-stone-400 truncate">
+<PasaportBitisEtiketi bitis={u.pasaportGecerlilikTarihi} tur={turlar.find((t) => t.id === u.turId)} />
+</span>
                                           <strong className="font-mono font-semibold text-stone-700">
                                             {kisaTarihGoster(u.pasaportGecerlilikTarihi) || "—"}
                                           </strong>
@@ -3314,7 +3377,15 @@ return (
                                         <div className="flex-1 min-w-0 space-y-1">
                                           <div className="flex flex-wrap items-center justify-between gap-x-2 text-[11px] font-bold">
                                             <span className="text-stone-800">
-                                              {paraGoster(u.odenenTutar)} / {paraGoster(u.toplamTutar)}
+                                              {u.toplamTutar > 0 ? (
+                                <>
+                                  {paraGoster(u.odenenTutar)} / {paraGoster(u.toplamTutar)}
+                                </>
+                              ) : u.odenenTutar > 0 ? (
+                                paraGoster(u.odenenTutar)
+                              ) : (
+                                <span className="text-stone-300 font-normal">—</span>
+                              )}
                                             </span>
                                             <span
                                               className={
@@ -3323,8 +3394,8 @@ return (
                                                   : "text-stone-500"
                                               }
                                             >
-                                              {u.toplamTutar === 0
-                                                ? "Belirsiz"
+                                              {!(u.toplamTutar > 0)
+                                                ? u.odenenTutar > 0 ? "Fiyat yok" : ""
                                                 : kalan === 0
                                                 ? "Ödendi ✓"
                                                 : `Kalan: ${paraGoster(kalan)}`}
@@ -4002,7 +4073,9 @@ return (
                     />
                   </div>
                   <div className={`${MK_UCTE_MOBIL} min-w-0`}>
-                    <label className={MK_ETIKET}>Pas. Bitiş</label>
+                    <label className={MK_ETIKET}>
+                      <PasaportBitisEtiketi bitis={pasaportGecerlilikTarihi} tur={aktifTur} />
+                    </label>
                     <OzelTarihSecici
                       value={pasaportGecerlilikTarihi}
                       onChange={(val) => setPasaportGecerlilikTarihi(val)}

@@ -14,7 +14,9 @@
 // =====================================================================
 
 import React from "react";
-import { Moon, Sun, Palette, PanelLeft, Navigation, PlusCircle, Type, Maximize2 } from "lucide-react";
+import { Bell, Moon, Sun, Palette, PanelLeft, Navigation, PlusCircle, Type, Maximize2 } from "lucide-react";
+import { bildir } from "../BildirimKutusu";
+import { bildirimStiliYaz, useBildirimStili } from "../../lib/bildirimStili";
 import type { AyarBolumu, VurguRengi, GenelBakisStili, YanPanelModu, AltBarStili, YaziBoyutuSecenegi } from "../../lib/anasayfaTipleri";
 
 export interface AyarlarGorunumProps {
@@ -75,6 +77,7 @@ export default function AyarlarGorunum({
   setYedekMesaji,
   bolum,
 }: AyarlarGorunumProps) {
+  const bildirimStili = useBildirimStili();
   const goster = (b: AyarBolumu) => !bolum || bolum === b;
   return (
     <div className="bg-white p-4 md:p-6 rounded-2xl border border-stone-200 shadow-xs space-y-4 animate-ns-enter">
@@ -345,6 +348,46 @@ export default function AyarlarGorunum({
         </div>
       )}
 
+      {goster("tema") && (
+        <div className="p-3.5 bg-stone-50 rounded-xl border border-stone-200/80 flex flex-wrap items-center justify-between gap-3">
+          <div className="min-w-0">
+            <p className="font-bold text-stone-800 text-xs md:text-sm flex items-center gap-1.5">
+              <Bell className="w-4 h-4 text-[var(--ns-accent-text,#9E7538)] shrink-0" />
+              Bildirim Görünümü
+            </p>
+            <p className="text-[11px] text-stone-500 mt-0.5">
+              Altta çıkan yeşil ve kırmızı onay kutuları. Cam, eski saydam görünümdür.
+            </p>
+          </div>
+          <div className="flex items-center gap-1 bg-stone-200/70 p-0.5 rounded-lg">
+            {(
+              [
+                { id: "sade", ad: "Sade" },
+                { id: "cam", ad: "Cam" },
+              ] as const
+            ).map((sec) => (
+              <button
+                key={sec.id}
+                type="button"
+                aria-pressed={bildirimStili === sec.id}
+                onClick={() => {
+                  titresimVer(12);
+                  bildirimStiliYaz(sec.id);
+                  bildir(`${sec.ad} görünüm seçildi. Bildirimler böyle çıkacak.`);
+                }}
+                className={`touch-manipulation px-3 py-1 rounded-md text-[11px] font-bold transition ${
+                  bildirimStili === sec.id
+                    ? "bg-[#141416] text-[var(--ns-accent,#DFB468)]"
+                    : "text-stone-600"
+                }`}
+              >
+                {sec.ad}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+
       {goster("duzen") && (
         <div className="p-3.5 bg-stone-50 rounded-xl border border-stone-200/80 flex flex-wrap items-center justify-between gap-3">
           <div className="min-w-0">
@@ -382,6 +425,7 @@ export default function AyarlarGorunum({
               setYanPanelModu("doviz");
               setAltBarStili("cam-kapsul");
               setAnimasyonAktif(true);
+              bildirimStiliYaz("sade");
               localStorage.setItem("nurusiyah_koyu_tema", "false");
               localStorage.setItem("nurusiyah_vurgu_rengi", "gold");
               localStorage.setItem("nurusiyah_yazi_boyutu", "orta");
