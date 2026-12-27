@@ -21,7 +21,6 @@ import {
   Unlock,
   Shuffle,
   Check,
-  AlertTriangle,
   X,
   ChevronUp,
   ChevronDown,
@@ -35,7 +34,7 @@ import {
 import { TurPaketi, Umreci, TaksitKalemi } from "./TurHesaplayici";
 import TurSecici from "./TurSecici";
 import OzelSecici from "./OzelSecici";
-import SilOnayBalonu from "./SilOnayBalonu";
+import SilDugmesi from "./SilDugmesi";
 import OzelTarihSecici from "./OzelTarihSecici";
 import HizliOdaSecici from "./HizliOdaSecici";
 import TurDuzenleModali from "./TurDuzenleModali";
@@ -46,6 +45,7 @@ import { hataKaydet } from "../lib/hataKaydi";
 
 import BildirimKutusu from "./BildirimKutusu";
 import { bildir } from "./BildirimKutusu";
+import { buyukYaz } from "../lib/buyukHarf";
 interface Props {
   tur: TurPaketi;
   turlar?: TurPaketi[];
@@ -149,7 +149,10 @@ export default function TurDetay({
   const [odaFilterTip, setOdaFilterTip] = useState<
     "Tümü" | "2 Kişilik" | "3 Kişilik" | "4 Kişilik"
   >("Tümü");
-  const [silmeOnayiAcik, setSilmeOnayiAcik] = useState<boolean>(false);
+  const yolcuSil = (u: Umreci) => {
+    onUmreciSil(u.id);
+    bildir(`${u.adSoyad} silindi.`, { tur: "silme" });
+  };
   const [turDuzenleAcik, setTurDuzenleAcik] = useState<boolean>(false);
   const [checklistAcik, setChecklistAcik] = useState<boolean>(false);
 
@@ -761,7 +764,7 @@ export default function TurDetay({
       odenenTutar: Math.min(yolcu.toplamTutar, yolcu.odenenTutar + hedefTaksit.tutar),
       taksitPlani: guncelPlan,
     });
-    onOdemeEkle(yolcu.id, hedefTaksit.tutar);
+    bildir(`${yolcu.adSoyad}: ${trSayi(hedefTaksit.tutar)} USD taksit ödemesi alındı.`);
   };
 
   const taksitPlaniniKaldir = (yolcu: Umreci) => {
@@ -1298,9 +1301,10 @@ return (
                       <input
                         type="text"
                         placeholder="AHMET YILMAZ"
+                        autoCapitalize="characters"
                         value={editForm.adSoyad}
                         onChange={(e) =>
-                          setEditForm({ ...editForm, adSoyad: e.target.value })
+                          setEditForm({ ...editForm, adSoyad: buyukYaz(e) })
                         }
                         className="w-full h-8 border border-stone-300 rounded-xl px-2 sm:px-2.5 text-[11px] sm:text-xs font-bold uppercase bg-white focus:outline-none focus:border-[var(--ns-accent,#DFB468)]"
                       />
@@ -1314,9 +1318,10 @@ return (
                         type="text"
                         maxLength={9}
                         placeholder="U12345678"
+                        autoCapitalize="characters"
                         value={editForm.pasaportNo}
                         onChange={(e) =>
-                          setEditForm({ ...editForm, pasaportNo: e.target.value })
+                          setEditForm({ ...editForm, pasaportNo: buyukYaz(e, "en") })
                         }
                         className="w-full h-8 border border-stone-300 rounded-xl px-2 sm:px-2.5 text-[11px] sm:text-xs font-mono font-bold uppercase bg-white focus:outline-none focus:border-[var(--ns-accent,#DFB468)]"
                       />
@@ -1390,7 +1395,7 @@ return (
                       <label className="h-3 flex items-center text-[9.5px] sm:text-[10px] font-semibold text-stone-500 mb-1 leading-none truncate">
                         Yaş Kategorisi
                       </label>
-                      <div className="grid grid-cols-3 gap-0.5 sm:gap-1 bg-white p-0.5 rounded-xl border border-stone-300 h-8 items-center">
+                      <div className="ns-kutu grid grid-cols-3 gap-0.5 sm:gap-1 p-0.5 rounded-xl border h-8 items-center">
                         {(["Yetişkin", "Çocuk", "Bebek"] as const).map((tip) => (
                           <button
                             key={tip}
@@ -1419,7 +1424,7 @@ return (
                         <label className="h-3 flex items-center text-[9.5px] sm:text-[10px] font-semibold text-stone-500 mb-1 leading-none truncate">
                           Cinsiyet
                         </label>
-                        <div className="grid grid-cols-2 gap-0.5 sm:gap-1 bg-white p-0.5 rounded-xl border border-stone-300 h-8 items-center">
+                        <div className="ns-kutu grid grid-cols-2 gap-0.5 sm:gap-1 p-0.5 rounded-xl border h-8 items-center">
                           {(
                             [
                               { val: "Erkek", etiket: "Bay" },
@@ -1471,7 +1476,7 @@ return (
                       <label className="h-3 flex items-center text-[9.5px] sm:text-[10px] font-semibold text-stone-500 mb-1 leading-none truncate">
                         Oda Tipi
                       </label>
-                      <div className="grid grid-cols-3 gap-0.5 sm:gap-1 bg-white p-0.5 rounded-xl border border-stone-300 h-8 items-center">
+                      <div className="ns-kutu grid grid-cols-3 gap-0.5 sm:gap-1 p-0.5 rounded-xl border h-8 items-center">
                         {(
                           [
                             { val: "2 Kişilik", etiket: "2'li" },
@@ -1613,12 +1618,13 @@ return (
                           <input
                             type="text"
                             autoFocus
-                            placeholder="Yeni Temsilci Adı Soyadı..."
+                            placeholder="YENİ TEMSİLCİ ADI SOYADI..."
+                            autoCapitalize="characters"
                             value={editForm.referansHoca || ""}
                             onChange={(e) =>
                               setEditForm({
                                 ...editForm,
-                                referansHoca: e.target.value,
+                                referansHoca: buyukYaz(e),
                               })
                             }
                             className="col-span-2 h-8 border border-stone-300 rounded-xl px-2.5 bg-white text-[11px] sm:text-xs font-semibold uppercase focus:outline-none focus:border-[var(--ns-accent,#DFB468)]"
@@ -1649,7 +1655,7 @@ return (
                           <label className="h-3 flex items-center text-[9.5px] sm:text-[10px] font-semibold text-stone-500 mb-1 leading-none truncate">
                             Görev / Rol
                           </label>
-                          <div className="grid grid-cols-2 gap-0.5 sm:gap-1 bg-white p-0.5 rounded-xl border border-stone-300 h-9 items-center">
+                          <div className="ns-kutu grid grid-cols-2 gap-0.5 sm:gap-1 p-0.5 rounded-xl border h-9 items-center">
                             <button
                               type="button"
                               onClick={() =>
@@ -1706,7 +1712,7 @@ return (
                             className={`touch-manipulation w-full h-9 px-2 sm:px-3 rounded-xl border text-[10px] sm:text-[11px] font-bold inline-flex items-center justify-center gap-1 transition cursor-pointer truncate ${
                               editForm.ucretsizMi
                                 ? "bg-[#141416] text-[var(--ns-accent,#DFB468)] border-[#141416] shadow-2xs"
-                                : "bg-white text-stone-600 border-stone-300 hover:bg-stone-50"
+                                : "ns-kutu text-stone-600"
                             }`}
                           >
                             {editForm.ucretsizMi && (
@@ -1718,7 +1724,7 @@ return (
 
                         <div className="min-w-0">
                           <label className="h-3 flex items-center justify-between gap-1 text-[9.5px] sm:text-[10px] font-semibold text-stone-500 mb-1 leading-none">
-                            <span className="truncate">Anlaşılan ($)</span>
+                            <span className="truncate">Anlaşılan Fiyat</span>
                             {!editForm.ucretsizMi &&
                               listeFiyati > 0 &&
                               editForm.toplamTutar !== listeFiyati && (
@@ -1738,11 +1744,11 @@ return (
                               )}
                           </label>
                           {editForm.ucretsizMi ? (
-                            <div className="w-full h-9 px-2 rounded-xl border border-stone-200 bg-stone-50 flex items-center justify-center text-[11px] sm:text-xs font-bold text-stone-400 tabular-nums select-none truncate">
+                            <div className="w-full h-9 px-2 rounded-xl border border-stone-300 bg-stone-50 flex items-center justify-center text-[11px] sm:text-xs font-bold text-stone-400 tabular-nums select-none truncate">
                               0 $ (Ücretsiz)
                             </div>
                           ) : (
-                            <div className="w-full h-9 px-2 sm:px-2.5 rounded-xl border border-stone-300 bg-white focus-within:border-[var(--ns-accent,#DFB468)] flex items-center transition-colors">
+                            <div className="ns-kutu w-full h-9 px-2 sm:px-2.5 rounded-xl border flex items-center transition-colors">
                               <input
                                 type="number"
                                 min={0}
@@ -1774,7 +1780,7 @@ return (
                         <label className="h-3 flex items-center text-[9.5px] sm:text-[10px] font-semibold text-stone-500 mb-1 leading-none">
                           Maliyet Muafiyetleri (Ödenmeyecek Giderler)
                         </label>
-                        <div className="grid grid-cols-5 gap-1 bg-white p-0.5 rounded-xl border border-stone-300 h-9 items-center">
+                        <div className="ns-kutu grid grid-cols-5 gap-1 p-0.5 rounded-xl border h-9 items-center">
                           {MUAFIYET_SECENEKLERI.map((m) => {
                             const secili = (editForm.muafGiderler || []).includes(m.id);
                             return (
@@ -1868,14 +1874,20 @@ return (
                 );
               })()}
               {onTurSil && (
-                <button
-                  type="button"
-                  onClick={() => setSilmeOnayiAcik((prev) => !prev)}
+                <SilDugmesi
+                  title="Turu Sil"
+                  soru={
+                    <>
+                      <strong>{tur.ad}</strong> silinsin mi?
+                    </>
+                  }
+                  aciklama="Silinen turlardan geri yükleyebilirsiniz."
+                  onOnayla={() => onTurSil(tur.id)}
                   className="touch-manipulation inline-flex items-center gap-1 px-2.5 py-0.5 rounded-md bg-white/[0.06] hover:bg-red-500/20 text-stone-400 hover:text-red-300 border border-white/10 hover:border-red-500/40 text-[11px] font-semibold transition"
                 >
                   <Trash2 className="w-3 h-3" />
                   <span>Turu Sil</span>
-                </button>
+                </SilDugmesi>
               )}
             </div>
 
@@ -1928,38 +1940,6 @@ return (
             </div>
           </div>
         </div>
-
-        {/* İKİ AŞAMALI ŞIK SİLME ONAY KUTUSU */}
-        {silmeOnayiAcik && onTurSil && (
-          <div className="p-3.5 rounded-xl bg-zinc-900/95 border border-red-500/40 flex flex-wrap items-center justify-between gap-3 animate-ns-pop">
-            <div className="flex items-center gap-2.5 text-xs">
-              <AlertTriangle className="w-4 h-4 text-red-400 shrink-0" />
-              <span className="text-stone-200">
-                <strong>{tur.ad}</strong> turunu silmek istediğinize emin misiniz?{" "}
-                <span className="text-stone-400">(Silinenler arşivinden geri yüklenebilir)</span>
-              </span>
-            </div>
-            <div className="flex items-center gap-2 shrink-0">
-              <button
-                type="button"
-                onClick={() => setSilmeOnayiAcik(false)}
-                className="touch-manipulation px-3 py-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-stone-300 text-xs font-semibold transition"
-              >
-                Vazgeç
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setSilmeOnayiAcik(false);
-                  onTurSil(tur.id);
-                }}
-                className="touch-manipulation px-3.5 py-1.5 rounded-lg bg-red-600 hover:bg-red-700 text-white text-xs font-bold transition"
-              >
-                Evet, Turu Sil
-              </button>
-            </div>
-          </div>
-        )}
 
         <div className="w-full bg-zinc-800 h-2 rounded-full overflow-hidden">
           <div
@@ -2486,7 +2466,7 @@ return (
                                 <Edit3 className="w-4 h-4" />
                               </button>
                             )}
-                            <SilOnayBalonu onOnayla={() => onUmreciSil(u.id)} />
+                            <SilDugmesi ad={u.adSoyad} onOnayla={() => yolcuSil(u)} />
                           </div>
                         </td>
                       </tr>
@@ -2655,10 +2635,11 @@ return (
                             <Edit3 className="w-3.5 h-3.5" />
                           </button>
                         )}
-                        <SilOnayBalonu
+                        <SilDugmesi
+                          ad={u.adSoyad}
                           kenarlikli={true}
                           ikonBoyut="sm"
-                          onOnayla={() => onUmreciSil(u.id)}
+                          onOnayla={() => yolcuSil(u)}
                         />
                       </div>
                     </div>

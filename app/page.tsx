@@ -7,7 +7,6 @@ import {
   Plane,
   Users,
   Wallet,
-  RefreshCw,
   Printer,
   Settings,
   Search,
@@ -19,6 +18,7 @@ import {
   ArrowLeftRight,
   Building2,
   Calculator,
+  PhoneCall,
 } from "lucide-react";
 import TurHesaplayici, {
   TurPaketi,
@@ -30,11 +30,14 @@ import UmreciTakip from "./components/UmreciTakip";
 import { pasaportTaramaAktifVeyaTaslakVarMi } from "./components/PasaportTarayici";
 import KasaYonetimi, { Islem } from "./components/KasaYonetimi";
 import ListeYazdirmaAraci, { type CiktiModu } from "./components/ListeYazdirmaAraci";
+import OnKayitSayfasi from "./components/OnKayitSayfasi";
 import Logo from "./components/Logo";
 import GuncellemeModali, { GuncellemeBilgisi } from "./components/GuncellemeModali";
 import { dosyaIndir } from "./lib/dosyaIndir";
 import { trSayi } from "./lib/bicim";
+import { kasaMetinNorm, tahsilatEsitle } from "./lib/kasaTahsilat";
 import { yeniId } from "./lib/kimlik";
+import { AktarilanOnKayit, ON_KAYIT_ANAHTARI, OnKayit, siradakiAd } from "./lib/onKayit";
 import { depoJsonOku, yerelOdalariOku, yerelOdalariYaz } from "./lib/depo";
 import { hataKaydet } from "./lib/hataKaydi";
 import { bulutVerisiniBirlestir } from "./lib/bulutBirlestir";
@@ -76,8 +79,8 @@ import AyarlarOperasyon from "./components/anasayfa/AyarlarOperasyon";
 import AyarlarVeriBulut from "./components/anasayfa/AyarlarVeriBulut";
 import AyarlarKilavuz from "./components/anasayfa/AyarlarKilavuz";
 
-import BildirimKutusu, { GenelBildirim, bildir } from "./components/BildirimKutusu";
-const MEVCUT_SURUM = "1.6.4";
+import BildirimKutusu, { GenelBildirim, SilmeOnayi, bildir } from "./components/BildirimKutusu";
+const MEVCUT_SURUM = "1.6.5";
 const BEKLEYEN_KAYIT_ANAHTARI = "nurusiyah_bulut_bekleyen_v1";
 const SURUM_KONTROL_URL =
   "https://raw.githubusercontent.com/eymenkuru/umre-yonetim/main/public/version.json";
@@ -111,6 +114,7 @@ export default function UmreYonetimApp() {
   const [yazdirCiktiModu, setYazdirCiktiModu] = useState<CiktiModu>(
     "yolcu-listesi"
   );
+  const [onKayitAcik, setOnKayitAcik] = useState<boolean>(false);
   const [umreciEksikFiltresi, setUmreciEksikFiltresi] = useState<boolean>(false);
   const [menuAcik, setMenuAcik] = useState<boolean>(false);
   const [yuklendi, setYuklendi] = useState<boolean>(false);
@@ -427,11 +431,15 @@ export default function UmreYonetimApp() {
   const [usdKur, setUsdKur] = useState<number>(34.5);
   const [sarKur, setSarKur] = useState<number>(9.2);
   const [kurGuncelleniyor, setKurGuncelleniyor] = useState<boolean>(false);
-  const [sonKurSaati, setSonKurSaati] = useState<string>("Bekleniyor...");
 
   const [turlar, setTurlar] = useState<TurPaketi[]>(VARSAYILAN_TURLAR);
   const [silinenTurlar, setSilinenTurlar] = useState<TurPaketi[]>([]);
   const [umreciler, setUmreciler] = useState<Umreci[]>([]);
+  const [onKayitlar, setOnKayitlar] = useState<OnKayit[]>([]);
+  // Yolcu formuna aktarılan, kaydı henüz tamamlanmamış ön kayıt
+  const [aktarilanOnKayit, setAktarilanOnKayit] = useState<AktarilanOnKayit | null>(null);
+  // Bulut ilk kez okunmadan yapılan ön kayıtlar, okuma gelince silinmesin diye işaretlenir
+  const onKayitBekliyorRef = useRef<boolean>(false);
 
   const [bulutDurumu, setBulutDurumu] = useState<string>("Bağlanıyor...");
   const [sablonYenileKey, setSablonYenileKey] = useState<number>(0);
@@ -661,6 +669,7 @@ export default function UmreYonetimApp() {
     setYeniAltSekme(hedef.yeniAlt || "tur");
     setAyarlarAltSekme(hedef.ayarlarAlt);
     setUmreciEksikFiltresi(hedef.eksikFiltre);
+    setOnKayitAcik(Boolean(hedef.onKayit));
     setZiyaretEdilenSekmeler((prev) =>
       prev.includes(hedef.sekme) ? prev : [...prev, hedef.sekme]
     );
@@ -678,7 +687,12 @@ export default function UmreYonetimApp() {
         ayarlarAlt: "menu" as const,
         eksikFiltre: false,
       };
-      const yeniDurum: NavigasyonDurumu = { ...mevcut, ...kismi };
+      const yeniDurum: NavigasyonDurumu = {
+        ...mevcut,
+        ...kismi,
+        // Başka bir yere gidilince Ön Kayıt kapanır
+        onKayit: Boolean(kismi.onKayit),
+      };
 
       if (
         mevcut.sekme === yeniDurum.sekme &&
@@ -688,7 +702,8 @@ export default function UmreYonetimApp() {
         mevcut.umreciMod === yeniDurum.umreciMod &&
         mevcut.yeniAlt === yeniDurum.yeniAlt &&
         mevcut.ayarlarAlt === yeniDurum.ayarlarAlt &&
-        mevcut.eksikFiltre === yeniDurum.eksikFiltre
+        mevcut.eksikFiltre === yeniDurum.eksikFiltre &&
+        Boolean(mevcut.onKayit) === yeniDurum.onKayit
       ) {
         return prev;
       }
@@ -1129,6 +1144,7 @@ export default function UmreYonetimApp() {
             silinenTurlar,
             umreciler,
             kasa: kasaVerisi,
+            onKayitlar,
           },
         };
 
@@ -1145,7 +1161,7 @@ export default function UmreYonetimApp() {
         hataKaydet("Otomatik günlük yedek oluşturulamadı", hata);
       }
     },
-    [turlar, silinenTurlar, umreciler]
+    [turlar, silinenTurlar, umreciler, onKayitlar]
   );
 
   const otomatikYedekSil = (id: string) => {
@@ -1282,6 +1298,7 @@ export default function UmreYonetimApp() {
       if (e.key === "Escape") {
         setHizliAramaAcik(false);
         if (menuAcik) setMenuAcik(false);
+        else if (onKayitAcik && !hizliAramaAcik) geriGit();
         return;
       }
 
@@ -1301,6 +1318,7 @@ export default function UmreYonetimApp() {
           menuAcik ||
           devirSihirbaziAcik ||
           ekranKilitli ||
+          onKayitAcik ||
           (aktifSekme === "turlar" && seciliTurDetayId !== null)
         ) {
           return;
@@ -1349,6 +1367,7 @@ export default function UmreYonetimApp() {
     window.addEventListener("keydown", tusDinle);
     return () => window.removeEventListener("keydown", tusDinle);
   }, [
+    onKayitAcik,
     menuAcik,
     hizliAramaAcik,
     devirSihirbaziAcik,
@@ -1739,6 +1758,7 @@ export default function UmreYonetimApp() {
       umreciler: gUmreciler,
       kasa: kasaVerisi,
       excelSablonlar: sablonVerisi,
+      onKayitlar: JSON.parse(localStorage.getItem(ON_KAYIT_ANAHTARI) || "[]"),
       odalamaV2: odalamaVerisi,
       kilitliOdalarV2: kilitVerisi,
       odalamaSenkronV3: true,
@@ -2026,6 +2046,27 @@ export default function UmreYonetimApp() {
           }
         }
 
+        const yerelOnKayitlar = depoJsonOku<OnKayit[]>(ON_KAYIT_ANAHTARI, []);
+        if (Array.isArray(d.onKayitlar) && !onKayitBekliyorRef.current) {
+          if (JSON.stringify(yerelOnKayitlar) !== JSON.stringify(d.onKayitlar)) {
+            localStorage.setItem(ON_KAYIT_ANAHTARI, JSON.stringify(d.onKayitlar));
+            setOnKayitlar(d.onKayitlar);
+          }
+        } else if (yerelOnKayitlar.length > 0) {
+          // Bulutta liste yok (eski sürümlü bir cihaz yazmış olabilir) ya da bu cihazda
+          // okumadan önce eklenen kayıt var: iki tarafı birleştirip buluta gönder.
+          const yerelIdler = new Set(yerelOnKayitlar.map((k) => k.id));
+          const bulutOnKayitlar: OnKayit[] = Array.isArray(d.onKayitlar) ? d.onKayitlar : [];
+          const birlesik = [
+            ...yerelOnKayitlar,
+            ...bulutOnKayitlar.filter((k) => !yerelIdler.has(k.id)),
+          ];
+          localStorage.setItem(ON_KAYIT_ANAHTARI, JSON.stringify(birlesik));
+          setOnKayitlar(birlesik);
+          onKayitBekliyorRef.current = false;
+          yerelVeriyiBulutaIt = true;
+        }
+
         if (d.kurAyarlari && typeof d.kurAyarlari === "object") {
           const bm = d.kurAyarlari.modlar || {};
           const bs = d.kurAyarlari.sabit || {};
@@ -2236,6 +2277,7 @@ export default function UmreYonetimApp() {
     if (kayitliTurlar) setTurlar(kayitliTurlar);
     if (kayitliSilinenler) setSilinenTurlar(kayitliSilinenler);
     if (kayitliUmreciler) setUmreciler(kayitliUmreciler);
+    setOnKayitlar(depoJsonOku<OnKayit[]>(ON_KAYIT_ANAHTARI, []));
     if (kayitliKasa) {
       try {
         const islemler: unknown = JSON.parse(kayitliKasa);
@@ -2393,14 +2435,8 @@ export default function UmreYonetimApp() {
         } else {
           setSarKur(sabitSar);
         }
-
-        const simdi = new Date();
-        setSonKurSaati(
-          simdi.toLocaleTimeString("tr-TR", { hour: "2-digit", minute: "2-digit" })
-        );
       }
     } catch {
-      setSonKurSaati("Bağlantı Hatası");
     } finally {
       setKurGuncelleniyor(false);
     }
@@ -2755,6 +2791,22 @@ export default function UmreYonetimApp() {
       setTurlar(turlar.map((t) => (t.id === paket.id ? paket : t)));
       if (!eskiTur) return;
 
+      // Kasa hareketleri tura adıyla bağlı: ad değişince eski hareketler turdan kopmasın
+      const eskiAdNorm = kasaMetinNorm(eskiTur.ad);
+      if (
+        eskiTur.ad !== paket.ad &&
+        !turlar.some((t) => t.id !== paket.id && kasaMetinNorm(t.ad) === eskiAdNorm)
+      ) {
+        const kasa = yerelKasayiOku();
+        if (kasa.some((i) => kasaMetinNorm(i.tur) === eskiAdNorm)) {
+          kasayiYaz(
+            kasa.map((i) =>
+              kasaMetinNorm(i.tur) === eskiAdNorm ? { ...i, tur: paket.ad } : i
+            )
+          );
+        }
+      }
+
       const standartFiyatBul = (turObj: TurPaketi, u: Umreci) => {
         let taban =
           u.odaTipi === "2 Kişilik"
@@ -2790,7 +2842,6 @@ export default function UmreYonetimApp() {
             u,
             guncelU,
             yeniOdenen - u.odenenTutar,
-            yeniOdenen,
             false
           );
         }
@@ -2834,9 +2885,79 @@ export default function UmreYonetimApp() {
     if (silinecek) bildir(`"${silinecek.ad}" turu kalıcı olarak silindi.`, { tur: "silme" });
   };
 
-  const handleUmreciEkle = (yeni: Umreci) => {
+  const handleUmreciEkle = (yeni: Umreci, onKayitId?: number) => {
     titresimVer([15, 25, 15]);
     setUmreciler([yeni, ...umreciler]);
+
+    const kaynak = aktarilanOnKayit;
+    if (!kaynak || kaynak.id !== onKayitId) return;
+    const kaydedilen = kaynak.kaydedilen + 1;
+    const bitti = kaydedilen >= kaynak.kisi;
+    onKayitlariYaz(
+      depoJsonOku<OnKayit[]>(ON_KAYIT_ANAHTARI, []).map((k) =>
+        k.id === kaynak.id
+          ? { ...k, kaydedilen, durum: bitti ? ("kayit" as const) : k.durum }
+          : k
+      )
+    );
+    // Ailede sıradaki kişi: adı yazılmışsa dolu gelir, telefon ve tur aynı
+    setAktarilanOnKayit(
+      bitti
+        ? null
+        : {
+            ...kaynak,
+            adSoyad: siradakiAd("", kaynak.digerIsimler, kaydedilen),
+            turId: yeni.turId,
+            kaydedilen,
+          }
+    );
+    if (bitti && kaynak.kisi > 1) {
+      bildir(`${kaynak.sahip}: ${kaynak.kisi} kişinin kaydı tamamlandı.`);
+    }
+  };
+
+  const onKayitlariYaz = (yeniListe: OnKayit[]) => {
+    localStorage.setItem(ON_KAYIT_ANAHTARI, JSON.stringify(yeniListe));
+    setOnKayitlar(yeniListe);
+    if (!bulutIlkOkumaTamamRef.current) onKayitBekliyorRef.current = true;
+  };
+
+  const handleOnKayitDegistir = (yeniListe: OnKayit[]) => {
+    titresimVer(12);
+    onKayitlariYaz(yeniListe);
+    bulutaYaz(turlar, silinenTurlar, umreciler);
+  };
+
+  // Aynı düğme açar ve kapatır
+  const onKayitAcKapat = () => {
+    if (onKayitAcik && gecmisIndeks > 0) {
+      geriGit();
+      return;
+    }
+    titresimVer(12);
+    navigasyonKaydet({ onKayit: !onKayitAcik });
+  };
+
+  const handleOnKaydiCevir = (kayit: OnKayit) => {
+    const tur = turlar.find((t) => t.id === kayit.turId);
+    const kaydedilen = kayit.kaydedilen || 0;
+    // Yeni nesne: aynı kişi ikinci kez aktarılırsa form yine dolsun
+    setAktarilanOnKayit({
+      id: kayit.id,
+      sahip: kayit.adSoyad || kayit.telefon,
+      adSoyad: siradakiAd(kayit.adSoyad, kayit.digerIsimler, kaydedilen),
+      telefon: kayit.telefon,
+      turId: tur && !turGecmisMi(tur) ? tur.id : null,
+      kisi: kayit.kisi,
+      kaydedilen,
+      digerIsimler: kayit.digerIsimler || [],
+    });
+    navigasyonKaydet(
+      merkezEkleModu
+        ? { sekme: "yeni", turDetayId: null, yeniAlt: "yolcu" }
+        : { sekme: "umreciler", turDetayId: null, umreciMod: "kayit-al" }
+    );
+    altSekmeyeGit("manuel-ekle");
   };
 
   const handleTopluUmreciEkle = (
@@ -2844,236 +2965,141 @@ export default function UmreYonetimApp() {
     guncellenecekler: (Partial<Umreci> & { id: number; pasaportNo: string; tcNo: string })[]
   ) => {
     titresimVer([15, 25, 15]);
-    setUmreciler((prev) => {
-      const guncellenmisListe = prev.map((u) => {
-        const eslesen = guncellenecekler.find(
-          (g) => g.id === u.id && (g.turId === undefined || g.turId === u.turId)
-        );
-        if (!eslesen) return u;
-        const yeniToplam =
-          eslesen.toplamTutar !== undefined ? Number(eslesen.toplamTutar) : u.toplamTutar;
-        const yeniOdenen =
-          eslesen.odenenTutar !== undefined
-            ? yeniToplam > 0
-              ? Math.min(yeniToplam, Math.max(0, Number(eslesen.odenenTutar)))
-              : Math.max(0, Number(eslesen.odenenTutar))
-            : yeniToplam > 0
-            ? Math.min(yeniToplam, u.odenenTutar)
-            : u.odenenTutar;
-        const yeniPasaportNo = eslesen.pasaportNo || u.pasaportNo;
+    const guncellenmisListe = umreciler.map((u) => {
+      const eslesen = guncellenecekler.find(
+        (g) => g.id === u.id && (g.turId === undefined || g.turId === u.turId)
+      );
+      if (!eslesen) return u;
+      const yeniToplam =
+        eslesen.toplamTutar !== undefined ? Number(eslesen.toplamTutar) : u.toplamTutar;
+      const yeniOdenen =
+        eslesen.odenenTutar !== undefined
+          ? yeniToplam > 0
+            ? Math.min(yeniToplam, Math.max(0, Number(eslesen.odenenTutar)))
+            : Math.max(0, Number(eslesen.odenenTutar))
+          : yeniToplam > 0
+          ? Math.min(yeniToplam, u.odenenTutar)
+          : u.odenenTutar;
+      const yeniPasaportNo = eslesen.pasaportNo || u.pasaportNo;
 
-        return {
-          ...u,
-          adSoyad: eslesen.adSoyad || u.adSoyad,
-          pasaportNo: yeniPasaportNo,
-          tcNo: eslesen.tcNo || u.tcNo,
-          telefon: eslesen.telefon || u.telefon,
-          odaTipi: eslesen.odaTipi || u.odaTipi,
-          cantaTeslim:
-            eslesen.cantaTeslim !== undefined ? eslesen.cantaTeslim : u.cantaTeslim,
-          dogumTarihi: eslesen.dogumTarihi || u.dogumTarihi,
-          cinsiyet: eslesen.cinsiyet || u.cinsiyet,
-          uyruk: eslesen.uyruk || u.uyruk,
-          pasaportVerilisTarihi:
-            eslesen.pasaportVerilisTarihi || u.pasaportVerilisTarihi,
-          pasaportGecerlilikTarihi:
-            eslesen.pasaportGecerlilikTarihi || u.pasaportGecerlilikTarihi,
-          yolcuTipi: eslesen.yolcuTipi || u.yolcuTipi,
-          pnrKodu: eslesen.pnrKodu || u.pnrKodu,
-          hocaMi: eslesen.hocaMi !== undefined ? eslesen.hocaMi : u.hocaMi,
-          referansKisiMi:
-            eslesen.referansKisiMi !== undefined
-              ? eslesen.referansKisiMi
-              : u.referansKisiMi,
-          hocaOzelPrimUsd:
-            eslesen.hocaOzelPrimUsd !== undefined
-              ? eslesen.hocaOzelPrimUsd
-              : u.hocaOzelPrimUsd,
-          referansHoca:
-            eslesen.referansHoca !== undefined
-              ? eslesen.referansHoca
-              : u.referansHoca,
-          referansOzelPrimUsd:
-            eslesen.referansOzelPrimUsd !== undefined
-              ? eslesen.referansOzelPrimUsd
-              : u.referansOzelPrimUsd,
-          ucretsizMi:
-            eslesen.ucretsizMi !== undefined ? eslesen.ucretsizMi : u.ucretsizMi,
-          indirimUsd:
-            eslesen.indirimUsd !== undefined ? eslesen.indirimUsd : u.indirimUsd,
-          toplamTutar: yeniToplam,
-          odenenTutar: yeniOdenen,
-          pasaportTeslim: Boolean(
-            yeniPasaportNo || eslesen.pasaportTeslim || u.pasaportTeslim
-          ),
-        };
-      });
-
-      // Aynı tura aynı pasaport / T.C. veya ID ile mükerrer eklemeyi engelle
-      const benzersizYeniler = yeniler.filter((yeni, idx, arr) => {
-        const pas = (yeni.pasaportNo || "").trim().toUpperCase();
-        const tc = (yeni.tcNo || "").trim();
-        const ayniTurdeVar = guncellenmisListe.some(
-          (m) =>
-            m.id === yeni.id ||
-            (m.turId === yeni.turId &&
-              ((pas && (m.pasaportNo || "").trim().toUpperCase() === pas) ||
-                (tc && (m.tcNo || "").trim() === tc)))
-        );
-        if (ayniTurdeVar) return false;
-        const oncekiIndex = arr.findIndex(
-          (x) =>
-            x.turId === yeni.turId &&
-            ((pas && (x.pasaportNo || "").trim().toUpperCase() === pas) ||
-              (tc && (x.tcNo || "").trim() === tc))
-        );
-        return oncekiIndex === -1 || oncekiIndex === idx;
-      });
-
-      return [...benzersizYeniler, ...guncellenmisListe];
+      return {
+        ...u,
+        adSoyad: eslesen.adSoyad || u.adSoyad,
+        pasaportNo: yeniPasaportNo,
+        tcNo: eslesen.tcNo || u.tcNo,
+        telefon: eslesen.telefon || u.telefon,
+        odaTipi: eslesen.odaTipi || u.odaTipi,
+        cantaTeslim:
+          eslesen.cantaTeslim !== undefined ? eslesen.cantaTeslim : u.cantaTeslim,
+        dogumTarihi: eslesen.dogumTarihi || u.dogumTarihi,
+        cinsiyet: eslesen.cinsiyet || u.cinsiyet,
+        uyruk: eslesen.uyruk || u.uyruk,
+        pasaportVerilisTarihi:
+          eslesen.pasaportVerilisTarihi || u.pasaportVerilisTarihi,
+        pasaportGecerlilikTarihi:
+          eslesen.pasaportGecerlilikTarihi || u.pasaportGecerlilikTarihi,
+        yolcuTipi: eslesen.yolcuTipi || u.yolcuTipi,
+        pnrKodu: eslesen.pnrKodu || u.pnrKodu,
+        hocaMi: eslesen.hocaMi !== undefined ? eslesen.hocaMi : u.hocaMi,
+        referansKisiMi:
+          eslesen.referansKisiMi !== undefined
+            ? eslesen.referansKisiMi
+            : u.referansKisiMi,
+        hocaOzelPrimUsd:
+          eslesen.hocaOzelPrimUsd !== undefined
+            ? eslesen.hocaOzelPrimUsd
+            : u.hocaOzelPrimUsd,
+        referansHoca:
+          eslesen.referansHoca !== undefined
+            ? eslesen.referansHoca
+            : u.referansHoca,
+        referansOzelPrimUsd:
+          eslesen.referansOzelPrimUsd !== undefined
+            ? eslesen.referansOzelPrimUsd
+            : u.referansOzelPrimUsd,
+        ucretsizMi:
+          eslesen.ucretsizMi !== undefined ? eslesen.ucretsizMi : u.ucretsizMi,
+        indirimUsd:
+          eslesen.indirimUsd !== undefined ? eslesen.indirimUsd : u.indirimUsd,
+        toplamTutar: yeniToplam,
+        odenenTutar: yeniOdenen,
+        pasaportTeslim: Boolean(
+          yeniPasaportNo || eslesen.pasaportTeslim || u.pasaportTeslim
+        ),
+      };
     });
+
+    // Aynı tura aynı pasaport / T.C. veya ID ile mükerrer eklemeyi engelle
+    const benzersizYeniler = yeniler.filter((yeni, idx, arr) => {
+      const pas = (yeni.pasaportNo || "").trim().toUpperCase();
+      const tc = (yeni.tcNo || "").trim();
+      const ayniTurdeVar = guncellenmisListe.some(
+        (m) =>
+          m.id === yeni.id ||
+          (m.turId === yeni.turId &&
+            ((pas && (m.pasaportNo || "").trim().toUpperCase() === pas) ||
+              (tc && (m.tcNo || "").trim() === tc)))
+      );
+      if (ayniTurdeVar) return false;
+      const oncekiIndex = arr.findIndex(
+        (x) =>
+          x.turId === yeni.turId &&
+          ((pas && (x.pasaportNo || "").trim().toUpperCase() === pas) ||
+            (tc && (x.tcNo || "").trim() === tc))
+      );
+      return oncekiIndex === -1 || oncekiIndex === idx;
+    });
+
+    // Excel'den gelen ödemeler kasaya da "Tahsilat" hareketi olarak işlenir
+    const eskiHarita = new Map(umreciler.map((u) => [u.id, u]));
+    const mevcutKasa = yerelKasayiOku();
+    let kasa = mevcutKasa;
+    [...benzersizYeniler, ...guncellenmisListe].reverse().forEach((u) => {
+      const eski = eskiHarita.get(u.id);
+      if (eski === u) return;
+      const fark = Number(u.odenenTutar || 0) - Number(eski?.odenenTutar || 0);
+      if (fark === 0 && (!eski || eski.adSoyad === u.adSoyad)) return;
+      kasa = tahsilatEsitle(kasa, turlar, eski ?? u, u, fark, true, usdKur, sarKur) ?? kasa;
+    });
+    if (kasa !== mevcutKasa) kasayiYaz(kasa);
+
+    setUmreciler([...benzersizYeniler, ...guncellenmisListe]);
   };
 
-  const kasaMetinNorm = (s: string) =>
-    (s || "")
-      .replace(/[İIı]/g, "i")
-      .replace(/[Ğğ]/g, "g")
-      .replace(/[Üü]/g, "u")
-      .replace(/[Şş]/g, "s")
-      .replace(/[Öö]/g, "o")
-      .replace(/[Çç]/g, "c")
-      .toLowerCase()
-      .trim();
-
-  const kasaTahsilatKaydiniEsitle = (
-    eskiYolcu: Umreci,
-    yeniYolcu: Umreci,
-    farkUsd: number,
-    yeniOdenenUsd: number,
-    yoksaOlustur: boolean
-  ): Islem[] | null => {
-    let mevcutKasa: Islem[] = [];
+  const yerelKasayiOku = (): Islem[] => {
     try {
       const parsed = JSON.parse(localStorage.getItem("nurusiyah_kasa_v2") || "[]");
-      if (Array.isArray(parsed)) mevcutKasa = parsed;
+      return Array.isArray(parsed) ? parsed : [];
     } catch {
-      mevcutKasa = [];
+      return [];
     }
+  };
 
-    const eskiTurAdi =
-      turlar.find((t) => t.id === eskiYolcu.turId)?.ad || "Umre Turu";
-    const yeniTurAdi =
-      turlar.find((t) => t.id === yeniYolcu.turId)?.ad || eskiTurAdi;
-
-    const eskiAdNorm = kasaMetinNorm(eskiYolcu.adSoyad);
-    const yeniAdNorm = kasaMetinNorm(yeniYolcu.adSoyad);
-    const eskiTurNorm = kasaMetinNorm(eskiTurAdi);
-    const yeniTurNorm = kasaMetinNorm(yeniTurAdi);
-
-    const adCikar = (aciklamaMetin: string) =>
-      kasaMetinNorm(
-        (aciklamaMetin || "")
-          .replace(/\s+Tur Ödemesi$/i, "")
-          .replace(/\s+Ödeme Düzeltme \/ İade$/i, "")
-      );
-
-    const yolcuyaAitTahsilatMi = (item: Islem) => {
-      const tahsilatTuru =
-        item.yontem === "Tahsilat" || item.kategori === "Ödeme İadesi";
-      if (!tahsilatTuru) return false;
-      if (item.umreciId !== undefined) return item.umreciId === eskiYolcu.id;
-      const itemAd = adCikar(item.aciklama);
-      const itemTur = kasaMetinNorm(item.tur);
-      return (
-        (itemAd === eskiAdNorm || itemAd === yeniAdNorm) &&
-        (itemTur === eskiTurNorm || itemTur === yeniTurNorm)
-      );
-    };
-
-    const eslesenler = mevcutKasa.filter(yolcuyaAitTahsilatMi);
-
-    if (eslesenler.length === 0) {
-      if (!yoksaOlustur || farkUsd <= 0) return null;
-      const yeniKayit: Islem = {
-        id: yeniId(),
-        tarih: new Date().toLocaleDateString("tr-TR"),
-        tip: "Gelir",
-        kategori: "Umreci Tur Tahsilatı",
-        aciklama: yeniYolcu.adSoyad + " Tur Ödemesi",
-        tur: yeniTurAdi,
-        tutar: Math.abs(farkUsd),
-        doviz: "USD",
-        yontem: "Tahsilat",
-        umreciId: yeniYolcu.id,
-        arsivlendi: false,
-      };
-      const yeniListe = [yeniKayit, ...mevcutKasa];
-      localStorage.setItem("nurusiyah_kasa_v2", JSON.stringify(yeniListe));
-      window.dispatchEvent(
-        new CustomEvent("nurusiyah:kasa-senkron", { detail: yeniListe })
-      );
-      setKasaAramaListesi(yeniListe);
-      return yeniListe;
-    }
-
-    const mevcutNetUsd = eslesenler.reduce((acc, item) => {
-      const tutarUsd =
-        item.doviz === "TL"
-          ? usdKur > 0
-            ? item.tutar / usdKur
-            : item.tutar
-          : item.doviz === "SAR"
-          ? usdKur > 0
-            ? (item.tutar * sarKur) / usdKur
-            : item.tutar
-          : item.tutar;
-      return acc + (item.tip === "Gelir" ? tutarUsd : -tutarUsd);
-    }, 0);
-
-    const hedefTutarUsd =
-      farkUsd !== 0
-        ? Math.max(0, Number((mevcutNetUsd + farkUsd).toFixed(2)))
-        : Math.max(0, Number(mevcutNetUsd.toFixed(2)));
-    const sinirliHedefUsd =
-      farkUsd < 0 ? Math.min(yeniOdenenUsd, hedefTutarUsd) : hedefTutarUsd;
-
-    const eslesenIdSet = new Set(eslesenler.map((x) => x.id));
-    const anaKayit = eslesenler[0];
-    const digerleri = mevcutKasa.filter((x) => !eslesenIdSet.has(x.id));
-
-    let yeniListe: Islem[];
-    if (sinirliHedefUsd <= 0) {
-      yeniListe = digerleri;
-    } else {
-      const guncelKayit: Islem = {
-        ...anaKayit,
-        tarih:
-          farkUsd !== 0
-            ? new Date().toLocaleDateString("tr-TR")
-            : anaKayit.tarih,
-        tip: "Gelir",
-        kategori: "Umreci Tur Tahsilatı",
-        aciklama: yeniYolcu.adSoyad + " Tur Ödemesi",
-        tur: yeniTurAdi,
-        tutar: sinirliHedefUsd,
-        doviz: "USD",
-        yontem: "Tahsilat",
-        umreciId: yeniYolcu.id,
-      };
-      const ilkIndex = mevcutKasa.findIndex((x) => x.id === anaKayit.id);
-      const eklemeYeri = Math.min(Math.max(0, ilkIndex), digerleri.length);
-      yeniListe = [
-        ...digerleri.slice(0, eklemeYeri),
-        guncelKayit,
-        ...digerleri.slice(eklemeYeri),
-      ];
-    }
-
+  const kasayiYaz = (yeniListe: Islem[]) => {
     localStorage.setItem("nurusiyah_kasa_v2", JSON.stringify(yeniListe));
     window.dispatchEvent(
       new CustomEvent("nurusiyah:kasa-senkron", { detail: yeniListe })
     );
     setKasaAramaListesi(yeniListe);
+  };
+
+  const kasaTahsilatKaydiniEsitle = (
+    eskiYolcu: Umreci,
+    yeniYolcu: Umreci,
+    farkUsd: number,
+    yoksaOlustur: boolean
+  ): Islem[] | null => {
+    const yeniListe = tahsilatEsitle(
+      yerelKasayiOku(),
+      turlar,
+      eskiYolcu,
+      yeniYolcu,
+      farkUsd,
+      yoksaOlustur,
+      usdKur,
+      sarKur
+    );
+    if (yeniListe) kasayiYaz(yeniListe);
     return yeniListe;
   };
 
@@ -3088,19 +3114,13 @@ export default function UmreYonetimApp() {
     const guncelYolcu = { ...guncel, odenenTutar: sinirliOdenen };
 
     if (eskiYolcu) {
-      const odenenDustuMu = sinirliOdenen < eskiYolcu.odenenTutar;
+      const odenenFarki = sinirliOdenen - eskiYolcu.odenenTutar;
       const kimlikVeyaTurDegistiMi =
         eskiYolcu.adSoyad !== guncelYolcu.adSoyad ||
         eskiYolcu.turId !== guncelYolcu.turId;
 
-      if (odenenDustuMu || kimlikVeyaTurDegistiMi) {
-        kasaTahsilatKaydiniEsitle(
-          eskiYolcu,
-          guncelYolcu,
-          odenenDustuMu ? sinirliOdenen - eskiYolcu.odenenTutar : 0,
-          sinirliOdenen,
-          false
-        );
+      if (odenenFarki !== 0 || kimlikVeyaTurDegistiMi) {
+        kasaTahsilatKaydiniEsitle(eskiYolcu, guncelYolcu, odenenFarki, true);
       }
     }
 
@@ -3145,7 +3165,6 @@ export default function UmreYonetimApp() {
       yolcu,
       guncelYolcu,
       gercekFark,
-      yeniOdenen,
       true
     );
 
@@ -3287,6 +3306,7 @@ export default function UmreYonetimApp() {
     umreciler: Umreci[];
     kasa?: unknown[];
     excelSablonlar?: unknown[];
+    onKayitlar?: OnKayit[];
     odalamaV2?: Record<string, OdaKarti[]>;
     kilitliOdalarV2?: Record<string, Record<number, boolean>>;
   }) => {
@@ -3300,6 +3320,7 @@ export default function UmreYonetimApp() {
       );
       setKasaAramaListesi(veriPaketi.kasa as Islem[]);
     }
+    if (Array.isArray(veriPaketi.onKayitlar)) onKayitlariYaz(veriPaketi.onKayitlar);
     if (Array.isArray(veriPaketi.excelSablonlar)) {
       localStorage.setItem(
         "nurusiyah_excel_sablonlar_v1",
@@ -3345,6 +3366,7 @@ const handleYedekIndir = async () => {
       umreciler,
       kasa: kasaVerisi,
       excelSablonlar: sablonVerisi,
+      onKayitlar,
       odalamaV2: odalamaHaritasiRef.current,
       kilitliOdalarV2: kilitliOdalarHaritasiRef.current,
     };
@@ -3727,6 +3749,15 @@ const handleYedekIndir = async () => {
       },
     },
     {
+      id: "cmd-on-kayit",
+      grup: "Özellikler & Sayfalar",
+      baslik: "Ön Kayıt",
+      altBilgi: "Arayanları kaydet, tekrar aranacakları gör",
+      etiket: "Ön Kayıt",
+      anahtarKelimeler: "on kayit arayan arayanlar telefon aday gorusme not",
+      aksiyon: () => navigasyonKaydet({ onKayit: true }),
+    },
+    {
       id: "cmd-gider",
       grup: "Özellikler & Sayfalar",
       baslik: "Gider / Harcama / Tahsilat Gir (Kasa)",
@@ -3829,7 +3860,7 @@ const handleYedekIndir = async () => {
       aksiyon: () => {
         navigasyonKaydet({
           sekme: "turlar",
-          turDetayId: turlar[0]?.id ?? null,
+          turDetayId: aktifTurlar[0]?.id ?? null,
         });
         altSekmeyeGit("hoca-prim");
         metinIleHedefeOdakla("Prim", "turlar");
@@ -3877,7 +3908,7 @@ const handleYedekIndir = async () => {
       aksiyon: () => {
         navigasyonKaydet({
           sekme: "turlar",
-          turDetayId: turlar[0]?.id ?? null,
+          turDetayId: aktifTurlar[0]?.id ?? null,
         });
         altSekmeyeGit("odalar");
         metinIleHedefeOdakla("Otel Oda Yerleşimi", "turlar");
@@ -4291,6 +4322,8 @@ const handleYedekIndir = async () => {
     );
   }
 
+  const aranacakOnKayitSayisi = onKayitlar.filter((k) => k.durum === "aranacak").length;
+
   const vurguSinifi =
     vurguRengi === "emerald"
       ? "ns-accent-emerald"
@@ -4333,6 +4366,7 @@ const handleYedekIndir = async () => {
       {/* KÖŞE TOAST BİLDİRİMİ */}
       <BildirimKutusu mesaj={yedekMesaji} />
       <GenelBildirim />
+      <SilmeOnayi />
       <BildirimKutusu mesaj={cikisUyarisiGoster ? "Çıkmak için geri tuşuna tekrar basın" : ""} tur="bilgi" />
 
       {/* YAN PANEL & SÜRGÜLÜ TUTAMAK */}
@@ -4516,6 +4550,29 @@ const handleYedekIndir = async () => {
       <div className="px-3 pt-1 md:px-6 md:pt-5 lg:px-8 max-w-7xl mx-auto w-full shrink-0">
 
         <div className="relative mb-3">
+          {/* ÖN KAYIT PANELİ: üst çubuğu örterek onunla aynı hizada açılır. Kapanınca
+              yarım kalan form kaybolmasın diye kaldırılmaz, gizlenir. */}
+          {yuklendi && (
+            <div
+              inert={!onKayitAcik}
+              onTouchStart={(e) => e.stopPropagation()}
+              onTouchMove={(e) => e.stopPropagation()}
+              onTouchEnd={(e) => e.stopPropagation()}
+              className={`ns-ok-panel ${
+                onKayitAcik ? "ns-acik" : ""
+              } absolute z-[901] top-0 inset-x-0 h-[min(680px,calc(100dvh-105px))] md:h-[min(660px,calc(100dvh-125px))] min-h-[360px]`}
+            >
+              <OnKayitSayfasi
+                kayitlar={onKayitlar}
+                turlar={turlar}
+                onDegistir={handleOnKayitDegistir}
+                onKaydaCevir={handleOnKaydiCevir}
+                aranacakSayisi={aranacakOnKayitSayisi}
+                onKapat={onKayitAcKapat}
+              />
+            </div>
+          )}
+
           {/* MASAÜSTÜ: BEYAZ KUTUNUN KONUMUNU HİÇ BOZMADAN HEMEN SOL DIŞINDA MİNİMAL GERİ OK UCU */}
           <button
             type="button"
@@ -4566,35 +4623,25 @@ const handleYedekIndir = async () => {
                 <span className="w-px h-12 bg-stone-300/80 shadow-[-2px_0_6px_rgba(0,0,0,0.06)] shrink-0" />
               </div>
 
-              <div className="flex items-center justify-end gap-2">
-                {yanPanelModu === "kapali" && (
-                  <button
-                    type="button"
-                    onClick={kurlariCek}
-                    title={`Kurları Güncelle (Son: ${sonKurSaati})`}
-                    className="touch-manipulation flex items-center gap-2 px-2.5 py-1.5 rounded-xl bg-stone-50 border border-stone-200 hover:bg-stone-100 text-left transition"
-                  >
-                    <div className="leading-tight text-[11px] font-semibold">
-                      <div className="text-stone-800">
-                        $:{" "}
-                        <span className="text-[var(--ns-accent-text,#9E7538)] font-bold">
-                          {usdKur.toFixed(2)}₺
-                        </span>
-                      </div>
-                      <div className="text-stone-600">
-                        SAR:{" "}
-                        <span className="text-[var(--ns-accent-text,#9E7538)] font-bold">
-                          {sarKur.toFixed(2)}₺
-                        </span>
-                      </div>
-                    </div>
-                    <RefreshCw
-                      className={`w-3.5 h-3.5 text-stone-400 shrink-0 ${
-                        kurGuncelleniyor ? "animate-spin" : ""
-                      }`}
-                    />
-                  </button>
-                )}
+              <div className="flex items-center justify-end gap-3">
+                <button
+                  type="button"
+                  onClick={onKayitAcKapat}
+                  aria-expanded={onKayitAcik}
+                  title="Ön Kayıt: arayanları kaydet"
+                  className={`touch-manipulation relative h-9 w-[102px] gap-2 text-xs shrink-0 rounded-xl font-bold inline-flex items-center justify-center whitespace-nowrap transition active:scale-95 ns-grad-btn shadow-xs hover:shadow-md`}
+                >
+                  <PhoneCall className="w-4 h-4" />
+                  Ön Kayıt
+                  {aranacakOnKayitSayisi > 0 && (
+                    <span
+                      aria-label={`${aranacakOnKayitSayisi} kişi aranacak`}
+                      className="absolute -top-1.5 -right-1.5 min-w-[18px] h-[18px] px-1 rounded-full bg-red-600 text-white text-[10px] font-bold leading-none flex items-center justify-center ring-2 ring-white"
+                    >
+                      {aranacakOnKayitSayisi > 99 ? "99+" : aranacakOnKayitSayisi}
+                    </span>
+                  )}
+                </button>
 
                 <div className="relative h-9 w-[74px] shrink-0">
                   <div
@@ -4795,26 +4842,24 @@ const handleYedekIndir = async () => {
                 </div>
 
                 <div className="flex items-center justify-end gap-3 shrink-0 -mr-3">
-                  {yanPanelModu === "kapali" && (
-                    <button
-                      type="button"
-                      onClick={kurlariCek}
-                      className="touch-manipulation px-2 py-1 rounded-xl bg-stone-50 border border-stone-200 text-left leading-tight text-[10px] font-semibold shrink-0"
-                    >
-                      <div className="text-stone-800">
-                        $:{" "}
-                        <span className="text-[var(--ns-accent-text,#9E7538)] font-bold">
-                          {usdKur.toFixed(2)}
-                        </span>
-                      </div>
-                      <div className="text-stone-600">
-                        R:{" "}
-                        <span className="text-[var(--ns-accent-text,#9E7538)] font-bold">
-                          {sarKur.toFixed(2)}
-                        </span>
-                      </div>
-                    </button>
-                  )}
+                  <button
+                    type="button"
+                    onClick={onKayitAcKapat}
+                    aria-expanded={onKayitAcik}
+                    title="Ön Kayıt: arayanları kaydet"
+                    className={`touch-manipulation relative h-8 w-10 shrink-0 rounded-xl inline-flex items-center justify-center transition active:scale-95 ns-grad-btn shadow-xs hover:shadow-md`}
+                  >
+                    <PhoneCall className="w-4 h-4" />
+                    <span className="sr-only">Ön Kayıt</span>
+                    {aranacakOnKayitSayisi > 0 && (
+                      <span
+                        aria-label={`${aranacakOnKayitSayisi} kişi aranacak`}
+                        className="absolute -top-1.5 -right-1.5 min-w-[18px] h-[18px] px-1 rounded-full bg-red-600 text-white text-[10px] font-bold leading-none flex items-center justify-center ring-2 ring-white"
+                      >
+                        {aranacakOnKayitSayisi > 99 ? "99+" : aranacakOnKayitSayisi}
+                      </span>
+                    )}
+                  </button>
 
                   <div className="relative h-8 w-[64px] shrink-0">
                     <div
@@ -5012,9 +5057,10 @@ const handleYedekIndir = async () => {
       </div>
 
       {/* 6 SAYFA YAN YANA 144 HZ GPU PAGER */}
-      <div className="flex-1 w-full overflow-hidden">
+      <div className="relative flex-1 w-full overflow-hidden">
         <div
           ref={pagerTrackRef}
+          inert={onKayitAcik}
           style={{
             transform: `translate3d(${-suAnkiSekmeIndex * ekranGenisligi}px, 0, 0)`,
           }}
@@ -5185,6 +5231,7 @@ const handleYedekIndir = async () => {
                       umreciAnaMod,
                       merkezEkleModu,
                       umreciEksikFiltresi,
+                      aktarilanOnKayit,
                       varsayilanDoviz,
                       usdKur,
                       sarKur,
@@ -5207,6 +5254,8 @@ const handleYedekIndir = async () => {
                       usdKur={usdKur}
                       sarKur={sarKur}
                       varsayilanSadeceEksikler={umreciEksikFiltresi}
+                      hazirForm={merkezEkleModu ? null : aktarilanOnKayit}
+                      onHazirFormBirak={() => setAktarilanOnKayit(null)}
                       onUmreciEkle={handleUmreciEkle}
                       onTopluUmreciEkle={handleTopluUmreciEkle}
                       onUmreciGuncelle={handleUmreciGuncelle}
@@ -5242,6 +5291,7 @@ const handleYedekIndir = async () => {
                       aktif={aktifSekme === "yeni"}
                       deps={[
                         yeniAltSekme,
+                        aktarilanOnKayit,
                         varsayilanDoviz,
                         usdKur,
                         sarKur,
@@ -5308,6 +5358,8 @@ const handleYedekIndir = async () => {
                         <UmreciTakip
                           aktifSekme="umreciler"
                           gorunumModu="sadece-kayit"
+                          hazirForm={aktarilanOnKayit}
+                          onHazirFormBirak={() => setAktarilanOnKayit(null)}
                           onListeyeGit={() =>
                             navigasyonKaydet({
                               sekme: "umreciler",
@@ -5574,6 +5626,13 @@ const handleYedekIndir = async () => {
         altBarStili={altBarStili}
         menuElemanlari={menuElemanlari}
         aktifSekme={aktifSekme}
+      />
+
+      {/* ÖN KAYIT açıkken arkadaki sayfayı karartan perde; dokununca panel kapanır */}
+      <div
+        onClick={onKayitAcKapat}
+        onTouchStart={(e) => e.stopPropagation()}
+        className={`ns-ok-perde ${onKayitAcik ? "ns-acik" : ""} fixed inset-0 z-[900] bg-black/45`}
       />
     </div>
   );

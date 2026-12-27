@@ -175,6 +175,130 @@ aside button[class*="bg-[var(--ns-accent"] {
   animation: none !important;
 }
 
+/* ALT ÇUBUK: fareyle üstüne gelince ikon ve altındaki yazı birlikte hafifçe büyüyüp yukarı kalkar.
+   Dokunmatikte hover takılı kaldığı için yalnızca fareli cihazlarda çalışır. */
+@media (hover: hover) and (pointer: fine) {
+  .ns-root-bg:not(.ns-no-anim) .ns-altbar button > svg {
+    transition: translate 0.28s cubic-bezier(0.34, 1.5, 0.64, 1), scale 0.28s cubic-bezier(0.34, 1.5, 0.64, 1);
+  }
+  /* Yazıda yaylanma yok ve hep kendi katmanında durur: yoksa hareket başlayıp biterken
+     tarayıcı harfleri farklı çiziyor, kalın (seçili) yazı bir an kalınlaşıp inceliyor. */
+  .ns-root-bg:not(.ns-no-anim) .ns-altbar button > :is(svg, .ns-altbar-arti) ~ span {
+    will-change: translate, scale;
+    transition: translate 0.22s ease-out, scale 0.22s ease-out;
+  }
+  .ns-root-bg:not(.ns-no-anim) .ns-altbar button:hover > svg {
+    translate: 0 -3px;
+    scale: 1.2;
+  }
+  .ns-root-bg:not(.ns-no-anim) .ns-altbar button:hover > :is(svg, .ns-altbar-arti) ~ span {
+    translate: 0 -2px;
+    scale: 1.12;
+  }
+  .ns-root-bg:not(.ns-no-anim) .ns-altbar button:active > svg {
+    translate: 0 -1px;
+    scale: 1.08;
+  }
+  .ns-root-bg:not(.ns-no-anim) .ns-altbar .ns-altbar-arti {
+    transition: translate 0.28s cubic-bezier(0.34, 1.5, 0.64, 1), scale 0.28s cubic-bezier(0.34, 1.5, 0.64, 1),
+      background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease;
+  }
+  .ns-root-bg:not(.ns-no-anim) .ns-altbar button:hover > .ns-altbar-arti {
+    translate: 0 -3px;
+    scale: 1.1;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ns-altbar button > svg,
+  .ns-altbar button > :is(svg, .ns-altbar-arti) ~ span,
+  .ns-altbar .ns-altbar-arti { transition: none !important; translate: none !important; scale: none !important; }
+}
+
+/* ÖN KAYIT PANELİ: üst çubuktaki düğmenin kendisinden büyür, kapanırken ona geri toplanır.
+   Panelin içindeki düğme, üst çubuktakiyle birebir aynı yerde durur (ölçüler aşağıda);
+   üst çubuktaki düğmenin boyu ya da yeri değişirse bu ölçüler de değişmeli. */
+.ns-ok-panel {
+  --ok-ust: 25px; /* düğmenin panelin üstüne uzaklığı */
+  --ok-boy: 32px;
+  --ok-en: 40px; /* kapalıyken düğme genişliği */
+  --ok-alan: 124px; /* düğme + aralık + Ara: açıkken düğmenin genişliği */
+  --ok-sag: 17px;
+  visibility: hidden;
+  clip-path: inset(
+    calc(var(--ok-ust) - 8px) calc(var(--ok-sag) + var(--ok-alan) - var(--ok-en) - 8px)
+    calc(100% - var(--ok-ust) - var(--ok-boy) - 8px) calc(100% - var(--ok-sag) - var(--ok-alan) - 8px)
+    round 16px
+  );
+  transition: clip-path 0.3s cubic-bezier(0.4, 0, 0.2, 1), visibility 0s 0.3s;
+}
+@media (min-width: 768px) {
+  .ns-ok-panel {
+    --ok-ust: 31px;
+    --ok-boy: 36px;
+    --ok-en: 102px;
+    --ok-alan: 192px;
+    --ok-sag: 21px;
+  }
+}
+.ns-ok-panel.ns-acik {
+  visibility: visible;
+  clip-path: inset(-40px -60px -80px -60px round 16px);
+  transition: clip-path 0.5s cubic-bezier(0.22, 0.9, 0.24, 1), visibility 0s;
+}
+.ns-ok-dugme {
+  width: var(--ok-en);
+  height: var(--ok-boy);
+  transition: width 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+}
+.ns-acik .ns-ok-dugme {
+  width: var(--ok-alan);
+  transition: width 0.42s cubic-bezier(0.22, 0.9, 0.24, 1);
+}
+/* Telefonda kapalı düğme yalnızca simgedir; yazı düğme genişledikçe açılır */
+@media (max-width: 767px) {
+  .ns-ok-yazi {
+    max-width: 0;
+    margin-left: -8px;
+    opacity: 0;
+    overflow: hidden;
+    transition: max-width 0.3s ease, margin 0.3s ease, opacity 0.12s ease;
+  }
+  .ns-acik .ns-ok-yazi {
+    max-width: 64px;
+    margin-left: 0;
+    opacity: 1;
+    transition: max-width 0.4s ease, margin 0.4s ease, opacity 0.24s ease 0.12s;
+  }
+}
+.ns-ok-icerik {
+  opacity: 0;
+  transform: translate3d(0, -10px, 0);
+  transition: opacity 0.14s ease, transform 0.2s ease;
+}
+.ns-acik .ns-ok-icerik {
+  opacity: 1;
+  transform: none;
+  transition: opacity 0.28s ease 0.1s, transform 0.42s cubic-bezier(0.22, 0.9, 0.24, 1) 0.08s;
+}
+.ns-ok-perde {
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity 0.28s ease, visibility 0s 0.28s;
+}
+.ns-ok-perde.ns-acik {
+  opacity: 1;
+  visibility: visible;
+  transition: opacity 0.34s ease, visibility 0s;
+}
+.ns-no-anim :is(.ns-ok-perde, .ns-ok-panel, .ns-ok-dugme, .ns-ok-yazi, .ns-ok-icerik) { transition: none !important; }
+@media (prefers-reduced-motion: reduce) {
+  .ns-ok-perde,
+  .ns-ok-panel,
+  .ns-ok-dugme,
+  .ns-ok-yazi,
+  .ns-ok-icerik { transition: none !important; }
+}
+
 /* ORTAK BİLDİRİM KUTUSU (BildirimKutusu.tsx) */
 @keyframes nsBildirimGir {
   0% { opacity: 0; transform: translate3d(0, 18px, 0) scale(0.9); filter: blur(4px); }
@@ -201,6 +325,13 @@ aside button[class*="bg-[var(--ns-accent"] {
   0% { transform: translateX(-120%) skewX(-20deg); }
   100% { transform: translateX(320%) skewX(-20deg); }
 }
+/* Silme sorusu açıkken aynı yerdeki eski bildirim altından görünmesin */
+body:has(.ns-onay-yuva) .ns-bildirim-yuva { visibility: hidden; }
+.ns-onay-perde {
+  background: rgba(20, 20, 22, 0.16);
+  animation: nsOnayPerde 0.2s ease-out;
+}
+@keyframes nsOnayPerde { from { opacity: 0; } }
 .ns-bildirim-gir { animation: nsBildirimGir 0.5s cubic-bezier(0.22, 1, 0.36, 1) both; }
 .ns-bildirim-cik { animation: nsBildirimCik 0.26s cubic-bezier(0.4, 0, 1, 1) both; }
 .ns-bildirim-ikon {
@@ -587,6 +718,28 @@ aside textarea,
   box-sizing: border-box;
   caret-color: var(--ns-accent, #dfb468) !important;
   cursor: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='10' height='16' viewBox='0 0 10 16'><path d='M3 1.5h4M5 1.5v13M3 14.5h4' stroke='%23dfb468' stroke-width='1.1' stroke-linecap='round'/></svg>") 5 8, text !important;
+}
+
+/* ORTAK KUTU: seçici, tarih, sayaç ve seçenek kutuları yazı kutularıyla birebir aynı
+   çerçeve ve zemini kullanır (gölge yok). Yeni bir form kutusu eklerken bu sınıfı ver. */
+.ns-kutu {
+  background-color: #ffffff;
+  border-color: #d6d3d1;
+  box-shadow: none;
+}
+.ns-dark .ns-kutu {
+  background-color: #111115 !important;
+  border-color: #34343f !important;
+}
+aside .ns-kutu {
+  background-color: #1c1c23 !important;
+  border-color: #32323e !important;
+}
+.ns-kutu[aria-expanded="true"],
+.ns-kutu:has(input:focus),
+.ns-dark .ns-kutu[aria-expanded="true"],
+.ns-dark .ns-kutu:has(input:focus) {
+  border-color: var(--ns-accent, #dfb468) !important;
 }
 
 input::placeholder,

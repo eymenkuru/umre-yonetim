@@ -95,7 +95,7 @@ function anahtaraGoreBirlestir(
   return sonuc;
 }
 
-const ID_LISTELERI = new Set(["turlar", "silinenTurlar", "umreciler", "kasa", "excelSablonlar"]);
+const ID_LISTELERI = new Set(["turlar", "silinenTurlar", "umreciler", "kasa", "excelSablonlar", "onKayitlar"]);
 const ANAHTARLI_NESNELER = new Set(["odalamaV2", "kilitliOdalarV2", "kalemAdetV1"]);
 
 /**

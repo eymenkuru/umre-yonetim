@@ -30,6 +30,7 @@ import { BuyutulebilirAlan, HtmlBelgeOnizleme, OnizlemeModali } from "./BelgeOni
 import { jpegSayfalarindanPdf, type JpegSayfa } from "../lib/pdfOlustur";
 
 import BildirimKutusu from "./BildirimKutusu";
+import { buyukYaz } from "../lib/buyukHarf";
 interface OdaGrubu {
   id: string;
   turId: number;
@@ -316,8 +317,12 @@ export default function ListeYazdirmaAraci({
   const mevcutTurIdSet = new Set(turlar.map((t) => t.id));
   const mevcutUmreciler = umreciler.filter((u) => mevcutTurIdSet.has(u.turId));
 
+  // "Tüm Turlar" biten turları kapsamaz
+  const gecmisTurIdSet = new Set(turlar.filter((t) => turGecmisMi(t)).map((t) => t.id));
+  const aktifUmreciler = mevcutUmreciler.filter((u) => !gecmisTurIdSet.has(u.turId));
+
   const hamYolcular = tumTurlarMi
-    ? mevcutUmreciler
+    ? aktifUmreciler
     : mevcutUmreciler.filter(
         (u) => u.turId === (seciliTur?.id ?? Number(seciliTurId))
       );
@@ -688,9 +693,16 @@ export default function ListeYazdirmaAraci({
     const odasizBlok =
       odasizlar.length > 0
         ? `
-        <div class="unassigned">
-          <strong>Henüz Odaya Yerleştirilmemiş Yolcular (${odasizlar.length} Kişi):</strong>
-          ${odasizlar.map((u) => `${u.adSoyad} (${u.odaTipi})`).join(", ")}
+        <div class="section-group">
+          <div class="section-title">ODASI BELİRLENMEMİŞ YOLCULAR (${odasizlar.length} Kişi)</div>
+          <div class="wait-grid">
+            ${odasizlar
+              .map(
+                (u, i) =>
+                  `<div class="guest-row"><span class="guest-num">${i + 1}</span><span class="guest-name">${u.adSoyad}</span><span class="wait-room">${u.odaTipi || ""}</span></div>`
+              )
+              .join("")}
+          </div>
         </div>
       `
         : "";
@@ -757,10 +769,10 @@ export default function ListeYazdirmaAraci({
           .guest-name { font-weight: 600; color: #1C1917; flex: 1; }
           .guest-pass { font-family: monospace; font-size: 10px; color: #78716C; }
           .empty-row { color: #A8A29E; font-style: italic; flex: 1; }
-          .unassigned {
-            margin-top: 14px; padding: 8px 10px; border: 1px dashed #c27849;
-            background: #fdf8f4; font-size: 11px; border-radius: 6px;
-          }
+          .wait-grid { display: grid; grid-template-columns: repeat(2, 1fr); column-gap: 26px; font-size: 11px; }
+          .wait-grid .guest-row { padding: 5px 2px; border-bottom: 1px solid #E7E5E4; break-inside: avoid; }
+          .wait-grid .guest-num { min-width: 16px; }
+          .wait-room { font-size: 10px; color: #78716C; white-space: nowrap; }
           .footer { margin-top: 14px; font-size: 11px; color: #555; display: flex; justify-content: space-between; }
         </style>
       </head>
@@ -775,8 +787,9 @@ export default function ListeYazdirmaAraci({
         </div>
         <div class="doc-title">${(belgeBasligi || "OTEL ODA YERLEŞİM VE RESEPSİYON LİSTESİ").toUpperCase()}</div>
         ${
-          grupBloklari ||
-          `<div style="text-align:center; padding:30px; color:#666; border:1px dashed #ccc; border-radius:8px;">Bu tur için henüz oda yerleşimi oluşturulmamış.</div>`
+          grupBloklari || odasizBlok
+            ? grupBloklari
+            : `<div style="text-align:center; padding:30px; color:#666; border:1px dashed #ccc; border-radius:8px;">Bu tur için henüz oda yerleşimi oluşturulmamış.</div>`
         }
         ${odasizBlok}
         <div class="footer">
@@ -998,27 +1011,6 @@ export default function ListeYazdirmaAraci({
       return `${s}…`;
     };
 
-    const metinSar = (
-      ctx: CanvasRenderingContext2D,
-      metin: string,
-      maxW: number
-    ): string[] => {
-      const kelimeler = String(metin || "").split(/\s+/);
-      const satirlar: string[] = [];
-      let guncel = "";
-      for (const k of kelimeler) {
-        const deneme = guncel ? `${guncel} ${k}` : k;
-        if (ctx.measureText(deneme).width <= maxW || !guncel) {
-          guncel = deneme;
-        } else {
-          satirlar.push(guncel);
-          guncel = k;
-        }
-      }
-      if (guncel) satirlar.push(guncel);
-      return satirlar;
-    };
-
     const svgLogoYukle = async (): Promise<HTMLImageElement | null> => {
       try {
         const svgEl = logoSvgRef.current?.querySelector("svg");
@@ -1215,7 +1207,7 @@ export default function ListeYazdirmaAraci({
       const headH = 42;
       const rowH = 34;
 
-      if (seciliTurOdalari.length === 0) {
+      if (seciliTurOdalari.length === 0 && kafileYolculari.length === 0) {
         ctx.save();
         yuvarlakKutuYolu(ctx, M, y + 10, icerikW, 110, 12);
         ctx.setLineDash([7, 6]);
@@ -1349,42 +1341,49 @@ export default function ListeYazdirmaAraci({
       const atanmisIds = new Set(seciliTurOdalari.flatMap((o) => o.uyelerIds));
       const odasizlar = kafileYolculari.filter((u) => !atanmisIds.has(u.id));
       if (odasizlar.length > 0) {
-        const baslikStr = `Henüz Odaya Yerleştirilmemiş Yolcular (${odasizlar.length} Kişi): `;
-        const listeStr = odasizlar
-          .map((u) => `${u.adSoyad} (${u.odaTipi || "-"})`)
-          .join(", ");
-        ctx.font = `400 17px ${FONT}`;
-        const satirlar = metinSar(ctx, `${baslikStr}${listeStr}`, icerikW - 34);
-        const kutuH = satirlar.length * 25 + 26;
+        const satirH = 33;
+        const sutunAra = 40;
+        const sutunW = (icerikW - sutunAra) / 2;
 
-        if (y + kutuH > H - 90) {
+        if (y + 52 + satirH * 2 > H - 90) {
           ({ ctx, y } = yeniSayfaAc(false));
         }
-
-        ctx.save();
-        yuvarlakKutuYolu(ctx, M, y + 6, icerikW, kutuH, 10);
-        ctx.fillStyle = "#FDF8F4";
-        ctx.fill();
-        ctx.setLineDash([6, 5]);
-        ctx.strokeStyle = "#C27849";
-        ctx.lineWidth = 1.5;
-        ctx.stroke();
-        ctx.restore();
-
         ctx.fillStyle = "#141416";
-        satirlar.forEach((satir, sIdx) => {
-          const sy = y + 30 + sIdx * 25;
-          if (sIdx === 0 && satir.startsWith(baslikStr)) {
-            ctx.font = `700 17px ${FONT}`;
-            ctx.fillText(baslikStr, M + 17, sy);
-            const bw = ctx.measureText(baslikStr).width;
-            ctx.font = `400 17px ${FONT}`;
-            ctx.fillText(satir.slice(baslikStr.length), M + 17 + bw, sy);
-          } else {
-            ctx.font = `400 17px ${FONT}`;
-            ctx.fillText(satir, M + 17, sy);
+        ctx.font = `800 20px ${FONT}`;
+        ctx.fillText(`ODASI BELİRLENMEMİŞ YOLCULAR (${odasizlar.length} Kişi)`, M, y + 22);
+        ctx.fillStyle = "#DFB468";
+        ctx.fillRect(M, y + 32, icerikW, 3);
+        y += 42;
+
+        for (let i = 0; i < odasizlar.length; i += 2) {
+          if (y + satirH > H - 90) {
+            ({ ctx, y } = yeniSayfaAc(false));
           }
-        });
+          for (let col = 0; col < 2; col++) {
+            const u = odasizlar[i + col];
+            if (!u) continue;
+            const x = M + col * (sutunW + sutunAra);
+            ctx.fillStyle = "#A67C37";
+            ctx.font = `700 16px ${FONT}`;
+            ctx.fillText(String(i + col + 1), x + 3, y + 22);
+
+            let odaW = 0;
+            if (u.odaTipi) {
+              ctx.fillStyle = "#78716C";
+              ctx.font = `400 15px ${FONT}`;
+              ctx.textAlign = "right";
+              ctx.fillText(u.odaTipi, x + sutunW - 3, y + 22);
+              odaW = ctx.measureText(u.odaTipi).width + 14;
+              ctx.textAlign = "left";
+            }
+            ctx.fillStyle = "#1C1917";
+            ctx.font = `600 17px ${FONT}`;
+            ctx.fillText(metinSigdir(ctx, u.adSoyad, sutunW - 40 - odaW), x + 36, y + 22);
+            ctx.fillStyle = "#E7E5E4";
+            ctx.fillRect(x, y + satirH - 1, sutunW, 1);
+          }
+          y += satirH;
+        }
       }
     } else {
       const aktifSutunlar: {
@@ -1990,8 +1989,8 @@ export default function ListeYazdirmaAraci({
             type="button"
             onClick={() => {
               setCiktiModu("oda-dagilimi");
-              if (seciliTurId === "tumu" && turlar[0]) {
-                setSeciliTurId(String(turlar[0].id));
+              if (seciliTurId === "tumu") {
+                setSeciliTurId(enYakinAktifTurId);
               }
               setBelgeBasligi("OTEL ODA YERLEŞİM LİSTESİ");
             }}
@@ -2099,7 +2098,7 @@ export default function ListeYazdirmaAraci({
               seciliDeger={seciliTurId}
               onDegistir={(val) => setSeciliTurId(val)}
               tumunuGoster={true}
-              tumuEtiketi={`Tüm Turlar (${mevcutUmreciler.length} Kişi)`}
+              tumuEtiketi={`Tüm Turlar (${aktifUmreciler.length} Kişi)`}
               compact={true}
             />
           }
@@ -2124,13 +2123,13 @@ export default function ListeYazdirmaAraci({
               seciliDeger={seciliTurId}
               onDegistir={(val) => setSeciliTurId(val)}
               tumunuGoster={!(anaSekme === "pdf" && ciktiModu === "oda-dagilimi")}
-              tumuEtiketi={`Tüm Turlar (${mevcutUmreciler.length} Kişi)`}
+              tumuEtiketi={`Tüm Turlar (${aktifUmreciler.length} Kişi)`}
               compact={true}
             />
           </div>
 
           <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2 w-full lg:w-auto">
-            <div className="col-span-2 sm:order-2 flex items-center bg-stone-50 border border-stone-300 focus-within:border-[var(--ns-accent,#DFB468)] rounded-xl px-2.5 h-9 min-w-0 sm:w-56 transition">
+            <div className="ns-kutu col-span-2 sm:order-2 flex items-center border rounded-xl px-2.5 h-9 min-w-0 sm:w-56 transition">
               <input
                 type="text"
                 value={aktifDosyaAdi}
@@ -2227,8 +2226,9 @@ export default function ListeYazdirmaAraci({
                 </label>
                 <input
                   type="text"
+                  autoCapitalize="characters"
                   value={belgeBasligi}
-                  onChange={(e) => setBelgeBasligi(e.target.value)}
+                  onChange={(e) => setBelgeBasligi(buyukYaz(e))}
                   className="w-full h-9 border border-stone-300 rounded-xl px-3 text-xs font-semibold focus:outline-none focus:border-[var(--ns-accent,#DFB468)] focus:ring-2 focus:ring-[var(--ns-accent,#DFB468)]/20 transition"
                 />
               </div>

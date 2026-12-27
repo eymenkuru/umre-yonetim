@@ -15,9 +15,11 @@
 
 import React from "react";
 import { ShieldCheck, Monitor, Smartphone, RefreshCw, Database, Download, Upload, History, Trash2 } from "lucide-react";
+import type { OnKayit } from "../../lib/onKayit";
 import type { AyarBolumu, OtomatikYedekNoktasi } from "../../lib/anasayfaTipleri";
 import { type TurPaketi, type Umreci } from "../TurHesaplayici";
 import { type OdaKarti } from "../TurDetay";
+import SilDugmesi from "../SilDugmesi";
 
 export interface AyarlarVeriBulutProps {
   /** Sadece bu bölüm gösterilir (boşsa hepsi) */
@@ -31,7 +33,7 @@ export interface AyarlarVeriBulutProps {
   handleYedekYukle: (e: React.ChangeEvent<HTMLInputElement>) => void;
   otomatikYedekOlustur: (manuelTetik?: boolean) => void;
   otomatikYedekler: OtomatikYedekNoktasi[];
-  yedektenVeriyiUygula: (veriPaketi: { turlar: TurPaketi[]; silinenTurlar?: TurPaketi[]; umreciler: Umreci[]; kasa?: unknown[]; excelSablonlar?: unknown[]; odalamaV2?: Record<string, OdaKarti[]>; kilitliOdalarV2?: Record<string, Record<number, boolean>>; }) => Promise<void>;
+  yedektenVeriyiUygula: (veriPaketi: { turlar: TurPaketi[]; silinenTurlar?: TurPaketi[]; umreciler: Umreci[]; kasa?: unknown[]; excelSablonlar?: unknown[]; onKayitlar?: OnKayit[]; odalamaV2?: Record<string, OdaKarti[]>; kilitliOdalarV2?: Record<string, Record<number, boolean>>; }) => Promise<void>;
   otomatikYedekSil: (id: string) => void;
   devirTamamlandi: boolean;
   devirSihirbaziAcik: boolean;
@@ -243,14 +245,19 @@ export default function AyarlarVeriBulut({
                     >
                       Bu Tarihe Geri Dön
                     </button>
-                    <button
-                      type="button"
-                      onClick={() => otomatikYedekSil(yedek.id)}
+                    <SilDugmesi
                       title="Bu Yedeği Sil"
+                      soru={
+                        <>
+                          <strong>{yedek.tarihEtiketi}</strong> yedeği silinsin mi?
+                        </>
+                      }
+                      aciklama="Bu işlem geri alınamaz."
+                      onOnayla={() => otomatikYedekSil(yedek.id)}
                       className="touch-manipulation p-1.5 rounded-lg border border-red-200 bg-white hover:bg-red-50 text-red-600 transition"
                     >
                       <Trash2 className="w-3.5 h-3.5" />
-                    </button>
+                    </SilDugmesi>
                   </div>
                 </div>
               );

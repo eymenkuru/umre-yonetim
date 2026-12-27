@@ -7,6 +7,7 @@
 // =====================================================================
 
 import type { LucideIcon } from "lucide-react";
+import type { OnKayit } from "./onKayit";
 import type { TurPaketi, Umreci } from "../components/TurHesaplayici";
 
 export type AltBarStili =
@@ -50,6 +51,7 @@ export interface OtomatikYedekNoktasi {
     silinenTurlar: TurPaketi[];
     umreciler: Umreci[];
     kasa: unknown[];
+    onKayitlar?: OnKayit[];
   };
 }
 
@@ -82,6 +84,7 @@ export interface NavigasyonDurumu {
   yeniAlt: "tur" | "yolcu";
   ayarlarAlt: AyarlarAltSekme;
   eksikFiltre: boolean;
+  onKayit?: boolean; // Ön Kayıt sayfası sekmelerin üstünde açık mı
 }
 
 // Hızlı arama penceresinde (Ctrl+K) listelenen her satır

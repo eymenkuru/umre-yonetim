@@ -35,6 +35,7 @@ import { dosyaIndir } from "../lib/dosyaIndir";
 import { depoJsonOku } from "../lib/depo";
 import { hataKaydet } from "../lib/hataKaydi";
 import { OnizlemeModali } from "./BelgeOnizleme";
+import { buyukYaz } from "../lib/buyukHarf";
 
 const AYAR_ANAHTARI = "nurusiyah_yaka_karti_ayar_v1";
 // Ek görevliler (ör. Arabistan'daki görevli) her turda aynı olduğu için bu cihazda hatırlanır
@@ -186,7 +187,7 @@ function Sayac({
   etiket: string;
 }) {
   return (
-    <div className={`${KONTROL} flex items-center bg-white border-stone-300 overflow-hidden`}>
+    <div className={`${KONTROL} ns-kutu flex items-center overflow-hidden`}>
       <button
         type="button"
         onClick={() => onDegistir(Math.max(0, deger - 1))}
@@ -364,7 +365,7 @@ export default function YakaKartiAraci({
           <div className="w-full sm:w-80 min-w-0">{turSecici}</div>
 
           <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2 w-full lg:w-auto">
-            <div className="col-span-2 sm:order-2 flex items-center bg-stone-50 border border-stone-300 focus-within:border-[var(--ns-accent,#DFB468)] rounded-xl px-2.5 h-9 min-w-0 sm:w-56 transition">
+            <div className="ns-kutu col-span-2 sm:order-2 flex items-center border rounded-xl px-2.5 h-9 min-w-0 sm:w-56 transition">
               <input
                 type="text"
                 value={dosyaAdi}
@@ -434,7 +435,7 @@ export default function YakaKartiAraci({
                   className={`${KONTROL} touch-manipulation flex items-center justify-center gap-1.5 px-2.5 font-bold ${
                     ayar.kesimPayi
                       ? "bg-[#141416] text-[var(--ns-accent,#DFB468)] border-[#141416]"
-                      : "bg-white text-stone-600 border-stone-300 hover:bg-stone-50"
+                      : "ns-kutu text-stone-600"
                   }`}
                 >
                   <Scissors className="w-3.5 h-3.5 shrink-0" />
@@ -446,7 +447,7 @@ export default function YakaKartiAraci({
                   {(["x", "y"] as const).map((eksen) => (
                     <label
                       key={eksen}
-                      className={`${KONTROL} flex-1 min-w-0 flex items-center bg-white border-stone-300 overflow-hidden pl-2.5 focus-within:border-[var(--ns-accent,#DFB468)]`}
+                      className={`${KONTROL} flex-1 min-w-0 ns-kutu flex items-center overflow-hidden pl-2.5 focus-within:border-[var(--ns-accent,#DFB468)]`}
                     >
                       <span className="text-[11px] font-bold text-stone-400 shrink-0">{eksen === "x" ? "→" : "↓"}</span>
                       <input
@@ -516,11 +517,13 @@ export default function YakaKartiAraci({
                   <input
                     key={i}
                     type="text"
+                    autoCapitalize="characters"
                     value={ad}
-                    placeholder={`${i + 1}. ek görevli adı (boş olabilir)`}
-                    onChange={(e) =>
-                      setGorevliAdlari((l) => l.map((x, j) => (j === i ? e.target.value : x)))
-                    }
+                    placeholder={`${i + 1}. EK GÖREVLİ ADI (BOŞ OLABİLİR)`}
+                    onChange={(e) => {
+                      const yeni = buyukYaz(e);
+                      setGorevliAdlari((l) => l.map((x, j) => (j === i ? yeni : x)));
+                    }}
                     className="w-full h-9 border border-stone-300 rounded-xl px-3 text-xs font-semibold focus:outline-none focus:border-[var(--ns-accent,#DFB468)] transition"
                   />
                 ))}

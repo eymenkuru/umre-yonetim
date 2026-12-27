@@ -3,7 +3,7 @@
 import React, { useState, useRef, useEffect } from "react";
 import { ChevronDown, Check } from "lucide-react";
 import YuzenMenu from "./YuzenMenu";
-import { TurPaketi, Umreci } from "./TurHesaplayici";
+import { TurPaketi, Umreci, turGecmisMi } from "./TurHesaplayici";
 
 interface Props {
   turlar: TurPaketi[];
@@ -60,6 +60,9 @@ export default function TurSecici({
       : t.ad === String(seciliDeger)
   );
 
+  // Biten turlar listelenmez; yalnızca zaten seçili olan tur görünür kalır
+  const listelenenTurlar = turlar.filter((t) => !turGecmisMi(t) || t === seciliTur);
+
   const gosterilenBaslik =
     tumunuGoster && String(seciliDeger) === "tumu"
       ? tumuEtiketi
@@ -72,12 +75,13 @@ export default function TurSecici({
       <button
         type="button"
         onClick={() => setAcik((prev) => !prev)}
+        aria-expanded={acik}
         className={`touch-manipulation w-full flex items-center justify-between gap-2 rounded-xl border text-left transition ${
           compact ? "h-9 px-3 text-xs" : "h-11 px-3.5 text-xs md:text-sm"
         } ${
           acik
-            ? "bg-white border-[var(--ns-accent,#DFB468)] text-stone-900"
-            : "bg-white border-stone-200/90 hover:border-stone-300 text-stone-800 shadow-2xs"
+            ? "ns-kutu text-stone-900"
+            : "ns-kutu text-stone-800"
         }`}
       >
         <span className="font-semibold truncate">{gosterilenBaslik}</span>
@@ -114,7 +118,7 @@ export default function TurSecici({
             </button>
           )}
 
-          {turlar.map((t) => {
+          {listelenenTurlar.map((t) => {
             const deger = degerTipi === "id" ? String(t.id) : t.ad;
             const secili = String(seciliDeger) === deger;
             return (

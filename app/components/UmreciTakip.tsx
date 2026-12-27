@@ -25,18 +25,20 @@ import {
 } from "lucide-react";
 import * as XLSX from "xlsx";
 import { TurPaketi, Umreci, TaksitKalemi, turGecmisMi } from "./TurHesaplayici";
+import { AktarilanOnKayit } from "../lib/onKayit";
 import PasaportTarayici, { TopluIslemModu } from "./PasaportTarayici";
 import TurSecici from "./TurSecici";
 import OzelSecici from "./OzelSecici";
-import SilOnayBalonu from "./SilOnayBalonu";
+import SilDugmesi from "./SilDugmesi";
 import OzelTarihSecici from "./OzelTarihSecici";
 import HizliOdaSecici from "./HizliOdaSecici";
-import { paraBicimle, kisaCinsiyet } from "../lib/bicim";
+import { paraBicimle, kisaCinsiyet, trSayi } from "../lib/bicim";
 import { yeniId } from "../lib/kimlik";
 import { hataKaydet } from "../lib/hataKaydi";
 
 import BildirimKutusu from "./BildirimKutusu";
 import { bildir } from "./BildirimKutusu";
+import { buyukYaz } from "../lib/buyukHarf";
 
 // Manuel kayıt formu: "Yolcu Düzenle" ile aynı düzen, daha rahat (h-10) kutular
 const MK_ETIKET =
@@ -44,7 +46,7 @@ const MK_ETIKET =
 const MK_KUTU =
   "w-full h-10 border border-stone-300 rounded-xl px-3 text-xs sm:text-[13px] bg-white focus:outline-none focus:border-[var(--ns-accent,#DFB468)] focus:ring-2 focus:ring-[var(--ns-accent,#DFB468)]/20 transition";
 const MK_SEGMENT =
-  "grid grid-cols-3 gap-1 bg-white p-1 rounded-xl border border-stone-300 h-10 items-center";
+  "ns-kutu grid grid-cols-3 gap-1 p-1 rounded-xl border h-10 items-center";
 const MK_SEGMENT_BUTON =
   "touch-manipulation h-full px-1 rounded-lg text-[10.5px] sm:text-xs font-bold transition cursor-pointer truncate";
 const MK_SECILI = "bg-[#141416] text-[var(--ns-accent,#DFB468)] shadow-2xs";
@@ -67,7 +69,12 @@ interface Props {
   usdKur?: number;
   sarKur?: number;
   varsayilanSadeceEksikler?: boolean;
-  onUmreciEkle: (yeni: Umreci) => void;
+  /** Ön kayıttan gelen bilgiler: manuel kayıt formunu doldurur */
+  hazirForm?: AktarilanOnKayit | null;
+  /** Ön kayıttan aktarma yarıda bırakıldı; kalan kişiler ön kayıtta bekler */
+  onHazirFormBirak?: () => void;
+  /** `onKayitId`: yolcu, ön kayıttan aktarma sırasında kaydedildiyse o ön kaydın kimliği */
+  onUmreciEkle: (yeni: Umreci, onKayitId?: number) => void;
   onTopluUmreciEkle: (
     yeniler: Umreci[],
     guncellenecekler: (Partial<Umreci> & { id: number; pasaportNo: string; tcNo: string })[]
@@ -116,6 +123,8 @@ export default function UmreciTakip({
   usdKur = 34.5,
   sarKur = 9.2,
   varsayilanSadeceEksikler = false,
+  hazirForm = null,
+  onHazirFormBirak,
   onUmreciEkle,
   onTopluUmreciEkle,
   onUmreciGuncelle,
@@ -320,7 +329,7 @@ export default function UmreciTakip({
     }
     try {
       const buffer = await dosya.arrayBuffer();
-      const wb = XLSX.read(buffer, { type: "array" });
+      const wb = XLSX.read(buffer, { type: "array", raw: true });
       const sayfa = wb.Sheets[wb.SheetNames[0]];
       const matris = XLSX.utils.sheet_to_json<unknown[]>(sayfa, {
         header: 1,
@@ -345,7 +354,11 @@ export default function UmreciTakip({
         const obj: Record<string, string> = {};
         let bos = true;
         basliklar.forEach((b, c) => {
-          const val = String(row[c] ?? "").trim();
+          const hucre = row[c];
+          // Sayısal hücreler 2 ondalığa yuvarlanır: 1033,333 binlik ayraçlı sanılmasın
+          const val = String(
+            typeof hucre === "number" ? Math.round(hucre * 100) / 100 : hucre ?? ""
+          ).trim();
           if (val) bos = false;
           obj[b] = val;
         });
@@ -364,6 +377,19 @@ export default function UmreciTakip({
         "umreci",
         "passenger",
         "fullname",
+      ]);
+
+      // "Ödenen Tutar", "Alınan Ödeme", "Kalan Borç" gibi sütunlar fiyat/toplam sanılmasın
+      const odenenSutunuMu = (b: string) =>
+        /odenen|alinan|tahsil|kapora|pesinat|paid/.test(excelNorm(b));
+      const kalanSutunuMu = (b: string) => /kalan|bakiye/.test(excelNorm(b));
+      const fiyatAdaylari = basliklar.filter(
+        (b) => !odenenSutunuMu(b) && !kalanSutunuMu(b)
+      );
+      const toplamSutun = excelSutunBul(fiyatAdaylari, [
+        "odenecek", "odenecektutar", "odemesigereken", "odemegereken",
+        "toplamtutar", "toplam", "tutar", "borc", "sozlesme", "anlasma",
+        "odeme", "odemesi", "odem", "total", "amount",
       ]);
 
       setExcelDosyaAdi(dosya.name);
@@ -389,22 +415,10 @@ export default function UmreciTakip({
         cantaTeslim: excelSutunBul(basliklar, ["cantadurumu", "cantateslim", "canta", "bagaj", "valiz"]),
         pnrKodu: excelSutunBul(basliklar, ["pnr", "pnrkodu", "rezervasyon", "bilet"]),
         referansHoca: excelSutunBul(basliklar, ["referans", "hoca", "grup", "kafilehocasi", "araci"]),
-        fiyat: excelSutunBul(basliklar, ["paketfiyati", "odafiyati", "fiyat", "ucret", "tarife", "price"]),
-        toplamTutar: excelSutunBul(basliklar, [
-          "odenecek", "odenecektutar", "odemesigereken", "odemegereken",
-          "toplamtutar", "toplam", "tutar", "borc", "sozlesme", "anlasma",
-          "odeme", "odemesi", "odem", "total", "amount",
-        ]),
+        fiyat: excelSutunBul(fiyatAdaylari, ["paketfiyati", "odafiyati", "fiyat", "ucret", "tarife", "price"]),
+        toplamTutar: toplamSutun,
         odenenTutar: excelSutunBul(
-          basliklar.filter(
-            (b) =>
-              b !==
-              excelSutunBul(basliklar, [
-                "odenecek", "odenecektutar", "odemesigereken", "odemegereken",
-                "toplamtutar", "toplam", "tutar", "borc", "sozlesme", "anlasma",
-                "odeme", "odemesi", "odem", "total", "amount",
-              ])
-          ),
+          basliklar.filter((b) => b !== toplamSutun && !kalanSutunuMu(b)),
           [
             "odenen", "odenentutar", "alinanodeme", "alinan", "tahsilat",
             "tahsil", "kapora", "pesinat", "odeme", "odem", "paid", "payment",
@@ -422,7 +436,21 @@ export default function UmreciTakip({
   };
 
   const sayiParse = (ham: string): number | null => {
-    const temiz = String(ham ?? "").replace(",", ".").replace(/[^\d.-]/g, "").trim();
+    let temiz = String(ham ?? "").replace(/[^\d.,-]/g, "");
+    // "1.450,00" ve "1,450.00": en sondaki işaret ondalık, diğeri binlik ayracıdır
+    const sonNokta = temiz.lastIndexOf(".");
+    const sonVirgul = temiz.lastIndexOf(",");
+    if (sonNokta >= 0 && sonVirgul >= 0) {
+      temiz =
+        sonVirgul > sonNokta
+          ? temiz.replace(/\./g, "").replace(",", ".")
+          : temiz.replace(/,/g, "");
+    } else if (/^-?[1-9]\d{0,2}([.,]\d{3})+$/.test(temiz)) {
+      // "1.450" / "1,450": tek tür işaret ve üçerli gruplar → binlik ayracı
+      temiz = temiz.replace(/[.,]/g, "");
+    } else {
+      temiz = temiz.replace(",", ".").replace(/\.$/, "");
+    }
     if (!temiz) return null;
     const n = Number(temiz);
     return isNaN(n) ? null : n;
@@ -964,6 +992,17 @@ export default function UmreciTakip({
   const [disReferansModu, setDisReferansModu] = useState<boolean>(false);
   const [referansOzelPrimUsd, setReferansOzelPrimUsd] = useState<string>("");
 
+  const [islenenHazirForm, setIslenenHazirForm] = useState<typeof hazirForm>(null);
+  if (hazirForm !== islenenHazirForm) {
+    setIslenenHazirForm(hazirForm);
+    if (hazirForm) {
+      setAdSoyad(hazirForm.adSoyad);
+      setTelefon(hazirForm.telefon);
+      setSeciliTurId(hazirForm.turId ?? "");
+      setKayitYontemi("manuel-ekle");
+    }
+  }
+
   const adRef = useRef<HTMLInputElement>(null);
   const telRef = useRef<HTMLInputElement>(null);
   const tcRef = useRef<HTMLInputElement>(null);
@@ -1046,6 +1085,17 @@ export default function UmreciTakip({
     ])
   );
 
+  // Ön kayıttaki kalan kişiler seçili tura sığmıyorsa haber ver (kaydı engellemez)
+  const onKayitYerUyarisi = (() => {
+    if (!hazirForm || !aktifTur) return "";
+    const bos = Math.max(
+      0,
+      aktifTur.kontenjan - umreciler.filter((u) => u.turId === aktifTur.id).length
+    );
+    const kalan = hazirForm.kisi - hazirForm.kaydedilen;
+    return kalan > bos ? `Turda ${bos} boş yer var, ${kalan} kişi kaydedilecek.` : "";
+  })();
+
   const kayitEkle = (e?: React.FormEvent) => {
     if (e) e.preventDefault();
     if (!aktifTur) {
@@ -1111,7 +1161,10 @@ export default function UmreciTakip({
       pnrKodu: "",
       toplamTutar: kaydedilecekFiyat,
       odenenTutar: 0,
-    });
+    }, hazirForm?.id);
+
+    // Aile kaydında sıradaki kişi hemen yazılabilsin
+    if (hazirForm && hazirForm.kaydedilen + 1 < hazirForm.kisi) adRef.current?.focus();
 
     setAdSoyad("");
     setTcNo("");
@@ -1342,7 +1395,7 @@ export default function UmreciTakip({
       odenenTutar: Math.min(yolcu.toplamTutar, yolcu.odenenTutar + hedefTaksit.tutar),
       taksitPlani: guncelPlan,
     });
-    onOdemeEkle(yolcu.id, hedefTaksit.tutar);
+    bildir(`${yolcu.adSoyad}: ${trSayi(hedefTaksit.tutar)} USD taksit ödemesi alındı.`);
   };
 
   const taksitPlaniniKaldir = (yolcu: Umreci) => {
@@ -1863,7 +1916,7 @@ export default function UmreciTakip({
             >
               <Edit3 className="w-4 h-4" />
             </button>
-            <SilOnayBalonu onOnayla={() => umreciSilVeGeriAlHazirla(u)} />
+            <SilDugmesi ad={u.adSoyad} onOnayla={() => umreciSilVeGeriAlHazirla(u)} />
           </div>
         </td>
       </tr>
@@ -1931,9 +1984,10 @@ export default function UmreciTakip({
                       <input
                         type="text"
                         placeholder="AHMET YILMAZ"
+                        autoCapitalize="characters"
                         value={editForm.adSoyad}
                         onChange={(e) =>
-                          setEditForm({ ...editForm, adSoyad: e.target.value })
+                          setEditForm({ ...editForm, adSoyad: buyukYaz(e) })
                         }
                         className="w-full h-8 border border-stone-300 rounded-xl px-2 sm:px-2.5 text-[11px] sm:text-xs font-bold uppercase bg-white focus:outline-none focus:border-[var(--ns-accent,#DFB468)]"
                       />
@@ -1947,9 +2001,10 @@ export default function UmreciTakip({
                         type="text"
                         maxLength={9}
                         placeholder="U12345678"
+                        autoCapitalize="characters"
                         value={editForm.pasaportNo}
                         onChange={(e) =>
-                          setEditForm({ ...editForm, pasaportNo: e.target.value })
+                          setEditForm({ ...editForm, pasaportNo: buyukYaz(e, "en") })
                         }
                         className="w-full h-8 border border-stone-300 rounded-xl px-2 sm:px-2.5 text-[11px] sm:text-xs font-mono font-bold uppercase bg-white focus:outline-none focus:border-[var(--ns-accent,#DFB468)]"
                       />
@@ -2023,7 +2078,7 @@ export default function UmreciTakip({
                       <label className="h-3 flex items-center text-[9.5px] sm:text-[10px] font-semibold text-stone-500 mb-1 leading-none truncate">
                         Yaş Kategorisi
                       </label>
-                      <div className="grid grid-cols-3 gap-0.5 sm:gap-1 bg-white p-0.5 rounded-xl border border-stone-300 h-8 items-center">
+                      <div className="ns-kutu grid grid-cols-3 gap-0.5 sm:gap-1 p-0.5 rounded-xl border h-8 items-center">
                         {(["Yetişkin", "Çocuk", "Bebek"] as const).map((tip) => (
                           <button
                             key={tip}
@@ -2052,7 +2107,7 @@ export default function UmreciTakip({
                         <label className="h-3 flex items-center text-[9.5px] sm:text-[10px] font-semibold text-stone-500 mb-1 leading-none truncate">
                           Cinsiyet
                         </label>
-                        <div className="grid grid-cols-2 gap-0.5 sm:gap-1 bg-white p-0.5 rounded-xl border border-stone-300 h-8 items-center">
+                        <div className="ns-kutu grid grid-cols-2 gap-0.5 sm:gap-1 p-0.5 rounded-xl border h-8 items-center">
                           {(
                             [
                               { val: "Erkek", etiket: "Bay" },
@@ -2104,7 +2159,7 @@ export default function UmreciTakip({
                       <label className="h-3 flex items-center text-[9.5px] sm:text-[10px] font-semibold text-stone-500 mb-1 leading-none truncate">
                         Oda Tipi
                       </label>
-                      <div className="grid grid-cols-3 gap-0.5 sm:gap-1 bg-white p-0.5 rounded-xl border border-stone-300 h-8 items-center">
+                      <div className="ns-kutu grid grid-cols-3 gap-0.5 sm:gap-1 p-0.5 rounded-xl border h-8 items-center">
                         {(
                           [
                             { val: "2 Kişilik", etiket: "2'li" },
@@ -2245,12 +2300,13 @@ export default function UmreciTakip({
                           <input
                             type="text"
                             autoFocus
-                            placeholder="Yeni Temsilci Adı Soyadı..."
+                            placeholder="YENİ TEMSİLCİ ADI SOYADI..."
+                            autoCapitalize="characters"
                             value={editForm.referansHoca || ""}
                             onChange={(e) =>
                               setEditForm({
                                 ...editForm,
-                                referansHoca: e.target.value,
+                                referansHoca: buyukYaz(e),
                               })
                             }
                             className="col-span-2 h-8 border border-stone-300 rounded-xl px-2.5 bg-white text-[11px] sm:text-xs font-semibold uppercase focus:outline-none focus:border-[var(--ns-accent,#DFB468)]"
@@ -2281,7 +2337,7 @@ export default function UmreciTakip({
                           <label className="h-3 flex items-center text-[9.5px] sm:text-[10px] font-semibold text-stone-500 mb-1 leading-none truncate">
                             Görev / Rol
                           </label>
-                          <div className="grid grid-cols-2 gap-0.5 sm:gap-1 bg-white p-0.5 rounded-xl border border-stone-300 h-9 items-center">
+                          <div className="ns-kutu grid grid-cols-2 gap-0.5 sm:gap-1 p-0.5 rounded-xl border h-9 items-center">
                             <button
                               type="button"
                               onClick={() =>
@@ -2338,7 +2394,7 @@ export default function UmreciTakip({
                             className={`touch-manipulation w-full h-9 px-2 sm:px-3 rounded-xl border text-[10px] sm:text-[11px] font-bold inline-flex items-center justify-center gap-1 transition cursor-pointer truncate ${
                               editForm.ucretsizMi
                                 ? "bg-[#141416] text-[var(--ns-accent,#DFB468)] border-[#141416] shadow-2xs"
-                                : "bg-white text-stone-600 border-stone-300 hover:bg-stone-50"
+                                : "ns-kutu text-stone-600"
                             }`}
                           >
                             {editForm.ucretsizMi && (
@@ -2350,7 +2406,7 @@ export default function UmreciTakip({
 
                         <div className="min-w-0">
                           <label className="h-3 flex items-center justify-between gap-1 text-[9.5px] sm:text-[10px] font-semibold text-stone-500 mb-1 leading-none">
-                            <span className="truncate">Anlaşılan ($)</span>
+                            <span className="truncate">Anlaşılan Fiyat</span>
                             {!editForm.ucretsizMi &&
                               listeFiyati > 0 &&
                               editForm.toplamTutar !== listeFiyati && (
@@ -2370,11 +2426,11 @@ export default function UmreciTakip({
                               )}
                           </label>
                           {editForm.ucretsizMi ? (
-                            <div className="w-full h-9 px-2 rounded-xl border border-stone-200 bg-stone-50 flex items-center justify-center text-[11px] sm:text-xs font-bold text-stone-400 tabular-nums select-none truncate">
+                            <div className="w-full h-9 px-2 rounded-xl border border-stone-300 bg-stone-50 flex items-center justify-center text-[11px] sm:text-xs font-bold text-stone-400 tabular-nums select-none truncate">
                               0 $ (Ücretsiz)
                             </div>
                           ) : (
-                            <div className="w-full h-9 px-2 sm:px-2.5 rounded-xl border border-stone-300 bg-white focus-within:border-[var(--ns-accent,#DFB468)] flex items-center transition-colors">
+                            <div className="ns-kutu w-full h-9 px-2 sm:px-2.5 rounded-xl border flex items-center transition-colors">
                               <input
                                 type="number"
                                 min={0}
@@ -2406,7 +2462,7 @@ export default function UmreciTakip({
                         <label className="h-3 flex items-center text-[9.5px] sm:text-[10px] font-semibold text-stone-500 mb-1 leading-none">
                           Maliyet Muafiyetleri (Ödenmeyecek Giderler)
                         </label>
-                        <div className="grid grid-cols-5 gap-1 bg-white p-0.5 rounded-xl border border-stone-300 h-9 items-center">
+                        <div className="ns-kutu grid grid-cols-5 gap-1 p-0.5 rounded-xl border h-9 items-center">
                           {MUAFIYET_SECENEKLERI.map((m) => {
                             const secili = (editForm.muafGiderler || []).includes(m.id);
                             return (
@@ -3021,7 +3077,8 @@ return (
                                         >
                                           <Edit3 className="w-3.5 h-3.5" />
                                         </button>
-                                        <SilOnayBalonu
+                                        <SilDugmesi
+                                          ad={u.adSoyad}
                                           kenarlikli={true}
                                           ikonBoyut="sm"
                                           onOnayla={() => umreciSilVeGeriAlHazirla(u)}
@@ -3444,7 +3501,7 @@ return (
                       compact={true}
                       secenekler={[
                         { value: "", label: "Hedef Turu Seçin" },
-                        ...turlar.map((t) => ({
+                        ...turlar.filter((t) => !turGecmisMi(t) || t.id === gecerliExcelHedefTurId).map((t) => ({
                           value: String(t.id),
                           label: `${t.ad} (${
                             umreciler.filter((u) => u.turId === t.id).length
@@ -3844,9 +3901,38 @@ return (
             >
               {/* MANUEL KAYIT: Yolcu Düzenle penceresiyle aynı düzen, daha rahat kutu boyları.
                   Masaüstü 3 sütun; telefonda 6'lık ızgara (Ad Soyad tam, diğerleri yarım / üçte bir). */}
-              <div className="px-4 sm:px-5 py-2.5 sm:py-3 border-b border-stone-100 flex items-center gap-2">
+              <div className="px-4 sm:px-5 py-2.5 sm:py-3 border-b border-stone-100 flex items-center gap-2.5">
                 <UserPlus className="w-4 h-4 text-[var(--ns-accent-text,#9E7538)] shrink-0" />
-                <span className="text-sm font-bold text-stone-900 truncate">Yeni Yolcu Kaydı</span>
+                <div className="min-w-0 flex-1">
+                  <p className="text-sm font-bold text-stone-900 truncate">
+                    {hazirForm ? hazirForm.sahip : "Yeni Yolcu Kaydı"}
+                  </p>
+                  {hazirForm && (
+                    <p className="text-[11px] font-semibold text-stone-500 truncate mt-0.5">
+                      Ön kayıttan
+                      {hazirForm.kisi > 1 &&
+                        ` • ${hazirForm.kisi} kişiden ${Math.min(hazirForm.kaydedilen + 1, hazirForm.kisi)}.`}
+                    </p>
+                  )}
+                  {onKayitYerUyarisi && (
+                    <p className="text-[11px] font-semibold text-red-600 mt-0.5">
+                      {onKayitYerUyarisi}
+                    </p>
+                  )}
+                </div>
+                {hazirForm && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setAdSoyad("");
+                      setTelefon("");
+                      onHazirFormBirak?.();
+                    }}
+                    className="touch-manipulation h-8 px-3 rounded-lg border border-stone-200 bg-white text-stone-600 hover:bg-stone-50 text-[11px] font-bold shrink-0 transition"
+                  >
+                    Sonra devam et
+                  </button>
+                )}
               </div>
 
               <div className="px-3.5 sm:px-5 py-3 sm:py-4">
@@ -3858,8 +3944,9 @@ return (
                       ref={adRef}
                       type="text"
                       placeholder="AHMET YILMAZ"
+                      autoCapitalize="characters"
                       value={adSoyad}
-                      onChange={(e) => setAdSoyad(e.target.value)}
+                      onChange={(e) => setAdSoyad(buyukYaz(e))}
                       // eslint-disable-next-line react-hooks/refs -- Ref burada sadece tuşa basıldığında okunur, ekran çizilirken değil (yanlış alarm).
                       onKeyDown={(e) => handleEnterGecis(e, pasaportRef)}
                       className={`${MK_KUTU} font-bold uppercase`}
@@ -3873,8 +3960,9 @@ return (
                       ref={pasaportRef}
                       type="text"
                       placeholder="U12345678"
+                      autoCapitalize="characters"
                       value={pasaportNo}
-                      onChange={(e) => setPasaportNo(e.target.value)}
+                      onChange={(e) => setPasaportNo(buyukYaz(e, "en"))}
                       onKeyDown={(e) => handleEnterGecis(e, tcRef)}
                       className={`${MK_KUTU} font-mono font-bold uppercase`}
                     />
@@ -4035,7 +4123,7 @@ return (
                         placeholder="Tur Seçin"
                         secenekler={[
                           { value: "", label: "Tur Seçin" },
-                          ...turlar.map((t) => ({
+                          ...turlar.filter((t) => !turGecmisMi(t) || t.id === seciliTurId).map((t) => ({
                             value: String(t.id),
                             label: `${t.ad} (${
                               umreciler.filter((u) => u.turId === t.id).length
@@ -4104,9 +4192,10 @@ return (
                       <input
                         type="text"
                         autoFocus
-                        placeholder="Yeni Temsilci Adı Soyadı..."
+                        placeholder="YENİ TEMSİLCİ ADI SOYADI..."
+                        autoCapitalize="characters"
                         value={referansHoca}
-                        onChange={(e) => setReferansHoca(e.target.value)}
+                        onChange={(e) => setReferansHoca(buyukYaz(e))}
                         className={`${MK_KUTU} col-span-2 font-semibold uppercase`}
                       />
                       <input
@@ -4125,7 +4214,7 @@ return (
                   <div className={`${MK_YARIM_MOBIL} min-w-0`}>
                     <label className={MK_ETIKET}>Görev / Rol</label>
                     <div className="flex gap-1.5 h-10 min-w-0">
-                      <div className="flex-1 min-w-0 grid grid-cols-2 gap-1 bg-white p-1 rounded-xl border border-stone-300 items-center h-full">
+                      <div className="ns-kutu flex-1 min-w-0 grid grid-cols-2 gap-1 p-1 rounded-xl border items-center h-full">
                         <button
                           type="button"
                           onClick={() => {
@@ -4179,7 +4268,7 @@ return (
                       className={`touch-manipulation w-full h-10 px-3 rounded-xl border text-xs font-bold inline-flex items-center justify-center gap-1.5 transition cursor-pointer truncate ${
                         ucretsizMi
                           ? "bg-[#141416] text-[var(--ns-accent,#DFB468)] border-[#141416] shadow-2xs"
-                          : "bg-white text-stone-600 border-stone-300 hover:bg-stone-50"
+                          : "ns-kutu text-stone-600"
                       }`}
                     >
                       {ucretsizMi && <Check className="w-3.5 h-3.5 shrink-0" />}
@@ -4190,7 +4279,7 @@ return (
                   {/* Anlaşılan Tutar */}
                   <div className={`${MK_YARIM_MOBIL} min-w-0`}>
                     <label className="h-4 flex items-center justify-between gap-1 text-[10.5px] sm:text-[11px] font-semibold text-stone-500 mb-1 leading-none">
-                      <span className="truncate">Anlaşılan ($)</span>
+                      <span className="truncate">Anlaşılan Fiyat</span>
                       {!ucretsizMi && otomatikFiyat > 0 && (
                         <span className="hidden sm:inline text-[10px] font-semibold text-stone-400 truncate">
                           Liste: {otomatikFiyat}$
@@ -4210,11 +4299,11 @@ return (
                       </button>
                     </label>
                     {ucretsizMi ? (
-                      <div className="w-full h-10 px-2 rounded-xl border border-stone-200 bg-stone-50 flex items-center justify-center text-xs font-bold text-stone-400 tabular-nums select-none truncate">
+                      <div className="w-full h-10 px-2 rounded-xl border border-stone-300 bg-stone-50 flex items-center justify-center text-xs font-bold text-stone-400 tabular-nums select-none truncate">
                         0 $ (Ücretsiz)
                       </div>
                     ) : (
-                      <div className="w-full h-10 px-3 rounded-xl border border-stone-300 bg-white focus-within:border-[var(--ns-accent,#DFB468)] flex items-center transition-colors">
+                      <div className="ns-kutu w-full h-10 px-3 rounded-xl border flex items-center transition-colors">
                         <input
                           type="number"
                           min={0}

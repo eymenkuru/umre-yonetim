@@ -54,7 +54,7 @@ export default function AltNavigasyon({
       className="touch-manipulation relative flex flex-col items-center justify-center px-1 overflow-visible cursor-pointer"
     >
       <span
-        className={`${
+        className={`ns-altbar-arti ${
           yaziGoster ? "-mt-4" : "-mt-3"
         } w-10 h-10 sm:w-11 sm:h-11 rounded-full flex items-center justify-center border shadow-md ${
           animasyonAktif ? "transition-all duration-200" : ""
@@ -93,7 +93,7 @@ export default function AltNavigasyon({
         className="fixed inset-x-0 z-40 px-3 pointer-events-none flex justify-center"
       >
         <nav
-          className={`pointer-events-auto w-full ${navMaxW} rounded-2xl p-1.5 border shadow-xl overflow-visible ${
+          className={`ns-altbar pointer-events-auto w-full ${navMaxW} rounded-2xl p-1.5 border shadow-xl overflow-visible ${
             koyuTema
               ? "bg-[#18181C] border-zinc-700/90"
               : "bg-white border-stone-200/90"
@@ -150,7 +150,7 @@ export default function AltNavigasyon({
         className="fixed inset-x-0 z-40 px-3 pointer-events-none flex justify-center"
       >
         <nav
-          className={`pointer-events-auto inline-flex items-center gap-1 sm:gap-1.5 rounded-full p-2 border shadow-2xl overflow-visible ${
+          className={`ns-altbar pointer-events-auto inline-flex items-center gap-1 sm:gap-1.5 rounded-full p-2 border shadow-2xl overflow-visible ${
             koyuTema
               ? "bg-[#141418] border-zinc-700/90"
               : "bg-white border-stone-200"
@@ -203,7 +203,7 @@ export default function AltNavigasyon({
         className="fixed inset-x-0 z-40 px-3 pointer-events-none flex justify-center"
       >
         <nav
-          className={`pointer-events-auto w-full ${navMaxW} rounded-3xl p-1.5 border shadow-xl md:backdrop-blur-md overflow-visible ${
+          className={`ns-altbar pointer-events-auto w-full ${navMaxW} rounded-3xl p-1.5 border shadow-xl md:backdrop-blur-md overflow-visible ${
             koyuTema
               ? "bg-[#18181C]/95 md:bg-[#18181C]/75 border-white/15"
               : "bg-white/95 md:bg-white/75 border-stone-300/70"
@@ -254,7 +254,7 @@ export default function AltNavigasyon({
         className="fixed inset-x-0 z-40 px-3 pointer-events-none flex justify-center"
       >
         <nav
-          className={`pointer-events-auto w-full ${navMaxW} rounded-2xl px-2 py-1.5 border shadow-xl overflow-visible ${
+          className={`ns-altbar pointer-events-auto w-full ${navMaxW} rounded-2xl px-2 py-1.5 border shadow-xl overflow-visible ${
             koyuTema
               ? "bg-[#141416] border-zinc-800"
               : "bg-white border-stone-200"
@@ -304,7 +304,7 @@ export default function AltNavigasyon({
       style={{
         paddingBottom: "calc(env(safe-area-inset-bottom, 0px) + 18px)",
       }}
-      className={`fixed bottom-0 inset-x-0 z-40 border-t px-2 pt-2 shadow-lg overflow-visible ${
+      className={`ns-altbar fixed bottom-0 inset-x-0 z-40 border-t px-2 pt-2 shadow-lg overflow-visible ${
         koyuTema
           ? "bg-[#141416] border-zinc-800"
           : "bg-white border-stone-200"

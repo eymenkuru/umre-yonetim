@@ -16,6 +16,8 @@ import { TurPaketi, Umreci } from "./TurHesaplayici";
 import { dosyaIndir } from "../lib/dosyaIndir";
 
 import BildirimKutusu from "./BildirimKutusu";
+import SilDugmesi from "./SilDugmesi";
+import { buyukYaz } from "../lib/buyukHarf";
 type AlanAnahtari =
   | ""
   | "siraNo"
@@ -214,9 +216,9 @@ export default function ExcelSablonAraci({
   );
 
   useEffect(() => {
-    if (sablonlar.length > 0) {
-      onSablonlarYuklendi?.(sablonlar);
-    }
+    // Liste boşken de haber verilir: yoksa ilk eklenen şablon "açılış listesi" sanılıp
+    // buluta gönderilmiyor, sıradaki eşitlemede siliniyordu.
+    onSablonlarYuklendi?.(sablonlar);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -598,10 +600,11 @@ export default function ExcelSablonAraci({
                         </label>
                         <input
                           type="text"
-                          placeholder="Örn: Flynas"
+                          placeholder="ÖRN: FLYNAS"
+                          autoCapitalize="characters"
                           value={duzenlenen.ad}
                           onChange={(e) =>
-                            setDuzenlenen({ ...duzenlenen, ad: e.target.value })
+                            setDuzenlenen({ ...duzenlenen, ad: buyukYaz(e) })
                           }
                           className="w-full h-9 px-3 rounded-xl border border-stone-300 bg-white font-bold"
                         />
@@ -869,14 +872,18 @@ export default function ExcelSablonAraci({
                                 >
                                   <Settings2 className="w-3.5 h-3.5" />
                                 </button>
-                                <button
-                                  type="button"
-                                  onClick={() => sablonSil(s.id)}
-                                  title="Sil"
+                                <SilDugmesi
+                                  soru={
+                                    <>
+                                      <strong>{s.ad}</strong> şablonu silinsin mi?
+                                    </>
+                                  }
+                                  aciklama="Bu işlem geri alınamaz."
+                                  onOnayla={() => sablonSil(s.id)}
                                   className="p-2 rounded-xl bg-white border border-stone-200 text-red-500 hover:bg-red-50 transition"
                                 >
                                   <Trash2 className="w-3.5 h-3.5" />
-                                </button>
+                                </SilDugmesi>
                               </div>
                             </div>
                           );

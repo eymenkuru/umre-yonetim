@@ -16,7 +16,7 @@ import React, { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { AlertCircle, CheckCircle2, Info, Trash2, X } from "lucide-react";
 
-export type BildirimTuru = "basari" | "hata" | "bilgi" | "silme";
+export type BildirimTuru = "basari" | "hata" | "bilgi" | "silme" | "onay";
 
 type Stil = {
   ikon: React.ElementType;
@@ -66,6 +66,16 @@ const TUR_STILI: Record<BildirimTuru, Stil> = {
     kapat: "text-rose-800/60 hover:text-rose-900 hover:bg-rose-500/15",
     halka: "rgba(244,63,94,0.45)",
   },
+  // Silmeden önce sorulan soru (SilmeOnayi)
+  onay: {
+    ikon: Trash2,
+    kutu: "bg-rose-50/95 border-rose-500/35 shadow-[0_12px_32px_-10px_rgba(225,29,72,0.45)]",
+    daire: "bg-rose-500 text-white",
+    yazi: "text-rose-950",
+    eylem: "bg-rose-600 hover:bg-rose-700 text-white",
+    kapat: "text-rose-800/60 hover:text-rose-900 hover:bg-rose-500/15",
+    halka: "rgba(244,63,94,0.45)",
+  },
 };
 
 /** Mesaj bir hata bildiriyorsa (ör. "oluşturulamadı") tür otomatik "hata" olur */
@@ -83,6 +93,8 @@ type Ozellikler = {
   /** Verilirse sağda kapatma (×) düğmesi çıkar */
   onKapat?: () => void;
   satirIci?: boolean;
+  /** Ana butonun solunda duran sade butonlar (ör. "Vazgeç") */
+  yanEylemler?: { etiket: React.ReactNode; onClick: () => void }[];
 };
 
 const CIKIS_SURESI = 260;
@@ -120,7 +132,7 @@ export default function BildirimKutusu(props: Ozellikler) {
   const kutu = (
     <div
       key={kutuAnahtari}
-      role={t === "hata" ? "alert" : "status"}
+      role={t === "onay" ? "alertdialog" : t === "hata" ? "alert" : "status"}
       className={`pointer-events-auto relative overflow-hidden flex items-center gap-3 border backdrop-blur-xl backdrop-saturate-150 rounded-2xl pl-2.5 pr-2.5 py-2.5 text-xs sm:text-sm font-semibold ${stil.kutu} ${stil.yazi} ${
         p.satirIci ? "w-full" : "max-w-md"
       } ${cikiyor ? "ns-bildirim-cik" : "ns-bildirim-gir"}`}
@@ -137,6 +149,16 @@ export default function BildirimKutusu(props: Ozellikler) {
         <Ikon className="w-[18px] h-[18px]" strokeWidth={2.4} />
       </span>
       <span className="relative flex-1 min-w-0 leading-snug">{p.mesaj}</span>
+      {p.yanEylemler?.map((y, i) => (
+        <button
+          key={i}
+          type="button"
+          onClick={y.onClick}
+          className="relative shrink-0 inline-flex items-center rounded-xl px-2.5 py-1.5 text-xs font-bold transition bg-rose-900/10 hover:bg-rose-900/20 text-rose-950"
+        >
+          {y.etiket}
+        </button>
+      ))}
       {p.eylem && (
         <button
           type="button"
@@ -164,7 +186,9 @@ export default function BildirimKutusu(props: Ozellikler) {
   return createPortal(
     <div
       style={{ bottom: "calc(env(safe-area-inset-bottom, 0px) + 5.75rem)" }}
-      className="fixed inset-x-0 z-[999] px-4 pointer-events-none flex justify-center sm:justify-end"
+      className={`fixed inset-x-0 px-4 pointer-events-none flex justify-center sm:justify-end ${
+        t === "onay" ? `z-[10001] ${cikiyor ? "" : "ns-onay-yuva"}` : "ns-bildirim-yuva z-[999]"
+      }`}
     >
       {kutu}
     </div>,
@@ -233,5 +257,125 @@ export function GenelBildirim() {
       }
       onKapat={() => setVeri(null)}
     />
+  );
+}
+
+// =====================================================================
+// SİLME ONAYI (her yerden çağrılabilir)
+// ---------------------------------------------------------------------
+// Silmeden önceki "silinsin mi?" sorusu da bildirim kutusunun yerinde ve görünümünde
+// çıkar; onaylanınca yerini "silindi" bildirimi alır. Kutuyu <SilmeOnayi /> çizer
+// (app/page.tsx'te bir kez yer alır). Düğme olarak SilDugmesi.tsx kullanılır.
+// =====================================================================
+
+export type SilmeSorusu = {
+  /** Neyin silineceği: "<ad> silinsin mi?" diye sorulur */
+  ad?: string;
+  /** Hazır cümle yetmiyorsa sorunun tamamı */
+  soru?: React.ReactNode;
+  /** Sorunun altındaki küçük açıklama (ör. "Geri alınamaz.") */
+  aciklama?: string;
+  /** Kırmızı butonun yazısı */
+  onayEtiketi?: string;
+  digerSecenek?: { etiket: string; onClick: () => void };
+  onOnayla: () => void;
+};
+
+const SORU_OLAYI = "ns-silme-sorusu";
+
+export const silmeSor = (soru: SilmeSorusu) => {
+  if (typeof window === "undefined") return;
+  window.dispatchEvent(new CustomEvent<SilmeSorusu>(SORU_OLAYI, { detail: soru }));
+};
+
+export function SilmeOnayi() {
+  const [soru, setSoru] = useState<SilmeSorusu | null>(null);
+
+  useEffect(() => {
+    const dinle = (e: Event) => setSoru((e as CustomEvent<SilmeSorusu>).detail);
+    window.addEventListener(SORU_OLAYI, dinle);
+    return () => window.removeEventListener(SORU_OLAYI, dinle);
+  }, []);
+
+  // Esc ve geri tuşu yalnızca soruyu kapatır; altındaki pencereye geçmez
+  useEffect(() => {
+    if (!soru) return;
+    const tus = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      e.stopImmediatePropagation();
+      setSoru(null);
+    };
+    const geri = (e: Event) => {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      setSoru(null);
+    };
+    window.addEventListener("keydown", tus, true);
+    window.addEventListener("ns:geri-kapat-liste", geri, true);
+    return () => {
+      window.removeEventListener("keydown", tus, true);
+      window.removeEventListener("ns:geri-kapat-liste", geri, true);
+    };
+  }, [soru]);
+
+  // Dışarı dokunma soruyu kapatır; dokunuş arkadaki sayfaya geçmez
+  const durdur = (e: React.SyntheticEvent) => e.stopPropagation();
+
+  return (
+    <div onClick={durdur} onPointerDown={durdur} onTouchStart={durdur} onTouchMove={durdur} onTouchEnd={durdur}>
+      {soru &&
+        createPortal(
+          <div onClick={() => setSoru(null)} className="ns-onay-perde fixed inset-0 z-[10000]" />,
+          document.body
+        )}
+      <BildirimKutusu
+        tur="onay"
+        mesaj={
+          soru ? (
+            <>
+              {soru.soru ?? (
+                <>
+                  <strong>{soru.ad}</strong> silinsin mi?
+                </>
+              )}
+              {soru.aciklama && (
+                <span className="block mt-0.5 text-[11px] font-medium opacity-75">{soru.aciklama}</span>
+              )}
+            </>
+          ) : (
+            ""
+          )
+        }
+        yanEylemler={
+          soru
+            ? [
+                { etiket: "Vazgeç", onClick: () => setSoru(null) },
+                ...(soru.digerSecenek
+                  ? [
+                      {
+                        etiket: soru.digerSecenek.etiket,
+                        onClick: () => {
+                          setSoru(null);
+                          soru.digerSecenek?.onClick();
+                        },
+                      },
+                    ]
+                  : []),
+              ]
+            : undefined
+        }
+        eylem={
+          soru
+            ? {
+                etiket: soru.onayEtiketi ?? "Sil",
+                onClick: () => {
+                  setSoru(null);
+                  soru.onOnayla();
+                },
+              }
+            : undefined
+        }
+      />
+    </div>
   );
 }

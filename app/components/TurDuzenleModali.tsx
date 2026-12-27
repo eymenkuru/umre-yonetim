@@ -6,6 +6,7 @@ import { Check, X, Trash2, Receipt, Plus } from "lucide-react";
 import { TurPaketi, SabitGiderKalemi, Umreci } from "./TurHesaplayici";
 import OzelTarihSecici from "./OzelTarihSecici";
 import { bildir } from "./BildirimKutusu";
+import { buyukYaz } from "../lib/buyukHarf";
 
 interface Props {
   tur: TurPaketi;
@@ -574,8 +575,9 @@ export default function TurDuzenleModali({
                       </label>
                       <input
                         type="text"
+                        autoCapitalize="characters"
                         value={form.ad}
-                        onChange={(e) => setForm({ ...form, ad: e.target.value })}
+                        onChange={(e) => setForm({ ...form, ad: buyukYaz(e) })}
                         className="w-full h-8.5 border border-stone-200 rounded-xl px-2.5 font-bold text-xs uppercase bg-white focus:outline-none focus:border-[var(--ns-accent,#DFB468)]"
                       />
                     </div>
@@ -653,9 +655,10 @@ export default function TurDuzenleModali({
                       </label>
                       <input
                         type="text"
-                        placeholder="Otel adı..."
+                        placeholder="OTEL ADI..."
+                        autoCapitalize="characters"
                         value={form.mekkeOtel || ""}
-                        onChange={(e) => setForm({ ...form, mekkeOtel: e.target.value })}
+                        onChange={(e) => setForm({ ...form, mekkeOtel: buyukYaz(e) })}
                         className="w-full h-8.5 border border-stone-200 rounded-xl px-2.5 text-xs bg-white focus:outline-none focus:border-[var(--ns-accent,#DFB468)]"
                       />
                     </div>
@@ -701,9 +704,10 @@ export default function TurDuzenleModali({
                       </label>
                       <input
                         type="text"
-                        placeholder="Otel adı..."
+                        placeholder="OTEL ADI..."
+                        autoCapitalize="characters"
                         value={form.medineOtel || ""}
-                        onChange={(e) => setForm({ ...form, medineOtel: e.target.value })}
+                        onChange={(e) => setForm({ ...form, medineOtel: buyukYaz(e) })}
                         className="w-full h-8.5 border border-stone-200 rounded-xl px-2.5 text-xs bg-white focus:outline-none focus:border-[var(--ns-accent,#DFB468)]"
                       />
                     </div>
@@ -982,7 +986,7 @@ export default function TurDuzenleModali({
                           : "Tahmini Ücretsiz"}
                       </label>
                       {kayitliUcretsizler.length > 0 ? (
-                        <div className="w-full h-8 sm:h-9 border border-stone-200 rounded-xl px-1.5 sm:px-2 bg-stone-100 text-stone-700 font-bold text-[10.5px] sm:text-[11px] flex items-center justify-center truncate">
+                        <div className="w-full h-8 sm:h-9 border border-stone-300 rounded-xl px-1.5 sm:px-2 bg-stone-100 text-stone-700 font-bold text-[10.5px] sm:text-[11px] flex items-center justify-center truncate">
                           +{Math.round(ucretsizKisiPayi)}$ / kişi
                         </div>
                       ) : (
@@ -1123,9 +1127,10 @@ export default function TurDuzenleModali({
                   <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-1.5 sm:gap-2 shrink-0">
                     <input
                       type="text"
-                      placeholder="Yeni gider adı..."
+                      placeholder="YENİ GİDER ADI..."
+                      autoCapitalize="characters"
                       value={yeniGiderAd}
-                      onChange={(e) => setYeniGiderAd(e.target.value)}
+                      onChange={(e) => setYeniGiderAd(buyukYaz(e))}
                       onKeyDown={(e) => {
                         if (e.key === "Enter") {
                           e.preventDefault();

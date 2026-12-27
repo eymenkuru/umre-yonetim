@@ -28,13 +28,15 @@ import {
   AlertTriangle,
   X,
 } from "lucide-react";
-import { TurPaketi, Umreci } from "./TurHesaplayici";
+import { TurPaketi, Umreci, turGecmisMi } from "./TurHesaplayici";
 import OzelSecici from "./OzelSecici";
 import { trSayi } from "../lib/bicim";
 import { yeniId } from "../lib/kimlik";
+import { kasadaEksikTahsilatlar, tahsilatKaydiUret } from "../lib/kasaTahsilat";
 import { hataKaydet } from "../lib/hataKaydi";
 
 import BildirimKutusu from "./BildirimKutusu";
+import SilDugmesi from "./SilDugmesi";
 export interface Islem {
   id: number;
   tarih: string;
@@ -203,11 +205,12 @@ export default function KasaYonetimi({
   const [islemler, setIslemler] = useState<Islem[]>([]);
   const [yuklendi, setYuklendi] = useState(false);
   const [arsivGoster, setArsivGoster] = useState(false);
-  const [silmeOnayId, setSilmeOnayId] = useState<number | null>(null);
   const [bildirim, setBildirim] = useState("");
+  const [eksikTahsilatAcik, setEksikTahsilatAcik] = useState(false);
   const [acikFinansDetay, setAcikFinansDetay] = useState<
     Record<number, boolean>
   >({});
+  const [gecmisTurlarAcik, setGecmisTurlarAcik] = useState(false);
   const [hareketTipFiltre, setHareketTipFiltre] = useState<
     "tumu" | "Gelir" | "Gider"
   >("tumu");
@@ -895,14 +898,12 @@ export default function KasaYonetimi({
       i.id === id ? { ...i, arsivlendi: true } : i
     );
     kasaKaydetVeBildir(guncel);
-    setSilmeOnayId(null);
     bildirimGoster("Kayıt listeden gizlendi (Kasa bakiyesi korundu).");
   };
 
   const kasadanKaliciSil = (id: number) => {
     const guncel = islemler.filter((i) => i.id !== id);
     kasaKaydetVeBildir(guncel);
-    setSilmeOnayId(null);
     bildirimGoster("Kayıt silindi ve tutar kasadan düşüldü.");
   };
 
@@ -1100,6 +1101,182 @@ export default function KasaYonetimi({
   const hesapHatasiVarMi =
     hesapHataKayitlari.length > 0 || hesapHatasiFazlaUsd > 1;
 
+  // Bir turun gerçekleşen ve planlanan finans özeti (aktif kart + geçmiş tur satırı)
+  const turFinansHesapla = (t: TurPaketi) => {
+    const turYolculari = umreciler.filter((u) => u.turId === t.id);
+    const sozlesmeCiro = turYolculari.reduce(
+      (a, b) => a + Number(b.toplamTutar || 0),
+      0
+    );
+    const tahsilEdilen = turYolculari.reduce(
+      (a, b) => a + Number(b.odenenTutar || 0),
+      0
+    );
+    const kalanAlacak = Math.max(0, sozlesmeCiro - tahsilEdilen);
+
+    const hedefTurAdiNorm = metinNorm(t.ad);
+    const turGiderIslemleri = islemler.filter(
+      (i) =>
+        i.tip === "Gider" &&
+        metinNorm(i.tur) === hedefTurAdiNorm &&
+        i.kategori !== "Ödeme İadesi"
+    );
+    const gercekKasaGideriUsd = Math.round(
+      turGiderIslemleri.reduce(
+        (a, b) => a + tutariCevir(b.tutar, b.doviz, "USD"),
+        0
+      )
+    );
+
+    const turKalemleri = turMaliyetKalemleriniGetir(t);
+    const eslesenIslemIds = new Set<number>();
+
+    const kalemKarsilastirma: {
+      id: string;
+      ad: string;
+      planlananUsd: number;
+      odenenUsd: number;
+      farkUsd: number;
+      oncedenKapali?: boolean;
+      planDisi?: boolean;
+    }[] = [];
+
+    if (turYolculari.length > 0) {
+      turKalemleri.forEach((kalem) => {
+        const eslesenler = turGiderIslemleri.filter(
+          (i) =>
+            !eslesenIslemIds.has(i.id) &&
+            (i.kalemId ? i.kalemId === kalem.id : kalem.eslestir(i))
+        );
+        eslesenler.forEach((i) => eslesenIslemIds.add(i.id));
+
+        const adet = kalemHedefAdetBul(t, kalem);
+        const beklenen = kalemToplamHesapla(kalem, adet);
+        const planlananUsd = Math.round(
+          tutariCevir(beklenen, kalem.doviz, "USD")
+        );
+        const oncedenKapali = eslesenler.some(
+          (i) =>
+            i.kasadanDusmedenKapandi ||
+            (i.tutar === 0 && Boolean(i.kalemId))
+        );
+        const nakitOdenenUsd = Math.round(
+          eslesenler.reduce(
+            (acc, i) => acc + tutariCevir(i.tutar, i.doviz, "USD"),
+            0
+          )
+        );
+        const karsilananUsd = oncedenKapali
+          ? Math.max(nakitOdenenUsd, planlananUsd)
+          : nakitOdenenUsd;
+        const hamFark = karsilananUsd - planlananUsd;
+        const farkUsd = Math.abs(hamFark) <= 1 ? 0 : hamFark;
+
+        kalemKarsilastirma.push({
+          id: kalem.id,
+          ad: kalem.kisaBaslik,
+          planlananUsd,
+          odenenUsd: karsilananUsd,
+          farkUsd,
+          oncedenKapali,
+        });
+      });
+    }
+
+    turGiderIslemleri.forEach((i) => {
+      if (eslesenIslemIds.has(i.id)) return;
+      const tutarUsd = Math.round(
+        tutariCevir(i.tutar, i.doviz, "USD")
+      );
+      if (tutarUsd <= 0) return;
+      kalemKarsilastirma.push({
+        id: "ek-" + i.id,
+        ad: i.aciklama || i.kategori || "Plan Dışı Gider",
+        planlananUsd: 0,
+        odenenUsd: tutarUsd,
+        farkUsd: tutarUsd,
+        planDisi: true,
+      });
+    });
+
+    const siraliKarsilastirma = [...kalemKarsilastirma].sort(
+      (a, b) => {
+        const sira = (x: typeof a) =>
+          x.farkUsd > 0 ? 0 : x.farkUsd < 0 ? 1 : 2;
+        if (sira(a) !== sira(b)) return sira(a) - sira(b);
+        return Math.abs(b.farkUsd) - Math.abs(a.farkUsd);
+      }
+    );
+
+    const anlikNakitDurumu = tahsilEdilen - gercekKasaGideriUsd;
+    const planlananButceMaliyeti = kalemKarsilastirma.reduce(
+      (acc, k) => acc + k.planlananUsd,
+      0
+    );
+    const toplamKarsilananGiderUsd = kalemKarsilastirma.reduce(
+      (acc, k) => acc + k.odenenUsd,
+      0
+    );
+    const oncedenKapananUsd = kalemKarsilastirma
+      .filter((k) => k.oncedenKapali)
+      .reduce((acc, k) => acc + k.odenenUsd, 0);
+    const guncelToplamMaliyet = kalemKarsilastirma.reduce(
+      (acc, k) => acc + Math.max(k.planlananUsd, k.odenenUsd),
+      0
+    );
+    const toplamAsimUsd = kalemKarsilastirma
+      .filter((k) => k.farkUsd > 0)
+      .reduce((acc, k) => acc + k.farkUsd, 0);
+    const toplamKalanUsd = kalemKarsilastirma
+      .filter((k) => k.farkUsd < 0)
+      .reduce((acc, k) => acc + Math.abs(k.farkUsd), 0);
+    const hedeflenenButceKari = sozlesmeCiro - guncelToplamMaliyet;
+
+    const tahsilatYuzde =
+      sozlesmeCiro > 0
+        ? Math.min(
+            100,
+            Math.round((tahsilEdilen / sozlesmeCiro) * 100)
+          )
+        : 0;
+
+    return {
+      turYolculari,
+      sozlesmeCiro,
+      tahsilEdilen,
+      kalanAlacak,
+      gercekKasaGideriUsd,
+      siraliKarsilastirma,
+      anlikNakitDurumu,
+      planlananButceMaliyeti,
+      toplamKarsilananGiderUsd,
+      oncedenKapananUsd,
+      toplamAsimUsd,
+      toplamKalanUsd,
+      hedeflenenButceKari,
+      tahsilatYuzde,
+    };
+  };
+
+  const aktifTurlar = turlar.filter((t) => !turGecmisMi(t));
+  const gecmisTurlar = turlar
+    .filter((t) => turGecmisMi(t))
+    .sort((a, b) => (b.baslangicTarihi || "").localeCompare(a.baslangicTarihi || ""));
+
+  // Yolcu kartında ödendi görünen ama kasaya hiç işlenmemiş ödemeler (ör. eski Excel aktarımları)
+  const eksikTahsilatlar = kasadaEksikTahsilatlar(islemler, turlar, umreciler);
+  const devirKaydiVar = islemler.some((i) => i.yontem === "Devir");
+
+  const eksikTahsilatlariIsle = (grup: (typeof eksikTahsilatlar)[number]) => {
+    const kayitlar = grup.yolcular.map((u) =>
+      tahsilatKaydiUret(u, grup.tur.ad, Number(u.odenenTutar))
+    );
+    kasaKaydetVeBildir([...kayitlar, ...islemler]);
+    bildirimGoster(
+      kayitlar.length + " ödeme (" + trSayi(grup.toplamUsd) + " $) kasaya işlendi ✓"
+    );
+  };
+
   if (!yuklendi) return null;
 
   return (
@@ -1214,7 +1391,7 @@ export default function KasaYonetimi({
                       },
                       ...Array.from(
                         new Set([
-                          ...turlar.map((t) => t.ad),
+                          ...aktifTurlar.map((t) => t.ad),
                           ...(duzenlenenIslem.tur ? [duzenlenenIslem.tur] : []),
                         ])
                       ).map((ad) => ({ value: ad, label: ad })),
@@ -1448,153 +1625,95 @@ export default function KasaYonetimi({
         <div className="space-y-5 animate-ns-enter">
           <div className="bg-white p-5 md:p-7 rounded-2xl border border-stone-200 shadow-sm space-y-5">
             <div className="border-b border-stone-100 pb-3">
-              <span className="text-[11px] font-bold uppercase tracking-widest text-[var(--ns-accent-text,#9E7538)]">
-                Kafile Mali Durum Özeti
-              </span>
-              <h3 className="font-bold text-stone-900 text-base md:text-lg mt-0.5">
-                Tur Bazlı Gerçekleşen &amp; Planlanan Finans
-              </h3>
+              <div className="flex flex-wrap items-end justify-between gap-x-4 gap-y-2.5">
+                <div className="min-w-0">
+                  <span className="text-[11px] font-bold uppercase tracking-widest text-[var(--ns-accent-text,#9E7538)]">
+                    Kafile Mali Durum Özeti
+                  </span>
+                  <h3 className="font-bold text-stone-900 text-base md:text-lg mt-0.5">
+                    Tur Bazlı Gerçekleşen &amp; Planlanan Finans
+                  </h3>
+                </div>
+                {eksikTahsilatlar.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => setEksikTahsilatAcik((p) => !p)}
+                    aria-expanded={eksikTahsilatAcik}
+                    className="touch-manipulation h-8 px-3 rounded-full border border-stone-200 bg-white hover:bg-stone-50 inline-flex items-center gap-2 text-[11px] font-semibold text-stone-600 transition"
+                  >
+                    <span className="w-1.5 h-1.5 rounded-full bg-[var(--ns-accent,#DFB468)] shrink-0" />
+                    {eksikTahsilatlar.reduce((acc, g) => acc + g.yolcular.length, 0)} ödeme kasaya
+                    işlenmemiş
+                    <ChevronDown
+                      className={
+                        "w-3.5 h-3.5 text-stone-400 shrink-0 transition-transform " +
+                        (eksikTahsilatAcik ? "rotate-180" : "")
+                      }
+                    />
+                  </button>
+                )}
+              </div>
+
+              {eksikTahsilatlar.length > 0 && eksikTahsilatAcik && (
+                <div className="mt-3 rounded-xl border border-stone-200 divide-y divide-stone-100 animate-ns-enter">
+                  <p className="px-3.5 py-2.5 text-[11px] text-stone-500">
+                    Yolcu kartında ödendi görünüyor, kasa hareketi yok.
+                    {devirKaydiVar &&
+                      " Devir bakiyesine dahilse işlemeyin, kasada iki kez sayılır."}
+                  </p>
+                  {eksikTahsilatlar.map((g) => (
+                    <div
+                      key={g.tur.id}
+                      className="px-3.5 py-2.5 flex items-center justify-between gap-3"
+                    >
+                      <div className="min-w-0">
+                        <p className="text-xs font-bold text-stone-900 truncate">
+                          {g.tur.ad}
+                          <span className="ml-2 font-semibold text-stone-500 tabular-nums">
+                            {trSayi(g.toplamUsd)} $
+                          </span>
+                        </p>
+                        <p className="text-[11px] text-stone-500 truncate mt-0.5">
+                          {g.yolcular.map((u) => u.adSoyad).join(", ")}
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => eksikTahsilatlariIsle(g)}
+                        className="touch-manipulation h-8 px-3 rounded-lg border border-[var(--ns-accent,#DFB468)] text-[var(--ns-accent-text,#9E7538)] hover:bg-[var(--ns-accent-soft,rgba(223,180,104,0.16))] text-[11px] font-bold shrink-0 transition"
+                      >
+                        Kasaya İşle
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4 items-start">
-              {turlar.map((t) => {
-                const turYolculari = umreciler.filter((u) => u.turId === t.id);
-                const sozlesmeCiro = turYolculari.reduce(
-                  (a, b) => a + Number(b.toplamTutar || 0),
-                  0
-                );
-                const tahsilEdilen = turYolculari.reduce(
-                  (a, b) => a + Number(b.odenenTutar || 0),
-                  0
-                );
-                const kalanAlacak = Math.max(0, sozlesmeCiro - tahsilEdilen);
-
-                const hedefTurAdiNorm = metinNorm(t.ad);
-                const turGiderIslemleri = islemler.filter(
-                  (i) =>
-                    i.tip === "Gider" &&
-                    metinNorm(i.tur) === hedefTurAdiNorm &&
-                    i.kategori !== "Ödeme İadesi"
-                );
-                const gercekKasaGideriUsd = Math.round(
-                  turGiderIslemleri.reduce(
-                    (a, b) => a + tutariCevir(b.tutar, b.doviz, "USD"),
-                    0
-                  )
-                );
-
-                const turKalemleri = turMaliyetKalemleriniGetir(t);
-                const eslesenIslemIds = new Set<number>();
-
-                const kalemKarsilastirma: {
-                  id: string;
-                  ad: string;
-                  planlananUsd: number;
-                  odenenUsd: number;
-                  farkUsd: number;
-                  oncedenKapali?: boolean;
-                  planDisi?: boolean;
-                }[] = [];
-
-                if (turYolculari.length > 0) {
-                  turKalemleri.forEach((kalem) => {
-                    const eslesenler = turGiderIslemleri.filter(
-                      (i) =>
-                        !eslesenIslemIds.has(i.id) &&
-                        (i.kalemId ? i.kalemId === kalem.id : kalem.eslestir(i))
-                    );
-                    eslesenler.forEach((i) => eslesenIslemIds.add(i.id));
-
-                    const adet = kalemHedefAdetBul(t, kalem);
-                    const beklenen = kalemToplamHesapla(kalem, adet);
-                    const planlananUsd = Math.round(
-                      tutariCevir(beklenen, kalem.doviz, "USD")
-                    );
-                    const oncedenKapali = eslesenler.some(
-                      (i) =>
-                        i.kasadanDusmedenKapandi ||
-                        (i.tutar === 0 && Boolean(i.kalemId))
-                    );
-                    const nakitOdenenUsd = Math.round(
-                      eslesenler.reduce(
-                        (acc, i) => acc + tutariCevir(i.tutar, i.doviz, "USD"),
-                        0
-                      )
-                    );
-                    const karsilananUsd = oncedenKapali
-                      ? Math.max(nakitOdenenUsd, planlananUsd)
-                      : nakitOdenenUsd;
-                    const hamFark = karsilananUsd - planlananUsd;
-                    const farkUsd = Math.abs(hamFark) <= 1 ? 0 : hamFark;
-
-                    kalemKarsilastirma.push({
-                      id: kalem.id,
-                      ad: kalem.kisaBaslik,
-                      planlananUsd,
-                      odenenUsd: karsilananUsd,
-                      farkUsd,
-                      oncedenKapali,
-                    });
-                  });
-                }
-
-                turGiderIslemleri.forEach((i) => {
-                  if (eslesenIslemIds.has(i.id)) return;
-                  const tutarUsd = Math.round(
-                    tutariCevir(i.tutar, i.doviz, "USD")
-                  );
-                  if (tutarUsd <= 0) return;
-                  kalemKarsilastirma.push({
-                    id: "ek-" + i.id,
-                    ad: i.aciklama || i.kategori || "Plan Dışı Gider",
-                    planlananUsd: 0,
-                    odenenUsd: tutarUsd,
-                    farkUsd: tutarUsd,
-                    planDisi: true,
-                  });
-                });
-
-                const siraliKarsilastirma = [...kalemKarsilastirma].sort(
-                  (a, b) => {
-                    const sira = (x: typeof a) =>
-                      x.farkUsd > 0 ? 0 : x.farkUsd < 0 ? 1 : 2;
-                    if (sira(a) !== sira(b)) return sira(a) - sira(b);
-                    return Math.abs(b.farkUsd) - Math.abs(a.farkUsd);
-                  }
-                );
-
-                const anlikNakitDurumu = tahsilEdilen - gercekKasaGideriUsd;
-                const planlananButceMaliyeti = kalemKarsilastirma.reduce(
-                  (acc, k) => acc + k.planlananUsd,
-                  0
-                );
-                const toplamKarsilananGiderUsd = kalemKarsilastirma.reduce(
-                  (acc, k) => acc + k.odenenUsd,
-                  0
-                );
-                const oncedenKapananUsd = kalemKarsilastirma
-                  .filter((k) => k.oncedenKapali)
-                  .reduce((acc, k) => acc + k.odenenUsd, 0);
-                const guncelToplamMaliyet = kalemKarsilastirma.reduce(
-                  (acc, k) => acc + Math.max(k.planlananUsd, k.odenenUsd),
-                  0
-                );
-                const toplamAsimUsd = kalemKarsilastirma
-                  .filter((k) => k.farkUsd > 0)
-                  .reduce((acc, k) => acc + k.farkUsd, 0);
-                const toplamKalanUsd = kalemKarsilastirma
-                  .filter((k) => k.farkUsd < 0)
-                  .reduce((acc, k) => acc + Math.abs(k.farkUsd), 0);
-                const hedeflenenButceKari = sozlesmeCiro - guncelToplamMaliyet;
+              {aktifTurlar.length === 0 && (
+                <p className="md:col-span-2 text-xs text-stone-500 text-center py-6">
+                  Devam eden veya yaklaşan tur bulunmuyor.
+                </p>
+              )}
+              {aktifTurlar.map((t) => {
+                const {
+                  turYolculari,
+                  sozlesmeCiro,
+                  tahsilEdilen,
+                  kalanAlacak,
+                  gercekKasaGideriUsd,
+                  siraliKarsilastirma,
+                  anlikNakitDurumu,
+                  planlananButceMaliyeti,
+                  toplamKarsilananGiderUsd,
+                  oncedenKapananUsd,
+                  toplamAsimUsd,
+                  toplamKalanUsd,
+                  hedeflenenButceKari,
+                  tahsilatYuzde,
+                } = turFinansHesapla(t);
                 const detayAcik = Boolean(acikFinansDetay[t.id]);
-
-                const tahsilatYuzde =
-                  sozlesmeCiro > 0
-                    ? Math.min(
-                        100,
-                        Math.round((tahsilEdilen / sozlesmeCiro) * 100)
-                      )
-                    : 0;
 
                 return (
                   <div
@@ -1882,6 +2001,79 @@ export default function KasaYonetimi({
                 );
               })}
             </div>
+
+            {gecmisTurlar.length > 0 && (
+              <div className="border-t border-stone-100 pt-3">
+                <button
+                  type="button"
+                  onClick={() => setGecmisTurlarAcik((p) => !p)}
+                  aria-expanded={gecmisTurlarAcik}
+                  className="touch-manipulation w-full flex items-center justify-between gap-2 py-1.5 text-xs font-bold text-stone-600 hover:text-stone-900 transition"
+                >
+                  <span className="flex items-center gap-1.5">
+                    <Archive className="w-3.5 h-3.5" />
+                    Geçmiş Turlar ({gecmisTurlar.length})
+                  </span>
+                  {gecmisTurlarAcik ? (
+                    <ChevronUp className="w-4 h-4" />
+                  ) : (
+                    <ChevronDown className="w-4 h-4" />
+                  )}
+                </button>
+                {gecmisTurlarAcik && (
+                  <div className="mt-2 rounded-xl border border-stone-200 divide-y divide-stone-200 overflow-hidden">
+                    {gecmisTurlar.map((t) => {
+                      const f = turFinansHesapla(t);
+                      const netKar = f.tahsilEdilen - f.toplamKarsilananGiderUsd;
+                      return (
+                        <div
+                          key={t.id}
+                          className="p-3 bg-stone-50 flex flex-wrap items-center justify-between gap-x-4 gap-y-1.5 text-xs"
+                        >
+                          <div className="min-w-0">
+                            <p className="font-bold text-stone-800 truncate">{t.ad}</p>
+                            <p className="text-[11px] text-stone-500">
+                              {t.baslangicTarihi.split("-").reverse().join("/")} •{" "}
+                              {f.turYolculari.length} yolcu
+                            </p>
+                          </div>
+                          <div className="flex flex-wrap gap-x-4 gap-y-1 text-[11px] text-stone-500">
+                            <span>
+                              Tahsilat{" "}
+                              <strong className="text-emerald-700">
+                                {trSayi(f.tahsilEdilen)} $
+                              </strong>
+                            </span>
+                            <span>
+                              Gider{" "}
+                              <strong className="text-red-600">
+                                {trSayi(f.toplamKarsilananGiderUsd)} $
+                              </strong>
+                            </span>
+                            {f.kalanAlacak > 0 && (
+                              <span>
+                                Alacak{" "}
+                                <strong className="text-amber-700">
+                                  {trSayi(f.kalanAlacak)} $
+                                </strong>
+                              </span>
+                            )}
+                            <span>
+                              Net{" "}
+                              <strong
+                                className={netKar >= 0 ? "text-stone-900" : "text-red-600"}
+                              >
+                                {trSayi(netKar)} $
+                              </strong>
+                            </span>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            )}
           </div>
 
           {/* HESAPTA HATA / TUTARSIZLIK UYARISI (NORMALDE HİÇ GÖRÜNMEZ) */}
@@ -2072,14 +2264,20 @@ export default function KasaYonetimi({
                       >
                         <Edit3 className="w-3.5 h-3.5" />
                       </button>
-                      <button
-                        type="button"
-                        onClick={() => kasadanKaliciSil(item.id)}
-                        title="Kasadan Sil"
+                      <SilDugmesi
+                        title="Kaydı Sil veya Gizle"
+                        soru={
+                          <>
+                            <strong>{item.aciklama}</strong> kasadan silinsin mi?
+                          </>
+                        }
+                        aciklama="Silince tutar kasadan düşer. Gizleyince yalnızca listeden kalkar."
+                        digerSecenek={{ etiket: "Gizle", onClick: () => listedenGizleArsivle(item.id) }}
+                        onOnayla={() => kasadanKaliciSil(item.id)}
                         className="touch-manipulation p-1.5 rounded-lg text-stone-400 hover:bg-red-50 hover:text-red-600 transition"
                       >
                         <Trash2 className="w-3.5 h-3.5" />
-                      </button>
+                      </SilDugmesi>
                     </div>
                   </div>
                 ))}
@@ -2142,7 +2340,7 @@ export default function KasaYonetimi({
                       value: "Genel İşletme (Tur Bağımsız)",
                       label: "Genel İşletme (Tur Bağımsız)",
                     },
-                    ...turlar.map((t) => ({ value: t.ad, label: t.ad })),
+                    ...aktifTurlar.map((t) => ({ value: t.ad, label: t.ad })),
                   ]}
                   seciliDeger={tur}
                   onDegistir={(val) => {
@@ -2730,50 +2928,30 @@ export default function KasaYonetimi({
                             item.doviz}
                       </td>
                       <td className="p-3.5 text-right whitespace-nowrap">
-                        {silmeOnayId === item.id ? (
-                          <div className="inline-flex items-center gap-1">
-                            <button
-                              type="button"
-                              onClick={() => listedenGizleArsivle(item.id)}
-                              className="px-2 py-1 rounded bg-stone-800 text-[var(--ns-accent,#DFB468)] text-[10px] font-bold"
-                            >
-                              Listeden Gizle
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => kasadanKaliciSil(item.id)}
-                              className="px-2 py-1 rounded bg-red-600 text-white text-[10px] font-bold"
-                            >
-                              Kasadan Düş
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => setSilmeOnayId(null)}
-                              className="px-1.5 py-1 rounded bg-stone-200 text-stone-700 text-[10px] font-bold"
-                            >
-                              İptal
-                            </button>
-                          </div>
-                        ) : (
-                          <div className="inline-flex items-center gap-1">
-                            <button
-                              type="button"
-                              onClick={() => duzenlemeAc(item)}
-                              className="text-stone-400 hover:text-stone-800 transition p-1.5 rounded-lg hover:bg-stone-100"
-                              title="Kaydı Düzenle"
-                            >
-                              <Edit3 className="w-4 h-4" />
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => setSilmeOnayId(item.id)}
-                              className="text-stone-400 hover:text-red-600 transition p-1.5 rounded-lg hover:bg-red-50"
-                              title="Kaydı Sil veya Gizle"
-                            >
-                              <Trash2 className="w-4 h-4" />
-                            </button>
-                          </div>
-                        )}
+                        <div className="inline-flex items-center gap-1">
+                          <button
+                            type="button"
+                            onClick={() => duzenlemeAc(item)}
+                            className="text-stone-400 hover:text-stone-800 transition p-1.5 rounded-lg hover:bg-stone-100"
+                            title="Kaydı Düzenle"
+                          >
+                            <Edit3 className="w-4 h-4" />
+                          </button>
+                          <SilDugmesi
+                            title="Kaydı Sil veya Gizle"
+                            soru={
+                              <>
+                                <strong>{item.aciklama}</strong> kasadan silinsin mi?
+                              </>
+                            }
+                            aciklama="Silince tutar kasadan düşer. Gizleyince yalnızca listeden kalkar."
+                            digerSecenek={{ etiket: "Gizle", onClick: () => listedenGizleArsivle(item.id) }}
+                            onOnayla={() => kasadanKaliciSil(item.id)}
+                            className="text-stone-400 hover:text-red-600 transition p-1.5 rounded-lg hover:bg-red-50"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </SilDugmesi>
+                        </div>
                       </td>
                     </tr>
                   ))

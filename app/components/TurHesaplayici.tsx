@@ -30,6 +30,8 @@ import { paraBicimle } from "../lib/bicim";
 import { yeniId } from "../lib/kimlik";
 import { hataKaydet } from "../lib/hataKaydi";
 import { bildir } from "./BildirimKutusu";
+import SilDugmesi from "./SilDugmesi";
+import { buyukYaz } from "../lib/buyukHarf";
 
 export interface SabitGiderKalemi {
   id: string;
@@ -229,7 +231,6 @@ export default function TurHesaplayici({
   const [duzenlenenTur, setDuzenlenenTur] = useState<TurPaketi | null>(null);
   const [checklistTur, setChecklistTur] = useState<TurPaketi | null>(null);
   // Çöp kutusunda "Kalıcı Sil" için onay bekleyen tur (geri alınamaz işlem)
-  const [kaliciSilOnayId, setKaliciSilOnayId] = useState<number | null>(null);
   const [ekFiyatlarAcik, setEkFiyatlarAcik] = useState<boolean>(false);
 
   const [ad, setAd] = useState("");
@@ -844,7 +845,7 @@ export default function TurHesaplayici({
                       onClick={(e) => e.stopPropagation()}
                     >
                       {(() => {
-                        const ozet = turChecklistOzet(tur);
+                        const ozet = turChecklistOzet(tur, umreciler);
                         const tamam =
                           ozet.toplam > 0 && ozet.tamamlanan === ozet.toplam;
                         return (
@@ -930,9 +931,10 @@ export default function TurHesaplayici({
                   </label>
                   <input
                     type="text"
-                    placeholder="Örn: Ramazan 15 Günlük Özel Kafile"
+                    placeholder="ÖRN: RAMAZAN 15 GÜNLÜK ÖZEL KAFİLE"
+                    autoCapitalize="characters"
                     value={ad}
-                    onChange={(e) => setAd(e.target.value.toLocaleUpperCase("tr-TR"))}
+                    onChange={(e) => setAd(buyukYaz(e))}
                     className="w-full h-10 border border-stone-300 rounded-xl px-3 text-xs sm:text-sm font-semibold uppercase bg-white focus:outline-none focus:border-[var(--ns-accent,#DFB468)] focus:ring-2 focus:ring-[var(--ns-accent,#DFB468)]/20 transition"
                     required
                   />
@@ -1011,9 +1013,10 @@ export default function TurHesaplayici({
                     </label>
                     <input
                       type="text"
-                      placeholder="Örn: Four Points"
+                      placeholder="ÖRN: AL SAFWAH"
+                      autoCapitalize="characters"
                       value={mekkeOtel}
-                      onChange={(e) => setMekkeOtel(e.target.value)}
+                      onChange={(e) => setMekkeOtel(buyukYaz(e))}
                       className="w-full h-10 border border-stone-300 rounded-xl px-3 text-xs sm:text-sm font-medium bg-white focus:outline-none focus:border-[var(--ns-accent,#DFB468)] focus:ring-2 focus:ring-[var(--ns-accent,#DFB468)]/20 transition"
                     />
                   </div>
@@ -1023,9 +1026,10 @@ export default function TurHesaplayici({
                     </label>
                     <input
                       type="text"
-                      placeholder="Örn: Taj Ward"
+                      placeholder="ÖRN: TAJ WARD"
+                      autoCapitalize="characters"
                       value={medineOtel}
-                      onChange={(e) => setMedineOtel(e.target.value)}
+                      onChange={(e) => setMedineOtel(buyukYaz(e))}
                       className="w-full h-10 border border-stone-300 rounded-xl px-3 text-xs sm:text-sm font-medium bg-white focus:outline-none focus:border-[var(--ns-accent,#DFB468)] focus:ring-2 focus:ring-[var(--ns-accent,#DFB468)]/20 transition"
                     />
                   </div>
@@ -1212,9 +1216,10 @@ export default function TurHesaplayici({
               <div className="flex flex-col md:flex-row items-stretch md:items-center gap-2 pt-1">
                 <input
                   type="text"
-                  placeholder="Yeni gider kalemi (Örn: Rehber, Özel İkram...)"
+                  placeholder="YENİ GİDER KALEMİ (ÖRN: REHBER, ÖZEL İKRAM...)"
+                  autoCapitalize="characters"
                   value={yeniGiderAd}
-                  onChange={(e) => setYeniGiderAd(e.target.value)}
+                  onChange={(e) => setYeniGiderAd(buyukYaz(e))}
                   onKeyDown={(e) => {
                     if (e.key === "Enter") {
                       e.preventDefault();
@@ -1598,36 +1603,19 @@ export default function TurHesaplayici({
                   >
                     <RotateCcw className="w-3.5 h-3.5" /> Geri Yükle
                   </button>
-                  {kaliciSilOnayId === tur.id ? (
-                    <div className="inline-flex items-center gap-1.5 bg-red-50 border border-red-200 rounded-xl pl-3 pr-1 py-1 animate-ns-pop">
-                      <span className="text-[11px] font-bold text-red-700 whitespace-nowrap">Geri alınamaz. Emin misiniz?</span>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setKaliciSilOnayId(null);
-                          onTurKaliciSil(tur.id);
-                        }}
-                        className="touch-manipulation px-2.5 py-1 rounded-lg bg-red-600 hover:bg-red-700 text-white text-[11px] font-bold transition"
-                      >
-                        Evet, Sil
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setKaliciSilOnayId(null)}
-                        className="touch-manipulation px-2 py-1 rounded-lg text-stone-500 hover:text-stone-800 hover:bg-white text-[11px] font-semibold transition"
-                      >
-                        Vazgeç
-                      </button>
-                    </div>
-                  ) : (
-                    <button
-                      type="button"
-                      onClick={() => setKaliciSilOnayId(tur.id)}
-                      className="touch-manipulation inline-flex items-center gap-1 bg-white border border-red-200 text-red-600 hover:bg-red-50 px-3.5 py-2 rounded-xl text-xs font-bold transition"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" /> Kalıcı Sil
-                    </button>
-                  )}
+                  <SilDugmesi
+                    title="Kalıcı Sil"
+                    soru={
+                      <>
+                        <strong>{tur.ad}</strong> kalıcı olarak silinsin mi?
+                      </>
+                    }
+                    aciklama="Bu işlem geri alınamaz."
+                    onOnayla={() => onTurKaliciSil(tur.id)}
+                    className="touch-manipulation inline-flex items-center gap-1 bg-white border border-red-200 text-red-600 hover:bg-red-50 px-3.5 py-2 rounded-xl text-xs font-bold transition"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" /> Kalıcı Sil
+                  </SilDugmesi>
                 </div>
               </div>
             ))}

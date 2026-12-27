@@ -18,7 +18,7 @@ import React from "react";
 import { UserPlus, Plane, PlusCircle, ScanLine, ArrowUpRight, AlertCircle, FileWarning, MessageCircle, Users, Wallet, Printer, Settings } from "lucide-react";
 import { trSayi, trSayi2 } from "../../lib/bicim";
 import type { GenelBakisStili, NavigasyonDurumu } from "../../lib/anasayfaTipleri";
-import { type TurPaketi, type Umreci } from "../TurHesaplayici";
+import { turGecmisMi, type TurPaketi, type Umreci } from "../TurHesaplayici";
 
 export interface GenelBakisSayfasiProps {
   genelBakisStili: GenelBakisStili;
@@ -956,7 +956,8 @@ export default function GenelBakisSayfasi({
                             Tarih Sırasına Göre Kafile Akışı
                           </h4>
                           <div className="space-y-2.5">
-                            {[...turlar]
+                            {turlar
+                              .filter((t) => !turGecmisMi(t))
                               .sort(
                                 (a, b) =>
                                   new Date(a.baslangicTarihi).getTime() -

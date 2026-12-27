@@ -72,6 +72,7 @@ export default function OzelSecici({
     <div ref={kapsayiciRef} className={sadeceYazi ? "relative inline-block" : "relative w-full"}>
       <button
         type="button"
+        aria-expanded={acik}
         disabled={disabled}
         onClick={menuyuAcKapat}
         className={
@@ -89,10 +90,10 @@ export default function OzelSecici({
                 compact ? "h-9 px-3 text-xs" : "h-10 px-3.5 text-xs md:text-sm"
               } ${
                 disabled
-                  ? "bg-stone-100 border-stone-200 text-stone-400 cursor-not-allowed"
+                  ? "bg-stone-100 border-stone-300 text-stone-400 cursor-not-allowed"
                   : acik
-                  ? "bg-white border-[var(--ns-accent,#DFB468)] text-stone-900"
-                  : "bg-white border-stone-200/90 hover:border-stone-300 text-stone-800 shadow-2xs"
+                  ? "ns-kutu text-stone-900"
+                  : "ns-kutu text-stone-800"
               }`
         }
       >

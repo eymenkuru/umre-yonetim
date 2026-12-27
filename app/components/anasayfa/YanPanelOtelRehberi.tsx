@@ -13,7 +13,7 @@
 
 import React from "react";
 import { Building2 } from "lucide-react";
-import { type TurPaketi, type Umreci } from "../TurHesaplayici";
+import { turGecmisMi, type TurPaketi, type Umreci } from "../TurHesaplayici";
 import type { NavigasyonDurumu } from "../../lib/anasayfaTipleri";
 
 export interface YanPanelOtelRehberiProps {
@@ -35,7 +35,7 @@ export default function YanPanelOtelRehberi({
         <Building2 className="w-4 h-4" /> Kafile &amp; Otel Rehberi
       </div>
       <div className="space-y-2 max-h-80 overflow-y-auto">
-        {turlar.map((t) => {
+        {turlar.filter((t) => !turGecmisMi(t)).map((t) => {
           const kisi = umreciler.filter((u) => u.turId === t.id).length;
           return (
             <div

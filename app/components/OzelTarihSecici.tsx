@@ -82,7 +82,7 @@ export default function OzelTarihSecici({
       className={`relative flex items-center w-full overflow-hidden rounded-xl border transition ${yukseklikSinifi} ${
         eksikMi
           ? "border-red-300 bg-red-50/40 focus-within:border-red-400"
-          : "border-stone-300 bg-white focus-within:border-[var(--ns-accent,#DFB468)]"
+          : "ns-kutu"
       } ${className}`}
     >
       <input
