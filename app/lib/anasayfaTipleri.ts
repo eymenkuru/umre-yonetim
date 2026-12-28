@@ -6,6 +6,7 @@
 // diye buraya taşındı. İçerikleri değişmedi.
 // =====================================================================
 
+import type { AramaNedeni } from "./aramaEslesme";
 import type { LucideIcon } from "lucide-react";
 import type { OnKayit } from "./onKayit";
 import type { TurPaketi, Umreci } from "../components/TurHesaplayici";
@@ -89,12 +90,22 @@ export interface NavigasyonDurumu {
 // Hızlı arama penceresinde (Ctrl+K) listelenen her satır
 export interface EvrenselAramaOgesi {
   id: string;
-  grup: "Özellikler & Sayfalar" | "Turlar & Kafileler" | "Umreciler" | "Kasa Hareketleri";
+  grup: "Son Arananlar" | "Öneriler" | "Sayfalar & Ayarlar" | "Turlar" | "Umreciler" | "Ön Kayıt" | "Kasa Hareketleri" | "Kılavuz";
   baslik: string;
   altBilgi: string;
   etiket?: string;
-  anahtarKelimeler: string;
+  /** Aranan yazının bulunduğu alanlar; değeri sonucun altında yazar */
+  nedenler?: AramaNedeni[];
+  /** Sonuçta işaretlenecek harfler */
+  vurgu?: string[];
   aksiyon: () => void;
+}
+
+/** Aramadan en son açılan sonuç; yalnızca bu cihazda saklanır */
+export interface SonArama {
+  id: string;
+  /** Sonucu bulduran yazı; kişi ve kasa kayıtları bununla yeniden bulunur */
+  sorgu: string;
 }
 
 // Yan panel menüsü, alt menü ve ayarlarda listelenen her sekme

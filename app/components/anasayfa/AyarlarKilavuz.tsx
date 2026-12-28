@@ -12,7 +12,7 @@
 import React from "react";
 import { ChevronDown } from "lucide-react";
 
-const KONULAR: { baslik: string; ozet: string; adimlar: string[]; not?: string }[] = [
+export const KONULAR: { baslik: string; ozet: string; adimlar: string[]; not?: string }[] = [
   {
     baslik: "Uygulamayı tanıyın",
     ozet: "Hangi sayfa ne işe yarar",
@@ -153,7 +153,7 @@ const KONULAR: { baslik: string; ozet: string; adimlar: string[]; not?: string }
   },
 ];
 
-const SORULAR: { grup: string; sorular: { soru: string; cevap: string }[] }[] = [
+export const SORULAR: { grup: string; sorular: { soru: string; cevap: string }[] }[] = [
   {
     grup: "Yolcu ve kayıt",
     sorular: [
@@ -318,7 +318,7 @@ export default function AyarlarKilavuz() {
 
         <div className="divide-y divide-stone-200 border-t border-stone-200">
           {KONULAR.map((konu, sira) => (
-            <details key={konu.baslik} className="group" open={sira === 0}>
+            <details key={konu.baslik} data-ns-kilavuz={konu.baslik} className="group" open={sira === 0}>
               <summary className={`${BASLIK_STILI} py-4`}>
                 <span className="flex items-baseline gap-3 min-w-0">
                   <span className="w-5 shrink-0 text-sm font-bold tabular-nums text-[var(--ns-accent-text,#9E7538)]">
@@ -362,7 +362,7 @@ export default function AyarlarKilavuz() {
             </h4>
             <div className="divide-y divide-stone-100 border-y border-stone-100">
               {g.sorular.map((s) => (
-                <details key={s.soru} className="group">
+                <details key={s.soru} data-ns-kilavuz={s.soru} className="group">
                   <summary className={`${BASLIK_STILI} py-3.5 text-sm font-semibold text-stone-800`}>
                     <span className="min-w-0">{s.soru}</span>
                     <ChevronDown className={OK_STILI} />

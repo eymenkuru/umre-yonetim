@@ -67,10 +67,12 @@ import type {
   OtomatikYedekNoktasi,
   NavigasyonDurumu,
   EvrenselAramaOgesi,
+  SonArama,
   MenuElemani,
   AyarlarAltSekme,
 } from "./lib/anasayfaTipleri";
-import { yeniSurumVarMi, trNormal } from "./lib/yardimcilar";
+import { yeniSurumVarMi } from "./lib/yardimcilar";
+import { hedefiBirak, hedefiGoster, sayfaIstegiGonder, type SayfaIstegi } from "./lib/aramaHedefi";
 import SayfaKapsayici from "./components/anasayfa/SayfaKapsayici";
 import AcilisEkrani from "./components/anasayfa/AcilisEkrani";
 import YanPanelMenu from "./components/anasayfa/YanPanelMenu";
@@ -87,13 +89,40 @@ import AyarlarMenu, { AyarSayfaBasligi } from "./components/anasayfa/AyarlarMenu
 import AyarlarGorunum from "./components/anasayfa/AyarlarGorunum";
 import AyarlarOperasyon from "./components/anasayfa/AyarlarOperasyon";
 import AyarlarVeriBulut from "./components/anasayfa/AyarlarVeriBulut";
-import AyarlarKilavuz from "./components/anasayfa/AyarlarKilavuz";
+import AyarlarKilavuz, { KONULAR, SORULAR } from "./components/anasayfa/AyarlarKilavuz";
+import AramaSonuclari from "./components/anasayfa/AramaSonuclari";
+import { aramaKomutlari } from "./lib/aramaKomutlari";
+import {
+  type AramaAlani,
+  type AramaEslesmesi,
+  ekleriAt,
+  eslestir,
+  isoTarihYaz,
+  kelimelereAyir,
+  sadelestir,
+  uzunTarihYaz,
+} from "./lib/aramaEslesme";
 
 import BildirimKutusu, { GenelBildirim, SilmeOnayi, bildir, silmeSor } from "./components/BildirimKutusu";
-const MEVCUT_SURUM = "1.6.7";
+const MEVCUT_SURUM = "1.6.8";
 const BEKLEYEN_KAYIT_ANAHTARI = "nurusiyah_bulut_bekleyen_v1";
 const SURUM_KONTROL_URL =
   "https://raw.githubusercontent.com/eymenkuru/umre-yonetim/main/public/version.json";
+
+const SON_ARAMALAR_ANAHTARI = "nurusiyah_son_aramalar_v1";
+const SON_ARAMA_SINIRI = 5;
+
+const sonAramalariOku = (): SonArama[] => {
+  try {
+    const liste: unknown = JSON.parse(localStorage.getItem(SON_ARAMALAR_ANAHTARI) || "[]");
+    if (!Array.isArray(liste)) return [];
+    return liste.filter(
+      (s): s is SonArama => typeof s?.id === "string" && typeof s?.sorgu === "string"
+    );
+  } catch {
+    return [];
+  }
+};
 
 export default function UmreYonetimApp() {
   const [acilisGoster, setAcilisGoster] = useState<boolean>(true);
@@ -444,6 +473,7 @@ export default function UmreYonetimApp() {
   }, [hizliAramaAcik, aramaGovdesi]);
   const [hizliAramaSorgu, setHizliAramaSorgu] = useState<string>("");
   const [seciliAramaIndeks, setSeciliAramaIndeks] = useState<number>(-1);
+  const [sonAramalar, setSonAramalar] = useState<SonArama[]>([]);
   const [kasaAramaListesi, setKasaAramaListesi] = useState<Islem[]>([]);
 
   const [yedekMesaji, setYedekMesaji] = useState<string>("");
@@ -555,29 +585,21 @@ export default function UmreYonetimApp() {
     (sekmeSirasi as readonly string[]).indexOf(aktifSekme)
   );
 
-  // Mobil arama kutusu açılınca ekranın iki yanında eşit boşluk kalacak şekilde genişler.
-  // Genişlik ve sağ kenar doğrudan stile yazılır; CSS geçişi (ns-arama-kutu) bunu yumuşak animasyonla yapar.
+  // Mobil arama kutusu açılınca sağ kenarı düğmenin sağ kenarında kalır, yalnızca sola ve aşağı
+  // büyür; solda bıraktığı boşluk sağdakiyle eşittir. CSS geçişi (ns-arama-kutu) yumuşatır.
   useLayoutEffect(() => {
     const kutu = mobilAramaRef.current;
     if (!kutu) return;
-    const sifirla = () => {
-      kutu.style.width = "";
-      kutu.style.right = "";
-    };
     if (!hizliAramaAcik) {
-      sifirla();
+      kutu.style.width = "";
       return;
     }
     const yerlestir = () => {
       const kap = kutu.parentElement;
       if (!kap) return;
-      const ekran = window.innerWidth;
-      const KENAR = 12;
-      const genislik = Math.min(ekran - 2 * KENAR, 520);
-      const solKenar = (ekran - genislik) / 2;
-      const kapSag = kap.getBoundingClientRect().right;
+      const sag = kap.getBoundingClientRect().right;
+      const genislik = sag - (window.innerWidth - sag);
       kutu.style.width = `${genislik}px`;
-      kutu.style.right = `${kapSag - (solKenar + genislik)}px`;
       kutu.style.setProperty("--arama-en", `${genislik - 2}px`);
     };
     yerlestir();
@@ -1223,103 +1245,27 @@ export default function UmreYonetimApp() {
     }
   }, [acilisGoster, yuklendi, umreciler.length, otomatikYedekOlustur]);
 
-  const hedefeOdakla = useCallback((secici: string) => {
-    if (typeof document === "undefined") return;
-    let deneme = 0;
-    const bulVeVurgula = () => {
-      const elemanlar = Array.from(document.querySelectorAll<HTMLElement>(secici));
-      const gorunur = elemanlar.find((el) => el.offsetParent !== null) || elemanlar[0];
-      if (gorunur) {
-        gorunur.scrollIntoView({ behavior: "smooth", block: "center" });
-        gorunur.classList.remove("ns-search-highlight");
-        void gorunur.offsetWidth;
-        gorunur.classList.add("ns-search-highlight");
-        setTimeout(() => gorunur.classList.remove("ns-search-highlight"), 2300);
-        return;
-      }
-      if (deneme < 8) {
-        deneme++;
-        setTimeout(bulVeVurgula, 120);
-      }
-    };
-    setTimeout(bulVeVurgula, 180);
-  }, []);
-
-  const metinIleHedefeOdakla = useCallback(
-    (arananMetin: string, hedefSekme?: string) => {
-      if (typeof document === "undefined" || !arananMetin) return;
-      const hedefNorm = trNormal(arananMetin);
-      const hedefIdx = hedefSekme
-        ? (sekmeSirasi as readonly string[]).indexOf(hedefSekme)
-        : -1;
-      let deneme = 0;
-
-      const bulVeVurgula = () => {
-        const aktifSayfa =
-          hedefIdx >= 0 && pagerTrackRef.current?.children[hedefIdx]
-            ? pagerTrackRef.current.children[hedefIdx]
-            : document.body;
-
-        const adaylar = Array.from(
-          aktifSayfa.querySelectorAll<HTMLElement>(
-            "button, h1, h2, h3, h4, p, span, label, th, td"
-          )
-        ).filter((el) => {
-          if (el.offsetParent === null) return false;
-          const metin = trNormal(el.textContent || "");
-          return metin.includes(hedefNorm) && metin.length < 160;
-        });
-
-        adaylar.sort(
-          (a, b) => (a.textContent?.length || 999) - (b.textContent?.length || 999)
-        );
-        const bulunan = adaylar[0];
-
-        if (bulunan) {
-          const hedefEl =
-            bulunan.closest("tr") ||
-            bulunan.closest("button") ||
-            bulunan;
-          const tabloSatiriMi = hedefEl.tagName === "TR";
-          const animSinifi = tabloSatiriMi
-            ? "ns-search-highlight"
-            : "ns-text-pop-highlight";
-
-          if (!tabloSatiriMi && getComputedStyle(hedefEl).display === "inline") {
-            hedefEl.style.display = "inline-block";
-          }
-
-          hedefEl.scrollIntoView({ behavior: "smooth", block: "center" });
-          hedefEl.classList.remove("ns-search-highlight", "ns-text-pop-highlight");
-          void hedefEl.offsetWidth;
-          hedefEl.classList.add(animSinifi);
-          setTimeout(() => hedefEl.classList.remove(animSinifi), 1800);
-          return;
-        }
-
-        if (deneme < 12) {
-          deneme++;
-          setTimeout(bulVeVurgula, 120);
-        }
-      };
-
-      setTimeout(bulVeVurgula, 240);
-    },
-    [sekmeSirasi]
-  );
-
-  const altSekmeyeGit = useCallback((hedef: string) => {
-    if (typeof window === "undefined") return;
-    (window as unknown as { __nsBekleyenAltSekme?: string }).__nsBekleyenAltSekme = hedef;
-    window.dispatchEvent(new CustomEvent("ns:alt-sekme-git", { detail: hedef }));
-  }, []);
+  /** Aramadan seçilen yeri açar, oraya kaydırır ve çerçeveler */
+  const aramadanGit = (
+    nav: Partial<NavigasyonDurumu> & { sekme: string },
+    hedefler: string[],
+    istek?: Omit<SayfaIstegi, "sekme">
+  ) => {
+    setMenuAcik(false);
+    if (istek) sayfaIstegiGonder({ ...istek, sekme: nav.sekme });
+    navigasyonKaydet({ turDetayId: null, ...nav });
+    const sira = (sekmeSirasi as readonly string[]).indexOf(nav.sekme);
+    hedefiGoster(() => document.querySelector(".ns-sayfalar")?.children[sira], hedefler);
+  };
 
   const aramaPenceresiniAc = useCallback(() => {
     setHizliAramaSorgu("");
     setSeciliAramaIndeks(-1);
+    setSonAramalar(sonAramalariOku());
+    hedefiBirak();
     setHizliAramaAcik(true);
     // State setter fonksiyonları hiç değişmez; burada yazılmaları sadece kuralı netleştirir.
-  }, [setHizliAramaSorgu, setSeciliAramaIndeks, setHizliAramaAcik]);
+  }, [setHizliAramaSorgu, setSeciliAramaIndeks, setSonAramalar, setHizliAramaAcik]);
 
   useEffect(() => {
     const tusDinle = (e: KeyboardEvent) => {
@@ -2536,12 +2482,12 @@ export default function UmreYonetimApp() {
     if (yeniSekmeId === "yeni") {
       if (pasaportTaramaAktifVeyaTaslakVarMi()) {
         guncelleme.yeniAlt = "yolcu";
-        altSekmeyeGit("pasaport-tara");
+        sayfaIstegiGonder({ sekme: "yeni", alt: "pasaport-tara" });
       }
     } else if (yeniSekmeId === "umreciler") {
       if (!merkezEkleModu && pasaportTaramaAktifVeyaTaslakVarMi()) {
         guncelleme.umreciMod = "kayit-al";
-        altSekmeyeGit("pasaport-tara");
+        sayfaIstegiGonder({ sekme: "umreciler", alt: "pasaport-tara" });
       } else if (!sekmeHafizasi.umreciler) {
         guncelleme.umreciMod = "liste";
       }
@@ -3033,7 +2979,7 @@ export default function UmreYonetimApp() {
         ? { sekme: "yeni", turDetayId: null, yeniAlt: "yolcu" }
         : { sekme: "umreciler", turDetayId: null, umreciMod: "kayit-al" }
     );
-    altSekmeyeGit("manuel-ekle");
+    sayfaIstegiGonder({ sekme: merkezEkleModu ? "yeni" : "umreciler", alt: "manuel-ekle" });
   };
 
   const handleTopluUmreciEkle = (
@@ -3776,590 +3722,380 @@ const handleYedekIndir = async () => {
         { id: "ayarlar", ad: "Ayarlar & Kılavuz", kisaAd: "Ayarlar", ikon: Settings },
       ];
 
-  const sabitKomutlar: EvrenselAramaOgesi[] = [
-    {
-      id: "cmd-canta",
-      grup: "Özellikler & Sayfalar",
-      baslik: "Çanta Teslim Durumu (Aldı / Almadı)",
-      altBilgi: "Umreciler → Yolcuların çanta teslim sütunu ve durumu",
-      etiket: "Çanta",
-      anahtarKelimeler: "canta aldi almadi bagaj valiz teslim",
-      aksiyon: () => {
-        const hedefKelime = trNormal(hizliAramaSorgu).includes("almadi")
-          ? "Almadı"
-          : trNormal(hizliAramaSorgu).includes("aldi")
-          ? "Aldı"
-          : "Çanta";
-        navigasyonKaydet({
-          sekme: "umreciler",
-          turDetayId: null,
-          umreciMod: "liste",
-          eksikFiltre: false,
-        });
-        metinIleHedefeOdakla(hedefKelime, "umreciler");
-      },
-    },
-    {
-      id: "cmd-odeme-umreci",
-      grup: "Özellikler & Sayfalar",
-      baslik: "Ödeme & Taksit İşlemleri (Yolcu Tahsilatı)",
-      altBilgi: "Umreciler → Ödeme gir, taksit böl veya kalan bakiyeyi gör",
-      etiket: "Ödeme",
-      anahtarKelimeler: "odeme taksit tahsilat borc bakiye kalan para al",
-      aksiyon: () => {
-        navigasyonKaydet({
-          sekme: "umreciler",
-          turDetayId: null,
-          umreciMod: "liste",
-          eksikFiltre: false,
-        });
-        metinIleHedefeOdakla("Ödeme", "umreciler");
-      },
-    },
-    {
-      id: "cmd-vize-durum",
-      grup: "Özellikler & Sayfalar",
-      baslik: "Vize Durumu (Başvurulmadı / Bekliyor / Onaylandı)",
-      altBilgi: "Umreciler → Yolcu vize durumlarını güncelle",
-      etiket: "Vize",
-      anahtarKelimeler: "vize basvurulmadi bekliyor onaylandi evrak",
-      aksiyon: () => {
-        const qNorm = trNormal(hizliAramaSorgu);
-        const hedef = qNorm.includes("bekliyor")
-          ? "Bekliyor"
-          : qNorm.includes("onaylandi")
-          ? "Onaylandı"
-          : qNorm.includes("basvurulmadi")
-          ? "Başvurulmadı"
-          : "Vize";
-        navigasyonKaydet({
-          sekme: "umreciler",
-          turDetayId: null,
-          umreciMod: "liste",
-          eksikFiltre: false,
-        });
-        metinIleHedefeOdakla(hedef, "umreciler");
-      },
-    },
-    {
-      id: "cmd-on-kayit",
-      grup: "Özellikler & Sayfalar",
-      baslik: "Ön Kayıt",
-      altBilgi: "Arayanları kaydet, bekleyenleri gör",
-      etiket: "Ön Kayıt",
-      anahtarKelimeler: "on kayit arayan arayanlar telefon aday gorusme not",
-      aksiyon: () => setOnKayitAcik(true),
-    },
-    {
-      id: "cmd-gider",
-      grup: "Özellikler & Sayfalar",
-      baslik: "Gider / Harcama / Tahsilat Gir (Kasa)",
-      altBilgi: "Kasa & Ödemeler → Yeni gelir veya gider hareketi ekle",
-      etiket: "Kasa",
-      anahtarKelimeler:
-        "gider harcama masraf fatura tahsilat gelir para kasa nakit havale eft bilet otel",
-      aksiyon: () => {
-        navigasyonKaydet({ sekme: "kasa", turDetayId: null, kasaAlt: "islem-ekle" });
-        metinIleHedefeOdakla("İşlem Ekle", "kasa");
-      },
-    },
-    {
-      id: "cmd-kar",
-      grup: "Özellikler & Sayfalar",
-      baslik: "Tur Bazlı Net Kâr & Zarar Analizi",
-      altBilgi: "Kasa & Ödemeler → Kafilelerin ciro, maliyet ve kâr raporu",
-      etiket: "Finans",
-      anahtarKelimeler:
-        "kar zarar ciro bilanco analiz rapor kazanc maliyet ne kadar kazandik kasa",
-      aksiyon: () =>
-        navigasyonKaydet({ sekme: "kasa", turDetayId: null, kasaAlt: "rapor" }),
-    },
-    {
-      id: "cmd-umreci-ekle",
-      grup: "Özellikler & Sayfalar",
-      baslik: "Yeni Umreci / Yolcu Kaydı Ekle",
-      altBilgi: merkezEkleModu
-        ? "+ Yeni → Yeni Yolcu (Manuel, Pasaport, Excel)"
-        : "Umreciler & Evrak → Manuel kayıt veya pasaport tarama",
-      etiket: "Yolcu",
-      anahtarKelimeler:
-        "umreci ekle yolcu kayit yeni kisi musteri kaydet manuel bebek cocuk hoca",
-      aksiyon: () =>
-        merkezEkleModu
-          ? navigasyonKaydet({ sekme: "yeni", turDetayId: null, yeniAlt: "yolcu" })
-          : navigasyonKaydet({
-              sekme: "umreciler",
-              turDetayId: null,
-              umreciMod: "kayit-al",
-            }),
-    },
-    {
-      id: "cmd-ocr",
-      grup: "Özellikler & Sayfalar",
-      baslik: "Pasaport Tara (OCR)",
-      altBilgi: merkezEkleModu
-        ? "+ Yeni → Yeni Yolcu → Pasaport Tara"
-        : "Umreciler → Kayıt & Güncelleme → Pasaport Tara",
-      etiket: "Pasaport",
-      anahtarKelimeler: "pasaport tara ocr kamera fotograf okut mrz kimlik tc okuma",
-      aksiyon: () => {
-        if (merkezEkleModu) {
-          navigasyonKaydet({ sekme: "yeni", turDetayId: null, yeniAlt: "yolcu" });
-          altSekmeyeGit("pasaport-tara");
-          metinIleHedefeOdakla("Pasaport", "yeni");
-        } else {
-          navigasyonKaydet({
-            sekme: "umreciler",
-            turDetayId: null,
-            umreciMod: "kayit-al",
-          });
-          altSekmeyeGit("pasaport-tara");
-          metinIleHedefeOdakla("Pasaport", "umreciler");
-        }
-      },
-    },
-    {
-      id: "cmd-excel-aktar",
-      grup: "Özellikler & Sayfalar",
-      baslik: "Excel'den Toplu Yolcu Aktar",
-      altBilgi: merkezEkleModu
-        ? "+ Yeni → Yeni Yolcu → Excel Aktar"
-        : "Umreciler → Kayıt & Güncelleme → Excel Aktar",
-      etiket: "Excel",
-      anahtarKelimeler: "excel aktar toplu yukle guncelleme xlsx csv dosya",
-      aksiyon: () => {
-        if (merkezEkleModu) {
-          navigasyonKaydet({ sekme: "yeni", turDetayId: null, yeniAlt: "yolcu" });
-          altSekmeyeGit("excel-aktar");
-          metinIleHedefeOdakla("Excel Dosyası Seç", "yeni");
-        } else {
-          navigasyonKaydet({
-            sekme: "umreciler",
-            turDetayId: null,
-            umreciMod: "kayit-al",
-          });
-          altSekmeyeGit("excel-aktar");
-          metinIleHedefeOdakla("Excel Dosyası Seç", "umreciler");
-        }
-      },
-    },
-    {
-      id: "cmd-hoca-prim",
-      grup: "Özellikler & Sayfalar",
-      baslik: "Kafile Hocaları, Temsilci & Prim Hakedişi",
-      altBilgi: "Turlar → Tur Detayı → Hoca & Prim",
-      etiket: "Prim",
-      anahtarKelimeler: "hoca prim referans temsilci hakedis komisyon enver",
-      aksiyon: () => {
-        navigasyonKaydet({
-          sekme: "turlar",
-          turDetayId: aktifTurlar[0]?.id ?? null,
-        });
-        altSekmeyeGit("hoca-prim");
-        metinIleHedefeOdakla("Prim", "turlar");
-      },
-    },
-    {
-      id: "cmd-eksik",
-      grup: "Özellikler & Sayfalar",
-      baslik: `Eksik Evrak & Vize Bekleyen Yolcular (${eksikEvrakSayisi} Kişi)`,
-      altBilgi: "Umreciler & Evrak → Sadece pasaportu veya vizesi eksik olanlar",
-      etiket: "Evrak",
-      anahtarKelimeler:
-        "eksik evrak pasaport teslim vize basvuru bekliyor onaylanmadi acil",
-      aksiyon: () =>
-        navigasyonKaydet({
-          sekme: "umreciler",
-          turDetayId: null,
-          umreciMod: "liste",
-          eksikFiltre: true,
-        }),
-    },
-    {
-      id: "cmd-tur-olustur",
-      grup: "Özellikler & Sayfalar",
-      baslik: "Yeni Tur Oluştur & Maliyet Hesaplayıcı",
-      altBilgi: merkezEkleModu
-        ? "+ Yeni → Yeni Tur Oluştur & Maliyet Hesaplayıcı"
-        : "Turlar & Hesaplayıcı → Uçak, otel SAR/USD fiyat ve paket hesabı",
-      etiket: "Turlar",
-      anahtarKelimeler:
-        "tur olustur yeni kafile maliyet hesaplayici paket fiyat sar dolar ucak otel",
-      aksiyon: () =>
-        merkezEkleModu
-          ? navigasyonKaydet({ sekme: "yeni", turDetayId: null, yeniAlt: "tur" })
-          : navigasyonKaydet({ sekme: "turlar", turDetayId: null, turAlt: "yeni" }),
-    },
-    {
-      id: "cmd-odalama",
-      grup: "Özellikler & Sayfalar",
-      baslik: "Oda Yerleşimi & Odalama Planı",
-      altBilgi: "Turlar → İlgili turu seçerek 2'li, 3'lü ve 4'lü oda dağılımını yönetin",
-      etiket: "Odalar",
-      anahtarKelimeler:
-        "oda yerlesimi odalama 2 kisilik 3 kisilik 4 kisilik yatak aile",
-      aksiyon: () => {
-        navigasyonKaydet({
-          sekme: "turlar",
-          turDetayId: aktifTurlar[0]?.id ?? null,
-        });
-        altSekmeyeGit("odalar");
-        metinIleHedefeOdakla("Otel Oda Yerleşimi", "turlar");
-      },
-    },
-    {
-      id: "cmd-excel-pdf",
-      grup: "Özellikler & Sayfalar",
-      baslik: "Excel (.xlsx) & PDF Liste Yazdır",
-      altBilgi: "Listeler & Excel/PDF → Yolcu isim listesi, hoca yoklama, otobüs listesi",
-      etiket: "Çıktı",
-      anahtarKelimeler:
-        "excel xlsx pdf yazdir cikti liste indir hoca yoklama otobus ucak pnr",
-      aksiyon: () => sekmeyeGec("yazdir"),
-    },
-    {
-      id: "cmd-oda-pdf",
-      grup: "Özellikler & Sayfalar",
-      baslik: "Otel Resepsiyon Oda Dağılım Listesi (PDF)",
-      altBilgi: "Listeler & Excel/PDF → Otel girişi için oda oda dağılım çıktısı",
-      etiket: "Oda PDF",
-      anahtarKelimeler:
-        "oda dagilim pdf resepsiyon otel giris check in oda listesi yazdir",
-      aksiyon: () => sekmeyeGec("yazdir"),
-    },
-    {
-      id: "cmd-tema",
-      grup: "Özellikler & Sayfalar",
-      baslik: "Koyu Tema (Obsidyen) & Görünüm",
-      altBilgi: "Ayarlar → Tema, Renk & Yazı Boyutu",
-      etiket: "Görünüm",
-      anahtarKelimeler: "tema koyu acik obsidyen karanlik gorunum",
-      aksiyon: () => {
-        navigasyonKaydet({ sekme: "ayarlar", turDetayId: null, ayarlarAlt: "tema" });
-        metinIleHedefeOdakla("Koyu Tema", "ayarlar");
-      },
-    },
-    ...(
-      [
-        { id: "gold", ad: "Klasik Altın", kw: "klasik altin sari gold tema renk" },
-        { id: "emerald", ad: "Zümrüt Vaha", kw: "zumrut vaha yesil emerald tema renk" },
-        { id: "sapphire", ad: "Gece Mavisi", kw: "gece mavisi mavi sapphire tema renk" },
-        { id: "crimson", ad: "Kızıl Vaha", kw: "kizil vaha kirmizi bordo crimson tema renk" },
-        { id: "monochrome", ad: "Siyah Beyaz", kw: "siyah beyaz monokrom gri tema renk" },
-        { id: "amethyst", ad: "Mor Kehribar", kw: "mor kehribar lila amethyst tema renk" },
-        { id: "turquoise", ad: "Safir Kubbe", kw: "safir kubbe turkuaz camgobegi tema renk" },
-      ] as const
-    ).map((r) => ({
-      id: `cmd-renk-${r.id}`,
-      grup: "Özellikler & Sayfalar" as const,
-      baslik: `${r.ad} — Kurumsal Vurgu Rengi`,
-      altBilgi: "Ayarlar → Tema, Renk & Yazı Boyutu → Kurumsal Vurgu Rengi",
-      etiket: "Renk",
-      anahtarKelimeler: r.kw,
-      aksiyon: () => {
-        navigasyonKaydet({ sekme: "ayarlar", turDetayId: null, ayarlarAlt: "tema" });
-        // eslint-disable-next-line react-hooks/refs -- Ref burada sadece tıklama/seçim anında okunur, ekran çizilirken değil (yanlış alarm).
-        metinIleHedefeOdakla(r.ad, "ayarlar");
-      },
-    })),
-    ...(
-      [
-        { ad: "Büyük Kartlar", kw: "buyuk kartlar genel bakis duzeni" },
-        { ad: "Hızlı Başlangıç", kw: "hizli baslangic vitrin genel bakis" },
-        { ad: "Yönetici Özeti", kw: "yonetici ozeti minimal genel bakis" },
-        { ad: "Görev Odaklı", kw: "gorev odakli aksiyon genel bakis" },
-        { ad: "Finans Kokpiti", kw: "finans kokpiti genel bakis" },
-        { ad: "Uçuş Takvimi", kw: "ucus takvimi genel bakis" },
-      ] as const
-    ).map((g, i) => ({
-      id: `cmd-gb-${i}`,
-      grup: "Özellikler & Sayfalar" as const,
-      baslik: `${g.ad} — Genel Bakış Düzeni`,
-      altBilgi: "Ayarlar → Ekran Düzeni & Menüler → Genel Bakış Sayfa Düzeni",
-      etiket: "Düzen",
-      anahtarKelimeler: g.kw,
-      aksiyon: () => {
-        navigasyonKaydet({ sekme: "ayarlar", turDetayId: null, ayarlarAlt: "duzen" });
-        // eslint-disable-next-line react-hooks/refs -- Ref burada sadece tıklama/seçim anında okunur, ekran çizilirken değil (yanlış alarm).
-        metinIleHedefeOdakla(g.ad, "ayarlar");
-      },
-    })),
-    {
-      id: "cmd-yan-panel",
-      grup: "Özellikler & Sayfalar",
-      baslik: "Sol Yan Panel (Döviz, Hesap Makinesi, Notlar, Rehber)",
-      altBilgi: "Ayarlar → Ekran Düzeni & Menüler → Sol Yan Panel",
-      etiket: "Panel",
-      anahtarKelimeler: "sol yan panel doviz cevirici hesap makinesi notlar rehber gizle",
-      aksiyon: () => {
-        navigasyonKaydet({ sekme: "ayarlar", turDetayId: null, ayarlarAlt: "duzen" });
-        metinIleHedefeOdakla("Sol Yan Panel", "ayarlar");
-      },
-    },
-    {
-      id: "cmd-alt-bar",
-      grup: "Özellikler & Sayfalar",
-      baslik: "Alt Menü Stili (Cam, Kapsül, Ada, Çizgili, Tam Bar)",
-      altBilgi: "Ayarlar → Ekran Düzeni & Menüler → Alt Menü Stili",
-      etiket: "Menü",
-      anahtarKelimeler: "alt menu stili bar cam kapsul ada cizgili tam bar",
-      aksiyon: () => {
-        navigasyonKaydet({ sekme: "ayarlar", turDetayId: null, ayarlarAlt: "duzen" });
-        metinIleHedefeOdakla("Alt Menü Stili", "ayarlar");
-      },
-    },
-    {
-      id: "cmd-fiili-kasa",
-      grup: "Özellikler & Sayfalar",
-      baslik: "Kasadaki Para",
-      altBilgi: "Kasa & Ödemeler → Kasadaki tutar, gelir/gider toplamları",
-      etiket: "Kasa",
-      anahtarKelimeler: "gerceklesen fiili kasa net bakiye nakit kasa ozeti",
-      aksiyon: () => {
-        navigasyonKaydet({ sekme: "kasa", turDetayId: null, kasaAlt: "rapor" });
-        metinIleHedefeOdakla("Fiili", "kasa");
-      },
-    },
-    {
-      id: "cmd-sekme-hafiza",
-      grup: "Özellikler & Sayfalar",
-      baslik: "Sekme Dönüş Hafızası (Kaldığı Yerden Devam Et)",
-      altBilgi: "Ayarlar → Açılış & Sekme Hafızası",
-      etiket: "Kullanım",
-      anahtarKelimeler: "sekme donus hafizasi kaldigi yerden devam et varsayilan acilis sayfasi",
-      aksiyon: () => {
-        navigasyonKaydet({ sekme: "ayarlar", turDetayId: null, ayarlarAlt: "acilis" });
-        metinIleHedefeOdakla("Sekme Dönüş Hafızası", "ayarlar");
-      },
-    },
-    {
-      id: "cmd-devir",
-      grup: "Özellikler & Sayfalar",
-      baslik: "İlk Kurulum ve Devir",
-      altBilgi: "Ayarlar → Gelişmiş & Kurulum → Kasa devir ve geçmiş ödemeler",
-      etiket: "Kurulum",
-      anahtarKelimeler: "devir sihirbazi ilk kurulum acilis bakiyesi kapora",
-      aksiyon: () => {
-        navigasyonKaydet({ sekme: "ayarlar", turDetayId: null, ayarlarAlt: "gelismis" });
-        metinIleHedefeOdakla("Devir Sihirbazı", "ayarlar");
-      },
-    },
-    {
-      id: "cmd-pin",
-      grup: "Özellikler & Sayfalar",
-      baslik: "Ekran Güvenlik Kilidi (PIN)",
-      altBilgi: "Ayarlar → Güvenlik Kilidi → 4 haneli şifre koy / kaldır",
-      etiket: "Güvenlik",
-      anahtarKelimeler: "pin sifre kilit guvenlik parola",
-      aksiyon: () =>
-        navigasyonKaydet({
-          sekme: "ayarlar",
-          turDetayId: null,
-          ayarlarAlt: "guvenlik",
-        }),
-    },
-    {
-      id: "cmd-kur",
-      grup: "Özellikler & Sayfalar",
-      baslik: "Döviz Kurları & Varsayılan Para Birimi",
-      altBilgi: "Ayarlar → Döviz & Kurlar → canlı / sabit USD, SAR kuru, TL karşılığı",
-      etiket: "Döviz",
-      anahtarKelimeler: "doviz kur sabit canli usd sar tl dolar riyal para birimi",
-      aksiyon: () =>
-        navigasyonKaydet({
-          sekme: "ayarlar",
-          turDetayId: null,
-          ayarlarAlt: "doviz",
-        }),
-    },
-    {
-      id: "cmd-yedek",
-      grup: "Özellikler & Sayfalar",
-      baslik: "Veri Yedekleme, Otomatik Yedekler & Bulut Eşitleme",
-      altBilgi: "Ayarlar → Yedekleme, Bulut & Güncelleme",
-      etiket: "Yedek",
-      anahtarKelimeler:
-        "yedek json geri yukle otomatik bulut supabase senkron guncelleme surum apk",
-      aksiyon: () =>
-        navigasyonKaydet({
-          sekme: "ayarlar",
-          turDetayId: null,
-          ayarlarAlt: "yedek",
-        }),
-    },
-    {
-      id: "cmd-kilavuz",
-      grup: "Özellikler & Sayfalar",
-      baslik: "Nurusiyah Panel Kullanım Kılavuzu & SSS",
-      altBilgi: "Ayarlar → Tüm özelliklerin adım adım anlatımı ve sıkça sorulan sorular",
-      etiket: "Yardım",
-      anahtarKelimeler: "kilavuz yardim nasil kullanilir rehber aciklama sss sorular",
-      aksiyon: () =>
-        navigasyonKaydet({
-          sekme: "ayarlar",
-          turDetayId: null,
-          ayarlarAlt: "kilavuz",
-        }),
-    },
-    {
-      id: "cmd-ozet",
-      grup: "Özellikler & Sayfalar",
-      baslik: "Genel Bakış (Ana Sayfa)",
-      altBilgi: "Kafile dolulukları, alacak durumu ve özet gösterge paneli",
-      etiket: "Ana Sayfa",
-      anahtarKelimeler: "genel bakis ana sayfa ozet kokpit",
-      aksiyon: () => sekmeyeGec("genel-bakis"),
-    },
-  ];
+  // Aramadaki "tur içi" bölümler açık olan turda, yoksa ilk turda açılır
+  const aramaTuru = seciliDetayTuru ?? aktifTurlar[0] ?? null;
 
-  const evrenselSonuclar = ((): EvrenselAramaOgesi[] => {
-    if (!hizliAramaAcik && !aramaGovdesi) return [];
-    const q = trNormal(hizliAramaSorgu);
+  const aramadanPencereAc = (pencere: "on-kayit" | YanPanelModu, hedefler: string[]) => {
+    if (pencere === "on-kayit") {
+      setMenuAcik(false);
+      setOnKayitAcik(true);
+      hedefiGoster(() => document.querySelector(".ns-ok-panel"), hedefler);
+      return;
+    }
+    setOnKayitAcik(false);
+    yanPanelModuDegistir(pencere);
+    setMenuAcik(true);
+    hedefiGoster(() => document.querySelector("aside"), hedefler);
+  };
 
-    if (!q) {
-      const varsayilanTurlar: EvrenselAramaOgesi[] = aktifTurlar.slice(0, 2).map((t) => ({
-        id: `tur-${t.id}`,
-        grup: "Turlar & Kafileler",
-        baslik: t.ad,
-        altBilgi: `Gidiş: ${t.baslangicTarihi} • ${
-          umreciler.filter((u) => u.turId === t.id).length
-        }/${t.kontenjan} Yolcu`,
-        etiket: "Kafile",
-        anahtarKelimeler: "",
-        aksiyon: () => navigasyonKaydet({ sekme: "turlar", turDetayId: t.id }),
-      }));
+  const aramaYap = (sorgu: string): EvrenselAramaOgesi[] => {
+    const kelimeler = kelimelereAyir(sorgu);
 
-      const oncelikliIdler = [
+    const komutlar = aramaKomutlari({
+      merkezEkleModu,
+      turId: aramaTuru?.id ?? null,
+      turAdi: aramaTuru?.ad ?? "",
+      eksikEvrakSayisi,
+      silinenTurSayisi: silinenTurlar.length,
+    });
+    const komutOgesi = (
+      k: (typeof komutlar)[number],
+      eslesme?: AramaEslesmesi
+    ): EvrenselAramaOgesi => {
+      // Bölümün içindeki bir alan arandıysa bölümün başı değil o alan işaretlenir
+      const icindeki = eslesme?.nedenler.find((n) => n.ad === "İçinde")?.deger;
+      const hedefler = icindeki ? [icindeki, ...k.hedefler] : k.hedefler;
+      return {
+        id: k.id,
+        grup: "Sayfalar & Ayarlar",
+        baslik: k.baslik,
+        altBilgi: k.yer,
+        etiket: k.etiket,
+        nedenler: eslesme?.nedenler,
+        vurgu: eslesme?.vurgu,
+        aksiyon: () => {
+          if (k.pencere) aramadanPencereAc(k.pencere, hedefler);
+          else if (k.nav) aramadanGit(k.nav, hedefler, k.istek);
+        },
+      };
+    };
+    const turOgesi = (t: TurPaketi, eslesme?: AramaEslesmesi): EvrenselAramaOgesi => ({
+      id: `tur-${t.id}`,
+      grup: "Turlar",
+      baslik: t.ad,
+      altBilgi: `Gidiş: ${isoTarihYaz(t.baslangicTarihi)} • ${t.mekkeGece} gece Mekke, ${t.medineGece} gece Medine`,
+      etiket: `${umreciler.filter((u) => u.turId === t.id).length}/${t.kontenjan} Kişi`,
+      nedenler: eslesme?.nedenler,
+      vurgu: eslesme?.vurgu,
+      aksiyon: () =>
+        aramadanGit({ sekme: "turlar", turDetayId: t.id }, ['[data-ns-ara="tur-baslik"]']),
+    });
+
+    if (kelimeler.length === 0) {
+      const siradakiTur = yaklasanTurBilgisi?.tur;
+      // Beş öneri görünür; son arananlarda olanın yerini sıradaki alır
+      const onerilenler = [
         "cmd-umreci-ekle",
-        "cmd-ocr",
+        "cmd-on-kayit",
         "cmd-gider",
-        "cmd-excel-pdf",
-        "cmd-eksik",
-        "cmd-tur-olustur",
+        "cmd-umreciler",
+        "cmd-liste-pdf",
+        "cmd-fiili-kasa",
       ];
-      const varsayilanKomutlar = oncelikliIdler
-        // eslint-disable-next-line react-hooks/refs -- Ref burada sadece tıklama/seçim anında okunur, ekran çizilirken değil (yanlış alarm).
-        .map((id) => sabitKomutlar.find((k) => k.id === id))
-        .filter((k): k is EvrenselAramaOgesi => Boolean(k));
-
-      return [...varsayilanTurlar, ...varsayilanKomutlar];
+      // Hiçbir şey yazılmadan yalnızca adı ve yeri görünür
+      const sade = (oge: EvrenselAramaOgesi, grup: EvrenselAramaOgesi["grup"]) => ({
+        ...oge,
+        grup,
+        etiket: undefined,
+        nedenler: undefined,
+        vurgu: undefined,
+      });
+      // Silinmiş kayıtlar yeniden bulunamaz, listede de görünmez
+      const sonlar = sonAramalar.flatMap(({ id, sorgu: eski }): EvrenselAramaOgesi[] => {
+        const komut = komutlar.find((k) => k.id === id);
+        const tur = turlar.find((t) => `tur-${t.id}` === id);
+        const oge = komut
+          ? komutOgesi(komut)
+          : tur
+            ? turOgesi(tur)
+            : kelimelereAyir(eski).length > 0
+              ? aramaYap(eski).find((o) => o.id === id)
+              : undefined;
+        return oge ? [sade(oge, "Son Arananlar")] : [];
+      });
+      return [
+        ...sonlar,
+        ...[
+          ...(siradakiTur ? [turOgesi(siradakiTur)] : []),
+          ...onerilenler
+            .map((id) => komutlar.find((k) => k.id === id))
+            .filter((k) => k !== undefined)
+            .map((k) => komutOgesi(k)),
+        ]
+          .filter((o) => !sonlar.some((s) => s.id === o.id))
+          .slice(0, 5)
+          .map((o) => sade(o, "Öneriler")),
+      ];
     }
 
-    const kelimeler = q.split(/\s+/).filter(Boolean);
-    const eslesiyorMu = (havuz: string) => {
-      const normHavuz = trNormal(havuz);
-      return kelimeler.every((k) => normHavuz.includes(k));
+    type Bulunan = { puan: number; ogeler: EvrenselAramaOgesi[] };
+    const sirala = (liste: Bulunan[], sinir: number) =>
+      liste.sort((a, b) => b.puan - a.puan).slice(0, sinir);
+
+    // --- Sayfalar, bölümler, ayarlar
+    const komutAlanlari = (k: (typeof komutlar)[number]): AramaAlani[] => [
+      { ad: "Adı", deger: k.baslik, agirlik: 0.95, siki: true, gorunuyor: true },
+      ...(k.icinde ?? []).map((deger) => ({ ad: "İçinde", deger, agirlik: 0.8, siki: true })),
+      ...(k.benzer ?? []).map((deger) => ({ ad: "Benzer", deger, agirlik: 0.65, siki: true })),
+      { ad: "Yeri", deger: k.yer, agirlik: 0.3, siki: true, gorunuyor: true },
+    ];
+    const kilavuzMaddeleri = [
+      ...KONULAR.map((k) => ({
+        baslik: k.baslik,
+        yer: "Kullanım Kılavuzu",
+        metinler: [k.ozet, ...k.adimlar, k.not ?? ""],
+      })),
+      ...SORULAR.flatMap((g) =>
+        g.sorular.map((s) => ({
+          baslik: s.soru,
+          yer: "Sıkça Sorulan Sorular",
+          metinler: [s.cevap],
+        }))
+      ),
+    ];
+    const sayfalardaAra = (aranan: string[]) => {
+      const komutBulunan: Bulunan[] = [];
+      for (const k of komutlar) {
+        const e = eslestir(aranan, komutAlanlari(k));
+        if (e) komutBulunan.push({ puan: e.puan, ogeler: [komutOgesi(k, e)] });
+      }
+      const kilavuzBulunan: Bulunan[] = [];
+      for (const m of kilavuzMaddeleri) {
+        const e = eslestir(aranan, [
+          { ad: "Başlığı", deger: m.baslik, agirlik: 0.5, siki: true, gorunuyor: true },
+          ...m.metinler.map((metin) => ({
+            ad: "Yazıda",
+            deger: metin.replaceAll("**", ""),
+            agirlik: 0.2,
+            siki: true,
+          })),
+        ]);
+        if (!e) continue;
+        kilavuzBulunan.push({
+          puan: e.puan,
+          ogeler: [
+            {
+              id: `kilavuz-${m.baslik}`,
+              grup: "Kılavuz",
+              baslik: m.baslik,
+              altBilgi: m.yer,
+              etiket: "Yardım",
+              nedenler: e.nedenler,
+              vurgu: e.vurgu,
+              aksiyon: () =>
+                aramadanGit({ sekme: "ayarlar", ayarlarAlt: "kilavuz" }, [
+                  `[data-ns-kilavuz="${m.baslik}"]`,
+                ]),
+            },
+          ],
+        });
+      }
+      return { komutBulunan, kilavuzBulunan };
     };
 
-    // eslint-disable-next-line react-hooks/refs -- Command actions are invoked only after selection.
-    const komutSonuclari = sabitKomutlar
-      .filter((item) =>
-        eslesiyorMu(`${item.baslik} ${item.altBilgi} ${item.anahtarKelimeler}`)
-      )
-      .sort((a, b) => {
-        const aBaslik = trNormal(a.baslik);
-        const bBaslik = trNormal(b.baslik);
-        const aSkor = aBaslik.startsWith(q) ? 3 : aBaslik.includes(q) ? 2 : 1;
-        const bSkor = bBaslik.startsWith(q) ? 3 : bBaslik.includes(q) ? 2 : 1;
-        return bSkor - aSkor;
+    // --- Turlar
+    const turBulunan: Bulunan[] = [];
+    for (const t of turlar) {
+      const tarihAlani = (ad: string, iso?: string): AramaAlani => ({
+        ad,
+        deger: iso ? isoTarihYaz(iso) : "",
+        es: iso ? [iso, isoTarihYaz(iso, "."), uzunTarihYaz(iso)] : [],
+        agirlik: 0.7,
       });
+      const e = eslestir(kelimeler, [
+        { ad: "Adı", deger: t.ad, agirlik: 0.95, gorunuyor: true },
+        tarihAlani("Gidiş", t.baslangicTarihi),
+        tarihAlani("Dönüş", t.donusTarihi),
+        { ad: "Mekke oteli", deger: t.mekkeOtel, agirlik: 0.8 },
+        { ad: "Medine oteli", deger: t.medineOtel, agirlik: 0.8 },
+      ]);
+      if (e) turBulunan.push({ puan: e.puan, ogeler: [turOgesi(t, e)] });
+    }
 
-    const turSonuclari: EvrenselAramaOgesi[] = turlar
-      .filter((t) =>
-        eslesiyorMu(
-          `${t.ad} ${t.baslangicTarihi} ${t.mekkeOtel} ${t.medineOtel} ${t.mekkeGece} ${t.medineGece}`
-        )
-      )
-      .map((t) => ({
-        id: `tur-${t.id}`,
-        grup: "Turlar & Kafileler",
-        baslik: t.ad,
-        altBilgi: `Gidiş: ${t.baslangicTarihi} • ${t.mekkeGece}G Mekke + ${t.medineGece}G Medine`,
-        etiket: `${umreciler.filter((u) => u.turId === t.id).length}/${t.kontenjan} Kişi`,
-        anahtarKelimeler: "",
-        aksiyon: () => navigasyonKaydet({ sekme: "turlar", turDetayId: t.id }),
-      }));
-
-    // Yalnızca mevcut (silinmemiş) turlardaki yolcular aranır; silinen turlarda kalan
-    // ya da turu bulunmayan eski kayıtlar sonuçlarda görünmez.
-    const umreciSonuclari: EvrenselAramaOgesi[] = umreciler
-      .filter((u) => turlar.some((t) => t.id === u.turId))
-      .filter((u) => {
-        const turAdi = turlar.find((t) => t.id === u.turId)?.ad || "";
-        return eslesiyorMu(
-          `${u.adSoyad} ${u.tcNo} ${u.pasaportNo} ${u.pnrKodu} ${u.telefon} ${u.odaTipi} ${u.vizeDurumu} ${u.referansHoca || ""} ${turAdi}`
-        );
-      })
-      .slice(0, 6)
-      .flatMap((u) => {
-        const turAdi = turlar.find((t) => t.id === u.turId)?.ad || "Umre Turu";
-        const kalan = Math.max(0, u.toplamTutar - u.odenenTutar);
-        const durum = u.ucretsizMi
-          ? "Ücretsiz"
-          : kalan > 0
-          ? `Kalan: ${kalan}$`
-          : "Ödendi ✓";
-
-        return [
+    // --- Yolcular. Yalnızca mevcut (silinmemiş) turlardakiler aranır; silinen turlarda
+    // kalan ya da turu bulunmayan eski kayıtlar sonuçlarda görünmez.
+    const umreciBulunan: Bulunan[] = [];
+    for (const u of umreciler) {
+      const tur = turlar.find((t) => t.id === u.turId);
+      if (!tur) continue;
+      const e = eslestir(kelimeler, [
+        { ad: "Adı", deger: u.adSoyad, agirlik: 0.95, gorunuyor: true },
+        { ad: "Telefon", deger: u.telefon, agirlik: 0.9, rakam: true },
+        { ad: "T.C. kimlik no", deger: u.tcNo, agirlik: 0.9, rakam: true },
+        { ad: "Pasaport no", deger: u.pasaportNo, agirlik: 0.9 },
+        { ad: "PNR", deger: u.pnrKodu, agirlik: 0.85 },
+        { ad: "Referansı", deger: u.referansHoca || "", agirlik: 0.6 },
+        { ad: "Turu", deger: tur.ad, agirlik: 0.45 },
+        { ad: "Görevi", deger: u.hocaMi ? "Kafile Hocası" : u.referansKisiMi ? "Referans" : "", agirlik: 0.4 },
+        { ad: "Uyruğu", deger: u.uyruk || "", agirlik: 0.35, siki: true },
+        { ad: "Yaş grubu", deger: u.yolcuTipi && u.yolcuTipi !== "Yetişkin" ? u.yolcuTipi : "", agirlik: 0.35 },
+        { ad: "Oda", deger: u.odaTipi, agirlik: 0.3 },
+        { ad: "Vize", deger: u.vizeDurumu, agirlik: 0.3, siki: true },
+      ]);
+      if (!e) continue;
+      const ortak = {
+        grup: "Umreciler" as const,
+        baslik: u.adSoyad,
+        nedenler: e.nedenler,
+        vurgu: e.vurgu,
+      };
+      umreciBulunan.push({
+        puan: e.puan,
+        ogeler: [
           {
+            ...ortak,
             id: `umreci-tur-${u.id}`,
-            grup: "Umreciler" as const,
-            baslik: u.adSoyad,
-            altBilgi: `Tur Kartı: ${turAdi} • ${u.pasaportNo || "-"} • ${durum}`,
-            etiket: "Tur Kartı",
-            anahtarKelimeler: "",
-            aksiyon: () => {
-              navigasyonKaydet({ sekme: "turlar", turDetayId: u.turId });
-              hedefeOdakla(`[data-ns-umreci="${u.id}"]`);
-            },
+            altBilgi: `Turlar → ${tur.ad}`,
+            etiket: "Turunda",
+            aksiyon: () =>
+              aramadanGit(
+                { sekme: "turlar", turDetayId: u.turId },
+                [`[data-ns-umreci="${u.id}"]`],
+                { alt: "kayit", turId: u.turId }
+              ),
           },
           {
+            ...ortak,
             id: `umreci-liste-${u.id}`,
-            grup: "Umreciler" as const,
-            baslik: u.adSoyad,
-            altBilgi: `Umreciler Listesi • ${turAdi} • ${u.odaTipi || "Oda Belirsiz"}`,
+            altBilgi: `Umreciler → ${tur.ad}`,
             etiket: "Umreciler",
-            anahtarKelimeler: "",
+            aksiyon: () =>
+              aramadanGit(
+                { sekme: "umreciler", umreciMod: "liste", eksikFiltre: false },
+                [`[data-ns-umreci="${u.id}"]`],
+                { alt: "liste", umreciId: u.id, gizliyiGoster: turGecmisMi(tur) }
+              ),
+          },
+        ],
+      });
+    }
+
+    // --- Ön kayıttaki kişiler
+    const onKayitBulunan: Bulunan[] = [];
+    for (const k of onKayitlar) {
+      const turAdi = turlar.find((t) => t.id === k.turId)?.ad || (k.donem ? donemAdi(k.donem) : "");
+      const e = eslestir(kelimeler, [
+        { ad: "Adı", deger: k.adSoyad, agirlik: 0.95, gorunuyor: true },
+        { ad: "Telefon", deger: k.telefon, agirlik: 0.9, rakam: true },
+        ...(k.digerIsimler ?? []).map((deger) => ({ ad: "Yanındaki", deger, agirlik: 0.7 })),
+        { ad: "Not", deger: k.not, agirlik: 0.5 },
+        { ad: "Turu", deger: turAdi, agirlik: 0.4 },
+      ]);
+      if (!e) continue;
+      onKayitBulunan.push({
+        puan: e.puan,
+        ogeler: [
+          {
+            id: `on-kayit-${k.id}`,
+            grup: "Ön Kayıt",
+            baslik: k.adSoyad || k.telefon,
+            altBilgi: `${k.kisi} kişi • ${turAdi || "Tur belli değil"}`,
+            etiket: "Ön Kayıt",
+            nedenler: e.nedenler,
+            vurgu: e.vurgu,
             aksiyon: () => {
-              navigasyonKaydet({
-                sekme: "umreciler",
-                turDetayId: null,
-                umreciMod: "liste",
-                eksikFiltre: false,
+              sayfaIstegiGonder({
+                sekme: "on-kayit",
+                umreciId: k.id,
+                gizliyiGoster: !onKayitAcikMi(k),
               });
-              hedefeOdakla(`[data-ns-umreci="${u.id}"]`);
+              aramadanPencereAc("on-kayit", [`[data-ns-on-kayit="${k.id}"]`]);
             },
           },
-        ];
+        ],
       });
+    }
 
-    const kasaSonuclari: EvrenselAramaOgesi[] = kasaAramaListesi
-      .filter((k) =>
-        eslesiyorMu(
-          `${k.tip} ${k.kategori || ""} ${k.aciklama} ${k.tur} ${k.tutar} ${k.doviz} ${k.yontem} ${k.tarih}`
+    // --- Kasa hareketleri
+    const kasaBulunan: Bulunan[] = [];
+    for (const k of kasaAramaListesi) {
+      const tutar = trSayi(Number(k.tutar));
+      const e = eslestir(kelimeler, [
+        { ad: "Açıklaması", deger: k.aciklama, agirlik: 0.7, gorunuyor: true },
+        { ad: "Tutarı", deger: `${tutar} ${k.doviz}`, es: [`${k.tutar} ${k.doviz}`], agirlik: 0.8 },
+        { ad: "Tarihi", deger: k.tarih, es: [k.tarih.replaceAll(".", "/")], agirlik: 0.6 },
+        { ad: "Kategorisi", deger: k.kategori || "", agirlik: 0.4, siki: true },
+        { ad: "Turu", deger: k.tur, agirlik: 0.4 },
+        { ad: "Yöntemi", deger: k.yontem, agirlik: 0.35, siki: true },
+        { ad: "Türü", deger: k.tip, agirlik: 0.3, siki: true },
+      ]);
+      if (!e) continue;
+      kasaBulunan.push({
+        puan: e.puan,
+        ogeler: [
+          {
+            id: `kasa-${k.id}`,
+            grup: "Kasa Hareketleri",
+            baslik: `${k.tip === "Gelir" ? "+" : "-"}${tutar} ${k.doviz} — ${k.aciklama}`,
+            altBilgi: `${k.tarih} • ${k.tur} • ${k.yontem}`,
+            etiket: k.tip,
+            nedenler: e.nedenler,
+            vurgu: e.vurgu,
+            aksiyon: () =>
+              aramadanGit(
+                { sekme: "kasa", kasaAlt: "hareketler" },
+                [`[data-ns-islem="${k.id}"]`],
+                { alt: "hareketler", gizliyiGoster: Boolean(k.arsivlendi) }
+              ),
+          },
+        ],
+      });
+    }
+
+    let { komutBulunan, kilavuzBulunan } = sayfalardaAra(kelimeler);
+    const kayitBulundu =
+      turBulunan.length + umreciBulunan.length + onKayitBulunan.length + kasaBulunan.length > 0;
+    if (!kayitBulundu && komutBulunan.length === 0) {
+      // "ödemeleri", "odaları" gibi ek almış kelimeler kökleriyle aranır
+      const sozluk = new Set(
+        komutlar.flatMap((k) =>
+          komutAlanlari(k).flatMap((a) => sadelestir(a.deger).split(/[^a-z0-9]+/))
         )
-      )
-      .slice(0, 8)
-      .map((k) => ({
-        id: `kasa-${k.id}`,
-        grup: "Kasa Hareketleri",
-        baslik: `${k.tip === "Gelir" ? "+" : "-"}${trSayi(Number(k.tutar))} ${
-          k.doviz
-        } — ${k.aciklama}`,
-        altBilgi: `${k.tarih} • ${k.tur} • ${k.yontem}`,
-        etiket: k.tip,
-        anahtarKelimeler: "",
-        aksiyon: () =>
-          navigasyonKaydet({ sekme: "kasa", turDetayId: null, kasaAlt: "hareketler" }),
-      }));
+      );
+      ({ komutBulunan, kilavuzBulunan } = sayfalardaAra(ekleriAt(kelimeler, sozluk)));
+    }
 
+    // En uygun sonucu içeren grup üstte; kılavuz her zaman en altta
     return [
-      ...komutSonuclari,
-      ...turSonuclari,
-      ...umreciSonuclari,
-      ...kasaSonuclari,
-    ];
-  })();
+      sirala(komutBulunan, 10),
+      sirala(turBulunan, 8),
+      sirala(umreciBulunan, 6),
+      sirala(onKayitBulunan, 5),
+      sirala(kasaBulunan, 8),
+    ]
+      .filter((grup) => grup.length > 0)
+      .sort((a, b) => b[0].puan - a[0].puan)
+      .concat([sirala(kilavuzBulunan, 4)])
+      .flatMap((grup) => grup.flatMap((b) => b.ogeler));
+  };
+  const evrenselSonuclar = hizliAramaAcik || aramaGovdesi ? aramaYap(hizliAramaSorgu) : [];
+
+  const sonAramalariKaydet = (liste: SonArama[]) => {
+    setSonAramalar(liste);
+    try {
+      localStorage.setItem(SON_ARAMALAR_ANAHTARI, JSON.stringify(liste));
+    } catch {
+      // Hafıza doluysa son arananlar yalnızca bu açılışta kalır
+    }
+  };
+
+  const sonAramayiSil = (id: string) => {
+    setSeciliAramaIndeks(-1);
+    sonAramalariKaydet(sonAramalar.filter((s) => s.id !== id));
+  };
+
+  const aramaSonucunuSec = (oge: EvrenselAramaOgesi) => {
+    const sorgu =
+      kelimelereAyir(hizliAramaSorgu).length > 0
+        ? hizliAramaSorgu.trim()
+        : (sonAramalar.find((s) => s.id === oge.id)?.sorgu ?? oge.baslik);
+    sonAramalariKaydet(
+      [{ id: oge.id, sorgu }, ...sonAramalar.filter((s) => s.id !== oge.id)].slice(0, SON_ARAMA_SINIRI)
+    );
+    oge.aksiyon();
+    setHizliAramaAcik(false);
+    setHizliAramaSorgu("");
+  };
 
   if (ekranKilitli && kayitliPin) {
     return (
@@ -4517,6 +4253,7 @@ const handleYedekIndir = async () => {
                 </div>
               </div>
 
+              <div data-ns-ara="yan-panel" className="rounded-2xl">
               {yanPanelModu === "menu" && (
                 <YanPanelMenu
                   menuElemanlari={menuElemanlari}
@@ -4567,6 +4304,7 @@ const handleYedekIndir = async () => {
                   hesapTusBas={hesapTusBas}
                 />
               )}
+              </div>
             </div>
 
             <div className="relative z-10 space-y-2.5">
@@ -4699,7 +4437,7 @@ const handleYedekIndir = async () => {
           <header className="relative w-full bg-white px-4 py-2.5 md:px-6 md:py-3 rounded-2xl border border-stone-200/80 shadow-xs">
             <div className="hidden md:grid md:grid-cols-3 items-center gap-3">
               <div className="min-w-0 pl-2">
-                <h2 className="text-xl font-semibold tracking-wide text-stone-800 truncate">
+                <h2 data-ns-ara="sayfa-adi" className="text-xl font-semibold tracking-wide text-stone-800 truncate">
                   {aktifSekme === "turlar" && seciliDetayTuru
                     ? seciliDetayTuru.ad.toLocaleUpperCase("tr-TR")
                     : menuElemanlari.find((m) => m.id === aktifSekme)?.ad}
@@ -4762,9 +4500,7 @@ const handleYedekIndir = async () => {
                             e.stopPropagation();
                             const hedef = evrenselSonuclar[0];
                             if (hedef) {
-                              hedef.aksiyon();
-                              setHizliAramaAcik(false);
-                              setHizliAramaSorgu("");
+                              aramaSonucunuSec(hedef);
                             }
                           }}
                           className="touch-manipulation p-1 rounded-lg hover:bg-stone-100 active:scale-75 transition-transform duration-150 shrink-0 cursor-pointer"
@@ -4809,9 +4545,7 @@ const handleYedekIndir = async () => {
                                     : evrenselSonuclar[0];
                                 if (hedef) {
                                   e.preventDefault();
-                                  hedef.aksiyon();
-                                  setHizliAramaAcik(false);
-                                  setHizliAramaSorgu("");
+                                  aramaSonucunuSec(hedef);
                                 }
                               }
                             }}
@@ -4856,71 +4590,15 @@ const handleYedekIndir = async () => {
                         onMouseMove={() => {
                           if (seciliAramaIndeks !== -1) setSeciliAramaIndeks(-1);
                         }}
-                        className="w-[var(--arama-en,358px)] max-h-[340px] overflow-y-auto border-t border-stone-200 p-2 space-y-2.5 text-xs select-none"
+                        className="w-[var(--arama-en,358px)] max-h-[min(440px,70dvh)] overflow-y-auto border-t border-stone-200 p-2 space-y-2.5 text-xs select-none"
                       >
-                        {evrenselSonuclar.length === 0 ? (
-                          <p className="text-center text-stone-400 py-8">
-                            &quot;{hizliAramaSorgu}&quot; ile eşleşen bir sonuç bulunamadı.
-                          </p>
-                        ) : (
-                          (
-                            [
-                              "Özellikler & Sayfalar",
-                              "Turlar & Kafileler",
-                              "Umreciler",
-                              "Kasa Hareketleri",
-                            ] as const
-                          ).map((grupAdi) => {
-                            const grupOgeleri = evrenselSonuclar.filter(
-                              (o) => o.grup === grupAdi
-                            );
-                            if (grupOgeleri.length === 0) return null;
-
-                            return (
-                              <div key={grupAdi} className="space-y-0.5">
-                                <p className="font-bold text-stone-400 uppercase tracking-wider text-[10px] px-2 pb-0.5">
-                                  {grupAdi} ({grupOgeleri.length})
-                                </p>
-                                {grupOgeleri.map((oge) => {
-                                  const globalIdx = evrenselSonuclar.findIndex(
-                                    (x) => x.id === oge.id
-                                  );
-                                  const secili = globalIdx === seciliAramaIndeks;
-
-                                  return (
-                                    <button
-                                      key={oge.id}
-                                      type="button"
-                                      onClick={() => {
-                                        oge.aksiyon();
-                                        setHizliAramaAcik(false);
-                                        setHizliAramaSorgu("");
-                                      }}
-                                      className={`ns-search-item w-full flex items-center justify-between gap-2 p-2 rounded-xl text-left text-stone-800 ${
-                                        secili ? "is-active" : ""
-                                      }`}
-                                    >
-                                      <div className="min-w-0 flex-1">
-                                        <p className="ns-search-title font-bold truncate text-xs text-stone-800">
-                                          {oge.baslik}
-                                        </p>
-                                        <p className="ns-search-sub text-[10px] truncate mt-0.5 text-stone-500">
-                                          {oge.altBilgi}
-                                        </p>
-                                      </div>
-
-                                      {oge.etiket && (
-                                        <span className="ns-search-badge shrink-0 px-2 py-0.5 rounded-lg text-[10px] font-bold bg-stone-100 text-stone-600">
-                                          {oge.etiket} →
-                                        </span>
-                                      )}
-                                    </button>
-                                  );
-                                })}
-                              </div>
-                            );
-                          })
-                        )}
+                        <AramaSonuclari
+                          sonuclar={evrenselSonuclar}
+                          sorgu={hizliAramaSorgu}
+                          secili={seciliAramaIndeks}
+                          onSec={aramaSonucunuSec}
+                          onSonAramaSil={sonAramayiSil}
+                        />
                       </div>
                       </div>
                       </div>
@@ -4985,9 +4663,7 @@ const handleYedekIndir = async () => {
                               e.stopPropagation();
                               const hedef = evrenselSonuclar[0];
                               if (hedef) {
-                                hedef.aksiyon();
-                                setHizliAramaAcik(false);
-                                setHizliAramaSorgu("");
+                                aramaSonucunuSec(hedef);
                               }
                             }}
                             className="touch-manipulation p-1 rounded-lg active:scale-75 transition-transform duration-150 shrink-0"
@@ -5016,9 +4692,7 @@ const handleYedekIndir = async () => {
                                       : evrenselSonuclar[0];
                                   if (hedef) {
                                     e.preventDefault();
-                                    hedef.aksiyon();
-                                    setHizliAramaAcik(false);
-                                    setHizliAramaSorgu("");
+                                    aramaSonucunuSec(hedef);
                                   }
                                 }
                               }}
@@ -5047,62 +4721,14 @@ const handleYedekIndir = async () => {
                         <div className="min-h-0">
                         <div
                           onClick={(e) => e.stopPropagation()}
-                          className="w-[var(--arama-en,358px)] max-h-[320px] overflow-y-auto border-t border-stone-200 p-2 space-y-2.5 text-xs select-none"
+                          className="w-[var(--arama-en,358px)] max-h-[min(420px,58dvh)] overflow-y-auto border-t border-stone-200 p-2 space-y-2.5 text-xs select-none"
                         >
-                          {evrenselSonuclar.length === 0 ? (
-                            <p className="text-center text-stone-400 py-8">
-                              &quot;{hizliAramaSorgu}&quot; ile eşleşen bir sonuç bulunamadı.
-                            </p>
-                          ) : (
-                            (
-                              [
-                                "Özellikler & Sayfalar",
-                                "Turlar & Kafileler",
-                                "Umreciler",
-                                "Kasa Hareketleri",
-                              ] as const
-                            ).map((grupAdi) => {
-                              const grupOgeleri = evrenselSonuclar.filter(
-                                (o) => o.grup === grupAdi
-                              );
-                              if (grupOgeleri.length === 0) return null;
-
-                              return (
-                                <div key={grupAdi} className="space-y-0.5">
-                                  <p className="font-bold text-stone-400 uppercase tracking-wider text-[10px] px-2 pb-0.5">
-                                    {grupAdi} ({grupOgeleri.length})
-                                  </p>
-                                  {grupOgeleri.map((oge) => (
-                                    <button
-                                      key={oge.id}
-                                      type="button"
-                                      onClick={() => {
-                                        oge.aksiyon();
-                                        setHizliAramaAcik(false);
-                                        setHizliAramaSorgu("");
-                                      }}
-                                      className="ns-search-item w-full flex items-center justify-between gap-2 p-2 rounded-xl text-left text-stone-800"
-                                    >
-                                      <div className="min-w-0 flex-1">
-                                        <p className="ns-search-title font-bold truncate text-xs text-stone-800">
-                                          {oge.baslik}
-                                        </p>
-                                        <p className="ns-search-sub text-[10px] truncate mt-0.5 text-stone-500">
-                                          {oge.altBilgi}
-                                        </p>
-                                      </div>
-
-                                      {oge.etiket && (
-                                        <span className="ns-search-badge shrink-0 px-2 py-0.5 rounded-lg text-[10px] font-bold bg-stone-100 text-stone-600">
-                                          {oge.etiket} →
-                                        </span>
-                                      )}
-                                    </button>
-                                  ))}
-                                </div>
-                              );
-                            })
-                          )}
+                          <AramaSonuclari
+                            sonuclar={evrenselSonuclar}
+                            sorgu={hizliAramaSorgu}
+                            onSec={aramaSonucunuSec}
+                            onSonAramaSil={sonAramayiSil}
+                          />
                         </div>
                         </div>
                         </div>
@@ -5141,7 +4767,7 @@ const handleYedekIndir = async () => {
                   <ChevronLeft className="w-5 h-5 stroke-[2.4]" />
                 </button>
 
-                <h2 className="text-base font-semibold tracking-wide text-stone-800 leading-snug inline-block truncate max-w-[78%]">
+                <h2 data-ns-ara="sayfa-adi" className="text-base font-semibold tracking-wide text-stone-800 leading-snug inline-block truncate max-w-[78%]">
                   {aktifSekme === "turlar" && seciliDetayTuru
                     ? seciliDetayTuru.ad.toLocaleUpperCase("tr-TR")
                     : menuElemanlari.find((m) => m.id === aktifSekme)?.ad}
@@ -5160,7 +4786,15 @@ const handleYedekIndir = async () => {
       </div>
 
       {/* 6 SAYFA YAN YANA 144 HZ GPU PAGER */}
-      <div className="relative flex-1 w-full overflow-hidden">
+      {/* Şerit yalnızca transform ile kayar. "clip" kutunun kaydırılmasını kapatır; bunu bilmeyen
+          eski cihazlarda (odaklanma vb. yüzünden) oluşan kayma hemen geri alınır */}
+      <div
+        className="ns-sayfa-penceresi relative flex-1 w-full overflow-hidden"
+        onScroll={(e) => {
+          const kutu = e.currentTarget;
+          if (e.target === kutu && (kutu.scrollLeft !== 0 || kutu.scrollTop !== 0)) kutu.scrollTo(0, 0);
+        }}
+      >
         {bilgisayarMi && !onKayitAcik && !menuAcik && !(aktifSekme === "turlar" && seciliTurDetayId !== null) && (
           <YanOklar
             onceki={menuElemanlari[suAnkiSekmeIndex - 1]}

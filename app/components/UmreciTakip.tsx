@@ -34,6 +34,7 @@ import OzelTarihSecici from "./OzelTarihSecici";
 import HizliOdaSecici from "./HizliOdaSecici";
 import { paraBicimle, kisaCinsiyet, trSayi } from "../lib/bicim";
 import { yeniId } from "../lib/kimlik";
+import { sayfaIstegiDinle } from "../lib/aramaHedefi";
 import { hataKaydet } from "../lib/hataKaydi";
 import { pasaportSureUyarisi } from "../lib/pasaportSuresi";
 import PasaportBitisEtiketi from "./PasaportBitisEtiketi";
@@ -194,23 +195,6 @@ export default function UmreciTakip({
       hataKaydet("Kayıt yöntemi tercihi kaydedilemedi", hata);
     }
   }, [kayitYontemi]);
-
-  useEffect(() => {
-    const uygula = (hedef?: string) => {
-      if (
-        hedef === "manuel-ekle" ||
-        hedef === "pasaport-tara" ||
-        hedef === "excel-aktar"
-      ) {
-        setKayitYontemi(hedef);
-        (window as unknown as { __nsBekleyenAltSekme?: string }).__nsBekleyenAltSekme = undefined;
-      }
-    };
-    uygula((window as unknown as { __nsBekleyenAltSekme?: string }).__nsBekleyenAltSekme);
-    const dinle = (e: Event) => uygula((e as CustomEvent<string>).detail);
-    window.addEventListener("ns:alt-sekme-git", dinle);
-    return () => window.removeEventListener("ns:alt-sekme-git", dinle);
-  }, []);
 
   // Excel'den Toplu Aktarım State'leri
   const [excelDosyaAdi, setExcelDosyaAdi] = useState<string>("");
@@ -975,6 +959,33 @@ export default function UmreciTakip({
   };
   const [gecmisTurlariGoster, setGecmisTurlariGoster] = useState<boolean>(false);
   const [kapaliTurlar, setKapaliTurlar] = useState<Record<number, boolean>>({});
+
+  useEffect(() => {
+    return sayfaIstegiDinle((istek) => {
+      if (istek.sekme !== (gorunumModu === "sadece-kayit" ? "yeni" : "umreciler")) return false;
+      const hedef = istek.alt;
+      if (hedef === "toplu-guncelle") setTopluGuncelleAcik(true);
+      if (hedef === "liste" || hedef === "eksikler" || hedef === "filtre") {
+        // Aranan kişi ya da sütun açık kalmış bir filtrenin arkasında kalmasın
+        setTopluGuncelleAcik(false);
+        setArama("");
+        setTurFiltreId("tumu");
+        setDurumFiltresi(hedef === "eksikler" ? "eksik" : "tumu");
+        setFiltrePaneliAcik(hedef !== "liste");
+        setKapaliTurlar({});
+        if (istek.gizliyiGoster) setGecmisTurlariGoster(true);
+      }
+      if (
+        hedef === "manuel-ekle" ||
+        hedef === "pasaport-tara" ||
+        hedef === "excel-aktar"
+      ) {
+        setKayitYontemi(hedef);
+      }
+      return true;
+    });
+  }, [gorunumModu]);
+
   const [kayitBasariliMesaj, setKayitBasariliMesaj] = useState<string>("");
   const [manuelKayitBalonu, setManuelKayitBalonu] = useState<{
     isim: string;
@@ -2616,6 +2627,7 @@ export default function UmreciTakip({
       {anaMod === "liste" && (
         <div className="space-y-4">
           <div
+            data-ns-ara="yolcu-filtre"
             className={`relative bg-white rounded-2xl border border-stone-200 shadow-xs ${
               filtrePaneliAcik ? "z-30 overflow-visible" : "z-10 overflow-hidden"
             }`}
@@ -2924,6 +2936,7 @@ return (
                                         <th key={sutun.id} className="px-2.5 py-3.5">
                                           <button
                                             type="button"
+                                            data-ns-ara={`sutun-${sutun.id}`}
                                             onClick={() => siralamaDegistir(sutun.id)}
                                             className={`inline-flex items-center gap-1 px-1.5 py-1 rounded-lg font-semibold transition select-none cursor-pointer ${
                                               aktif
@@ -2987,6 +3000,7 @@ return (
                                       <button
                                         key={sutun.id}
                                         type="button"
+                                        data-ns-ara={`sutun-${sutun.id}`}
                                         onClick={() => siralamaDegistir(sutun.id)}
                                         className={`touch-manipulation inline-flex items-center gap-1 px-1.5 py-1 rounded-lg font-semibold transition select-none cursor-pointer ${
                                           aktif
@@ -3426,6 +3440,7 @@ return (
             {!guncellemeModuMu && (
               <button
                 type="button"
+                data-ns-ara="kayit-manuel"
                 onClick={() => setKayitYontemi("manuel-ekle")}
                 className={`touch-manipulation h-11 sm:h-12 px-2 sm:px-3.5 rounded-xl flex items-center justify-center sm:justify-start gap-1.5 sm:gap-2 text-left transition ${
                   aktifYontem === "manuel-ekle"
@@ -3452,6 +3467,7 @@ return (
 
             <button
               type="button"
+              data-ns-ara="kayit-pasaport"
               onClick={() => setKayitYontemi("pasaport-tara")}
               className={`touch-manipulation h-11 sm:h-12 px-2 sm:px-3.5 rounded-xl flex items-center justify-center sm:justify-start gap-1.5 sm:gap-2 text-left transition ${
                 aktifYontem === "pasaport-tara"
@@ -3479,6 +3495,7 @@ return (
 
             <button
               type="button"
+              data-ns-ara="kayit-excel"
               onClick={() => setKayitYontemi("excel-aktar")}
               className={`touch-manipulation h-11 sm:h-12 px-2 sm:px-3.5 rounded-xl flex items-center justify-center sm:justify-start gap-1.5 sm:gap-2 text-left transition ${
                 aktifYontem === "excel-aktar"

@@ -27,6 +27,7 @@ import {
   onKayitAcikMi,
 } from "../lib/onKayit";
 import { buyukYaz } from "../lib/buyukHarf";
+import { sayfaIstegiDinle } from "../lib/aramaHedefi";
 
 interface Props {
   kayitlar: OnKayit[];
@@ -81,6 +82,18 @@ export default function OnKayitSayfasi({
   const [kayitSoruId, setKayitSoruId] = useState<number | null>(null);
   const [kapananlarAcik, setKapananlarAcik] = useState(false);
   const adRef = useRef<HTMLInputElement>(null);
+
+  // Aramadan seçilen kişi açık gelir; sonuçlanmışsa o bölüm de açılır
+  useEffect(
+    () =>
+      sayfaIstegiDinle((istek) => {
+        if (istek.sekme !== "on-kayit") return false;
+        if (istek.umreciId !== undefined) setAcikId(istek.umreciId);
+        if (istek.gizliyiGoster) setKapananlarAcik(true);
+        return true;
+      }),
+    []
+  );
 
   const kaydedilebilir = Boolean(form.adSoyad.trim() || form.telefon.trim());
 
@@ -208,7 +221,7 @@ export default function OnKayitSayfasi({
 
 
     return (
-      <div key={k.id}>
+      <div key={k.id} data-ns-on-kayit={k.id}>
         <button
           type="button"
           data-soluk={bekleyenlerdeMi(k) && !onKayitAcikMi(k) ? "" : undefined}
@@ -363,7 +376,7 @@ export default function OnKayitSayfasi({
         className={`ns-ok-cerceve border border-stone-200 ${acik ? "bg-white shadow-2xl" : "bg-stone-50"}`}
       >
       {/* Düğmenin simgesi ve yazısı: çerçeveyle sola kayıp sayfanın başlığı olur */}
-      <div className={`ns-ok-baslik font-semibold ${acik ? "text-stone-800" : "text-stone-600"}`}>
+      <div data-ns-ara="on-kayit" className={`ns-ok-baslik font-semibold ${acik ? "text-stone-800" : "text-stone-600"}`}>
         <PhoneCall className="w-4 h-4 text-[var(--ns-accent-text,#B88B4A)] shrink-0" />
         <span className="ns-ok-yazi text-xs">Ön Kayıt</span>
       </div>

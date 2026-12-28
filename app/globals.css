@@ -709,12 +709,12 @@ button:not(:disabled):active {
   color: #f7f6f2 !important;
 }
 
-div[class*="overflow-y-auto"][class*="max-h-"] button[type="button"]:hover {
+div[class*="overflow-y-auto"][class*="max-h-"] button[type="button"]:not(.ns-search-item, .ns-search-item *):hover {
   background-color: var(--ns-accent-soft, rgba(223, 180, 104, 0.16)) !important;
   color: var(--ns-accent-text, #8c662e) !important;
 }
 
-.ns-dark div[class*="overflow-y-auto"][class*="max-h-"] button[type="button"]:hover {
+.ns-dark div[class*="overflow-y-auto"][class*="max-h-"] button[type="button"]:not(.ns-search-item, .ns-search-item *):hover {
   background-color: var(--ns-accent-soft, rgba(223, 180, 104, 0.2)) !important;
   color: var(--ns-accent, #dfb468) !important;
 }
@@ -1022,25 +1022,9 @@ select:focus {
   box-shadow: none !important;
   border-color: var(--ns-accent, #DFB468) !important;
 }
-@keyframes nsSearchHighlight {
-  0% {
-    background-color: var(--ns-accent-soft, rgba(223, 180, 104, 0.28));
-    box-shadow: inset 0 0 0 1.5px var(--ns-accent, #DFB468);
-  }
-  70% {
-    background-color: var(--ns-accent-soft, rgba(223, 180, 104, 0.14));
-    box-shadow: inset 0 0 0 1.5px var(--ns-accent, #DFB468);
-  }
-  100% {
-    background-color: transparent;
-    box-shadow: inset 0 0 0 0 transparent;
-  }
-}
-
-.ns-search-highlight {
-  animation: nsSearchHighlight 2.2s ease-out forwards;
-  border-radius: 12px;
-}
+/* Sayfa şeridinin penceresi kaydırılamaz; sayfalar kendi içinde kayar.
+   min-height: "clip" kutuyu içeriği kadar uzatmasın, yoksa sayfalar kaymaz */
+.ns-sayfa-penceresi { overflow: clip; min-height: 0; min-width: 0; }
 @keyframes nsSearchBarExpand {
   0% {
     opacity: 0.4;
@@ -1057,30 +1041,6 @@ select:focus {
   transform-origin: right center;
 }
 
-@keyframes nsTextPopHighlight {
-  0% {
-    transform: scale(1);
-    color: var(--ns-accent-text, #9E7538);
-  }
-  25% {
-    transform: scale(1.07);
-    color: var(--ns-accent-text, #9E7538);
-    box-shadow: 0 0 0 2px var(--ns-accent, #DFB468);
-  }
-  65% {
-    transform: scale(1.03);
-    box-shadow: 0 0 0 2px var(--ns-accent, #DFB468);
-  }
-  100% {
-    transform: scale(1);
-    box-shadow: 0 0 0 0 transparent;
-  }
-}
-
-.ns-text-pop-highlight {
-  animation: nsTextPopHighlight 1.6s cubic-bezier(0.22, 1, 0.36, 1) forwards;
-  border-radius: 10px;
-}
 /* Tüm kaydırılabilir alanlarda scrollbar çubuğunu gizle (kaydırma aktif kalır) */
 * {
   scrollbar-width: none !important;
@@ -1099,45 +1059,25 @@ select:focus {
   box-shadow: none !important;
 }
 
-/* Arama sonuçları: Açık modda siyah hover, Koyu modda tema rengi hover */
+/* Arama sonuçları: üstüne gelinen satırın zemini açık gri olur, başka bir şey değişmez */
+/* Geçiş yok: gri anında gelir ve gider, hızlı kaydırınca arkada iz kalmaz */
+.ns-search-item { transition: none; }
 .ns-search-item:hover,
-.ns-search-item.is-active {
-  background-color: #141416 !important;
-  color: #ffffff !important;
-}
-.ns-search-item:hover .ns-search-title,
-.ns-search-item.is-active .ns-search-title {
-  color: var(--ns-accent, #DFB468) !important;
-}
-.ns-search-item:hover .ns-search-sub,
-.ns-search-item.is-active .ns-search-sub {
-  color: #d6d3d1 !important;
-}
-.ns-search-item:hover .ns-search-badge,
-.ns-search-item.is-active .ns-search-badge {
-  background-color: #27272a !important;
-  color: var(--ns-accent, #DFB468) !important;
-}
-
+.ns-search-item.is-active { background-color: #f0f0ee; }
 .ns-dark .ns-search-item:hover,
-.ns-dark .ns-search-item.is-active {
-  background-color: var(--ns-accent, #DFB468) !important;
-  color: var(--ns-accent-fg, #111113) !important;
+.ns-dark .ns-search-item.is-active { background-color: rgba(255, 255, 255, 0.07); }
+/* Aramadan gidilen yerin çevresindeki ince çerçeve */
+.ns-arama-cerceve {
+  position: fixed;
+  z-index: 99999;
+  box-sizing: border-box;
+  border: 1.5px solid var(--ns-accent-dark, #c89b4a);
+  border-radius: 9px;
+  pointer-events: none;
 }
-.ns-dark .ns-search-item:hover .ns-search-title,
-.ns-dark .ns-search-item.is-active .ns-search-title {
-  color: var(--ns-accent-fg, #111113) !important;
-}
-.ns-dark .ns-search-item:hover .ns-search-sub,
-.ns-dark .ns-search-item.is-active .ns-search-sub {
-  color: var(--ns-accent-fg, #111113) !important;
-  opacity: 0.8 !important;
-}
-.ns-dark .ns-search-item:hover .ns-search-badge,
-.ns-dark .ns-search-item.is-active .ns-search-badge {
-  background-color: rgba(0, 0, 0, 0.16) !important;
-  color: var(--ns-accent-fg, #111113) !important;
-}
+/* Bulunan bilginin aranan harfleri */
+.ns-ara-harf { color: var(--ns-accent-text, #a37b3b); background: none; font-weight: 600; }
+.ns-dark .ns-ara-harf { color: var(--ns-accent, #dfb468); }
 
 /* Koyu modda siyah (#141416) seçili buton ve sekmeleri arka plandan ayır */
 .ns-dark button.bg-\[\#141416\] {
@@ -1264,7 +1204,6 @@ select:focus {
 .ns-arama-kutu {
   transition:
     width 380ms cubic-bezier(0.32, 0.72, 0, 1),
-    right 380ms cubic-bezier(0.32, 0.72, 0, 1),
     background-color 220ms ease,
     border-color 220ms ease,
     box-shadow 320ms ease;

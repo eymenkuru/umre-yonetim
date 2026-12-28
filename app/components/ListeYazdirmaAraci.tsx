@@ -32,6 +32,7 @@ import { ikiSatiraBol, listeOlcusuHesapla, type ListeSutunu } from "../lib/liste
 
 import BildirimKutusu from "./BildirimKutusu";
 import { buyukYaz } from "../lib/buyukHarf";
+import { sayfaIstegiDinle } from "../lib/aramaHedefi";
 interface OdaGrubu {
   id: string;
   turId: number;
@@ -156,6 +157,27 @@ export default function ListeYazdirmaAraci({
     }
   }, [turlar, seciliTurId, enYakinAktifTurId]);
   const [belgeBasligi, setBelgeBasligi] = useState("KAFİLE YOLCU İSİM LİSTESİ");
+  const odaDagiliminiAc = () => {
+    setCiktiModu("oda-dagilimi");
+    if (seciliTurId === "tumu") {
+      setSeciliTurId(enYakinAktifTurId);
+    }
+    setBelgeBasligi("OTEL ODA YERLEŞİM LİSTESİ");
+  };
+  // Aramadan gelindiyse aranan çıktı türü açılır
+  React.useEffect(() =>
+    sayfaIstegiDinle((istek) => {
+      if (istek.sekme !== "yazdir") return false;
+      setAnaSekme(istek.alt === "excel" ? "excel" : "pdf");
+      if (istek.alt === "oda-dagilimi") {
+        odaDagiliminiAc();
+      } else {
+        setBelgeBasligi("KAFİLE YOLCU İSİM LİSTESİ");
+        if (istek.alt === "yolcu-listesi" || istek.alt === "yaka-karti") setCiktiModu(istek.alt);
+      }
+      return true;
+    })
+  );
   // Elle değiştirilen dosya adları; her çıktı türü (liste, oda, yaka kartı, Excel şablonu) ve tur için ayrı tutulur
   const [ozelDosyaAdlari, setOzelDosyaAdlari] = useState<Record<string, string>>({});
   const [yazdirmaOnizlemeAcik, setYazdirmaOnizlemeAcik] = useState(false);
@@ -1910,6 +1932,7 @@ export default function ListeYazdirmaAraci({
 
         <button
           type="button"
+          data-ns-ara="cikti-excel"
           onClick={() => {
             setAnaSekme("excel");
             if (belgeBasligi === "OTEL ODA YERLEŞİM LİSTESİ") {
@@ -1932,6 +1955,7 @@ export default function ListeYazdirmaAraci({
         <div className="bg-white p-1.5 rounded-2xl border border-stone-200 shadow-xs grid grid-cols-3 gap-1.5">
           <button
             type="button"
+            data-ns-ara="cikti-liste"
             onClick={() => {
               setCiktiModu("yolcu-listesi");
               setBelgeBasligi("KAFİLE YOLCU İSİM LİSTESİ");
@@ -1948,13 +1972,8 @@ export default function ListeYazdirmaAraci({
 
           <button
             type="button"
-            onClick={() => {
-              setCiktiModu("oda-dagilimi");
-              if (seciliTurId === "tumu") {
-                setSeciliTurId(enYakinAktifTurId);
-              }
-              setBelgeBasligi("OTEL ODA YERLEŞİM LİSTESİ");
-            }}
+            data-ns-ara="cikti-oda"
+            onClick={odaDagiliminiAc}
             className={`touch-manipulation flex items-center justify-center gap-1.5 sm:gap-2 py-2.5 px-1.5 sm:px-4 rounded-xl text-[11.5px] sm:text-xs md:text-sm font-bold whitespace-nowrap transition ${
               ciktiModu === "oda-dagilimi"
                 ? "ns-grad-btn shadow-xs"
@@ -1967,6 +1986,7 @@ export default function ListeYazdirmaAraci({
 
           <button
             type="button"
+            data-ns-ara="cikti-yaka"
             onClick={() => setCiktiModu("yaka-karti")}
             className={`touch-manipulation flex items-center justify-center gap-1.5 sm:gap-2 py-2.5 px-1.5 sm:px-4 rounded-xl text-[11.5px] sm:text-xs md:text-sm font-bold whitespace-nowrap transition ${
               ciktiModu === "yaka-karti"

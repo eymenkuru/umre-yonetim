@@ -231,8 +231,8 @@ export default function AyarlarOperasyon({
 
         {goster("doviz") && (
         <div className="p-4 bg-stone-50 rounded-xl border border-stone-200/80 space-y-3">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2">
+          <div className="flex items-start sm:items-center justify-between gap-3">
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
               <TrendingUp className="w-4 h-4 text-[var(--ns-accent-text,#9E7538)]" />
               <p className="font-semibold text-stone-800 text-xs md:text-sm">
                 Döviz Kuru İkilileri (Ayrı Ayrı Canlı / Sabit)
@@ -242,7 +242,7 @@ export default function AyarlarOperasyon({
             <button
               type="button"
               onClick={kurlariCek}
-              className="text-[11px] font-bold text-[var(--ns-accent-text,#9E7538)] hover:underline"
+              className="shrink-0 text-[11px] font-bold text-[var(--ns-accent-text,#9E7538)] hover:underline"
             >
               Canlıları Yenile
             </button>

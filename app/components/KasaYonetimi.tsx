@@ -43,6 +43,7 @@ import { yeniId } from "../lib/kimlik";
 import { KASA_DEGISTI } from "../lib/kasaKayitlari";
 import { kasadaEksikTahsilatlar, tahsilatKaydiUret } from "../lib/kasaTahsilat";
 import { hataKaydet } from "../lib/hataKaydi";
+import { sayfaIstegiDinle } from "../lib/aramaHedefi";
 
 import BildirimKutusu from "./BildirimKutusu";
 import SilDugmesi from "./SilDugmesi";
@@ -115,6 +116,18 @@ export default function KasaYonetimi({
   >("tumu");
   const [duzenlenenIslem, setDuzenlenenIslem] = useState<Islem | null>(null);
   const [editTutarStr, setEditTutarStr] = useState<string>("");
+
+  // Aramadan gelinen kayıt, açık kalmış bir filtrenin arkasında kalmasın
+  useEffect(
+    () =>
+      sayfaIstegiDinle((istek) => {
+        if (istek.sekme !== "kasa") return false;
+        setHareketTipFiltre("tumu");
+        if (istek.gizliyiGoster) setArsivGoster(true);
+        return true;
+      }),
+    []
+  );
 
   useEffect(() => {
     if (!duzenlenenIslem) return;
@@ -706,6 +719,38 @@ export default function KasaYonetimi({
 
   if (!yuklendi) return null;
 
+  // Kasa hareketleri bilgisayarda tablo, telefonda kısa satır olarak yazılır; ikisi de bunları kullanır
+  const hareketTutari = (item: Islem) =>
+    item.tutar === 0
+      ? "0 " + item.doviz + " (Önceden)"
+      : (item.tip === "Gelir" ? "+" : "-") + trSayi(item.tutar) + " " + item.doviz;
+  const hareketDugmeleri = (item: Islem) => (
+    <div className="inline-flex items-center gap-1">
+      <button
+        type="button"
+        onClick={() => duzenlemeAc(item)}
+        className="text-stone-400 hover:text-stone-800 transition p-1.5 rounded-lg hover:bg-stone-100"
+        title="Kaydı Düzenle"
+      >
+        <Edit3 className="w-4 h-4" />
+      </button>
+      <SilDugmesi
+        title="Kaydı Sil veya Gizle"
+        soru={
+          <>
+            <strong>{item.aciklama}</strong> kasadan silinsin mi?
+          </>
+        }
+        aciklama="Silince tutar kasadan düşer. Gizleyince yalnızca listeden kalkar."
+        digerSecenek={{ etiket: "Gizle", onClick: () => listedenGizleArsivle(item.id) }}
+        onOnayla={() => kasadanKaliciSil(item.id)}
+        className="text-stone-400 hover:text-red-600 transition p-1.5 rounded-lg hover:bg-red-50"
+      >
+        <Trash2 className="w-4 h-4" />
+      </SilDugmesi>
+    </div>
+  );
+
   return (
     <div className="space-y-4">
       {duzenlenenIslem &&
@@ -1049,12 +1094,12 @@ export default function KasaYonetimi({
       </div>
 
       {altSekme === "rapor" && (
-        <div className="space-y-5 animate-ns-enter">
-          <div className="bg-white p-5 md:p-7 rounded-2xl border border-stone-200 shadow-sm space-y-5">
-            <div className="border-b border-stone-100 pb-3">
+        <div className="space-y-4 md:space-y-5 animate-ns-enter">
+          <div className="bg-white p-3 md:p-7 rounded-2xl border border-stone-200 shadow-sm space-y-3 md:space-y-5">
+            <div className="md:border-b border-stone-100 px-1 md:px-0 md:pb-3">
               <div className="flex flex-wrap items-end justify-between gap-x-4 gap-y-2.5">
                 <div className="min-w-0">
-                  <h3 className="font-bold text-stone-900 text-base md:text-lg">
+                  <h3 className="font-bold text-stone-900 text-sm md:text-lg">
                     Turların Gelir, Gider ve Kârı
                   </h3>
                 </div>
@@ -1114,7 +1159,7 @@ export default function KasaYonetimi({
               )}
             </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 items-start">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3 md:gap-4 items-start">
               {aktifTurlar.length === 0 && (
                 <p className="md:col-span-2 text-xs text-stone-500 text-center py-6">
                   Devam eden veya yaklaşan tur bulunmuyor.
@@ -1143,15 +1188,16 @@ export default function KasaYonetimi({
                 return (
                   <div
                     key={t.id}
-                    className="ns-kasa-tur p-4 md:p-5 rounded-2xl bg-white border border-stone-200 shadow-2xs hover:border-[var(--ns-accent,#DFB468)] transition-colors"
+                    className="ns-kasa-tur px-3.5 py-3 md:p-5 rounded-2xl bg-white border border-stone-200 shadow-2xs hover:border-[var(--ns-accent,#DFB468)] transition-colors"
                   >
-                    <div className="pb-4 flex items-start justify-between gap-3">
+                    <div className="pb-2.5 md:pb-4 flex items-start justify-between gap-3">
                       <div className="min-w-0">
                         <h4 className="font-bold text-stone-900 text-sm md:text-base truncate uppercase">
                           {t.ad.toLocaleUpperCase("tr-TR")}
                         </h4>
-                        <p className="text-xs text-stone-500 mt-0.5">
-                          {turYolculari.length} / {t.kontenjan} Kayıtlı Yolcu • Gidiş:{" "}
+                        <p className="text-[11px] md:text-xs text-stone-500 mt-0.5">
+                          {turYolculari.length} / {t.kontenjan}
+                          <span className="hidden sm:inline"> Kayıtlı</span> Yolcu • Gidiş:{" "}
                           {(t.baslangicTarihi || "").split("-").reverse().join("/")}
                         </p>
                       </div>
@@ -1169,7 +1215,7 @@ export default function KasaYonetimi({
                     </div>
 
                     {/* GRUP 1: GERÇEKLEŞEN (FİİLİ KASA) */}
-                    <div className="py-4 border-t border-stone-200">
+                    <div className="py-2.5 md:py-4 border-t border-stone-200">
                       <div className="flex items-baseline justify-between gap-3 text-xs">
                         <span className="font-semibold text-stone-800">
                           Şu Ana Kadar
@@ -1180,7 +1226,7 @@ export default function KasaYonetimi({
                           </span>
                         )}
                       </div>
-                      <div className="mt-3 grid grid-cols-3">
+                      <div className="mt-1.5 md:mt-3 grid grid-cols-3">
                         {[
                           {
                             ad: "Tahsil Edilen",
@@ -1210,10 +1256,10 @@ export default function KasaYonetimi({
                               (i === 0 ? "pr-2" : "pl-3 sm:pl-4 pr-1 border-l border-stone-200")
                             }
                           >
-                            <p className="text-xs text-stone-500">{k.ad}</p>
+                            <p className="text-[11px] md:text-xs text-stone-500">{k.ad}</p>
                             <p
                               className={
-                                "mt-1 text-sm sm:text-base font-bold tracking-tight tabular-nums whitespace-nowrap " +
+                                "mt-0.5 md:mt-1 text-sm sm:text-base font-bold tracking-tight tabular-nums whitespace-nowrap " +
                                 k.renk
                               }
                             >
@@ -1225,16 +1271,16 @@ export default function KasaYonetimi({
                     </div>
 
                     {/* GRUP 2: PLANLANAN & BEKLENEN */}
-                    <div className="py-4 border-t border-stone-200">
+                    <div className="py-2.5 md:py-4 border-t border-stone-200">
                       <p className="text-xs font-semibold text-stone-800">
                         Tur Sonunda Beklenen
                       </p>
-                      <div className="mt-3 flex flex-col sm:flex-row gap-4 sm:gap-6">
-                        <div className="sm:w-[42%] shrink-0">
-                          <p className="text-xs text-stone-500">Öngörülen Net Kâr</p>
+                      <div className="mt-1.5 md:mt-3 flex gap-4 sm:gap-6">
+                        <div className="w-[38%] sm:w-[42%] shrink-0">
+                          <p className="text-[11px] md:text-xs text-stone-500">Öngörülen Net Kâr</p>
                           <p
                             className={
-                              "mt-1 text-2xl font-bold tracking-tight tabular-nums whitespace-nowrap " +
+                              "mt-0.5 md:mt-1 text-xl md:text-2xl font-bold tracking-tight tabular-nums whitespace-nowrap " +
                               (hedeflenenButceKari === null
                                 ? "text-stone-400"
                                 : hedeflenenButceKari >= 0
@@ -1247,7 +1293,7 @@ export default function KasaYonetimi({
                               : `${hedeflenenButceKari > 0 ? "+" : ""}${paraGoster(hedeflenenButceKari)}`}
                           </p>
                         </div>
-                        <dl className="flex-1 min-w-0 space-y-1.5 text-xs text-stone-500 tabular-nums">
+                        <dl className="flex-1 min-w-0 space-y-1 md:space-y-1.5 text-[11px] md:text-xs text-stone-500 tabular-nums">
                           {[
                             {
                               ad: ciro.tahminiYolcu > 0 ? "Beklenen Sözleşme" : "Toplam Sözleşme",
@@ -1269,7 +1315,7 @@ export default function KasaYonetimi({
                         </dl>
                       </div>
                         {(ciro.tahminiYolcu > 0 || ciro.tahminsizYolcu > 0) && (
-                          <p className="ns-kasa-tahmin mt-3 text-xs leading-relaxed text-stone-500">
+                          <p className="ns-kasa-tahmin mt-2 md:mt-3 text-[11px] md:text-xs leading-relaxed text-stone-500">
                             {ciro.tahminiYolcu > 0 && (
                               <>
                                 <span className="font-semibold text-stone-700">
@@ -1301,7 +1347,7 @@ export default function KasaYonetimi({
                               }))
                             }
                             aria-expanded={detayAcik}
-                            className="touch-manipulation w-full py-3.5 flex items-center justify-between gap-3 text-left cursor-pointer"
+                            className="touch-manipulation w-full py-2.5 md:py-3.5 flex items-center justify-between gap-3 text-left cursor-pointer"
                           >
                             <div className="min-w-0">
                               <span className="text-xs font-semibold text-stone-800 block">
@@ -1313,7 +1359,7 @@ export default function KasaYonetimi({
                                   ? "Kalan Ödemeler"
                                   : "Planlanan Tüm Maliyetler Ödendi"}
                               </span>
-                              <span className="text-xs text-stone-500 block mt-0.5">
+                              <span className="text-[11px] md:text-xs text-stone-500 block mt-0.5">
                                 {toplamAsimUsd > 0 && toplamKalanUsd > 0
                                   ? "+" +
                                     paraGoster(toplamAsimUsd) + " aşım • " +
@@ -1408,14 +1454,12 @@ export default function KasaYonetimi({
                           )}
                     </div>
 
-                    <div className="pt-4 pb-1 border-t border-stone-200">
-                      <div className="flex justify-between gap-3 text-xs">
-                        <span className="text-stone-500">Tahsilat İlerlemesi</span>
-                        <span className="font-semibold text-stone-800 tabular-nums">
-                          %{tahsilatYuzde}
-                        </span>
-                      </div>
-                      <div className="mt-2 w-full h-1.5 bg-stone-200 rounded-full overflow-hidden">
+                    <div className="pt-2.5 md:pt-4 md:pb-1 border-t border-stone-200 flex md:flex-wrap items-center md:justify-between gap-x-3 md:gap-y-2 text-[11px] md:text-xs">
+                      <span className="text-stone-500 whitespace-nowrap">Tahsilat İlerlemesi</span>
+                      <span className="order-3 md:order-none font-semibold text-stone-800 tabular-nums">
+                        %{tahsilatYuzde}
+                      </span>
+                      <div className="flex-1 md:flex-none md:w-full h-1.5 bg-stone-200 rounded-full overflow-hidden">
                         <div
                           className="h-full bg-[var(--ns-accent,#DFB468)] rounded-full transition-all duration-300"
                           style={{ width: tahsilatYuzde + "%" }}
@@ -1712,6 +1756,7 @@ export default function KasaYonetimi({
 
       {altSekme === "islem-ekle" && (
         <form
+          data-ns-ara="islem-ekle"
           onSubmit={islemEkle}
           className="bg-white p-4 sm:p-6 rounded-2xl border border-stone-200 shadow-sm space-y-5 animate-ns-enter"
         >
@@ -2255,7 +2300,49 @@ export default function KasaYonetimi({
             </div>
           </div>
 
-          <div className="overflow-x-auto">
+          {/* Telefonda yana kaydırmadan sığan satırlar */}
+          <div className="md:hidden divide-y divide-stone-100">
+            {gorunenIslemler.length === 0 && (
+              <p className="p-8 text-center text-xs text-stone-400">
+                Görüntülenecek kasa hareketi bulunmuyor.
+              </p>
+            )}
+            {gorunenIslemler.map((item) => (
+              <div
+                key={item.id}
+                data-ns-islem={item.id}
+                className={
+                  "pl-3.5 pr-2 py-2.5 flex items-center justify-between gap-2 text-[11px] text-stone-500 " +
+                  (item.arsivlendi ? "opacity-60" : "")
+                }
+              >
+                <div className="min-w-0">
+                  <p className="text-xs font-semibold text-stone-800 break-words">{item.aciklama}</p>
+                  <p className="mt-0.5 break-words">
+                    {item.tarih} • {item.tur} • {item.yontem}
+                    {item.arsivlendi && " • Arşivli"}
+                  </p>
+                </div>
+                <div className="shrink-0 flex items-center gap-1">
+                  <span
+                    className={
+                      "text-xs font-bold whitespace-nowrap tabular-nums " +
+                      (item.tutar === 0
+                        ? "text-stone-400"
+                        : item.tip === "Gelir"
+                        ? "text-emerald-600"
+                        : "text-red-600")
+                    }
+                  >
+                    {hareketTutari(item)}
+                  </span>
+                  {hareketDugmeleri(item)}
+                </div>
+              </div>
+            ))}
+          </div>
+
+          <div className="hidden md:block overflow-x-auto">
             <table className="w-full text-left text-xs md:text-sm">
               <thead className="bg-stone-50/70 border-b border-stone-200 text-stone-500 text-xs">
                 <tr>
@@ -2278,6 +2365,7 @@ export default function KasaYonetimi({
                   gorunenIslemler.map((item) => (
                     <tr
                       key={item.id}
+                      data-ns-islem={item.id}
                       className={
                         "hover:bg-stone-50/80 transition " +
                         (item.arsivlendi ? "opacity-60" : "")
@@ -2319,38 +2407,10 @@ export default function KasaYonetimi({
                             : "text-red-600")
                         }
                       >
-                        {item.tutar === 0
-                          ? "0 " + item.doviz + " (Önceden)"
-                          : (item.tip === "Gelir" ? "+" : "-") +
-                            trSayi(item.tutar) +
-                            " " +
-                            item.doviz}
+                        {hareketTutari(item)}
                       </td>
                       <td className="p-3.5 text-right whitespace-nowrap">
-                        <div className="inline-flex items-center gap-1">
-                          <button
-                            type="button"
-                            onClick={() => duzenlemeAc(item)}
-                            className="text-stone-400 hover:text-stone-800 transition p-1.5 rounded-lg hover:bg-stone-100"
-                            title="Kaydı Düzenle"
-                          >
-                            <Edit3 className="w-4 h-4" />
-                          </button>
-                          <SilDugmesi
-                            title="Kaydı Sil veya Gizle"
-                            soru={
-                              <>
-                                <strong>{item.aciklama}</strong> kasadan silinsin mi?
-                              </>
-                            }
-                            aciklama="Silince tutar kasadan düşer. Gizleyince yalnızca listeden kalkar."
-                            digerSecenek={{ etiket: "Gizle", onClick: () => listedenGizleArsivle(item.id) }}
-                            onOnayla={() => kasadanKaliciSil(item.id)}
-                            className="text-stone-400 hover:text-red-600 transition p-1.5 rounded-lg hover:bg-red-50"
-                          >
-                            <Trash2 className="w-4 h-4" />
-                          </SilDugmesi>
-                        </div>
+                        {hareketDugmeleri(item)}
                       </td>
                     </tr>
                   ))
